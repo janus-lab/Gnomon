@@ -15,6 +15,7 @@
   import Track from './track.svelte'
   import Timeline from './Timeline.svelte'
   import Goals from './Goals.svelte'
+  import Plan from './Plan.svelte'
   // Analytics (Plotly + pivot tables, about 4.6 MB) loads only when it is opened
   const loadAnalytics = () => import('./Analytics.svelte')
   import AfterNomie from './AfterNomie.svelte'
@@ -45,6 +46,8 @@
       <Timeline />
     {:else if $Prefs.startPage === 'goals'}
       <Goals />
+    {:else if $Prefs.startPage === 'plan'}
+      <Plan />
     {:else}
       <!-- <Track /> -->
       <Track />
@@ -74,6 +77,9 @@
   </Route>
   <Route path="/goals">
     <Goals />
+  </Route>
+  <Route path="/plan">
+    <Plan />
   </Route>
   <Route path="/test">
     <Tests />

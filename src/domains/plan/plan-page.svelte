@@ -1,0 +1,198 @@
+<svelte:options runes={true} />
+
+<script lang="ts">
+  /**
+   * Plan → "My Day": the selected day's planned activities on a timeline.
+   * The plan is loaded once; changing days only filters what is in memory.
+   */
+  import { onDestroy, onMount, tick } from 'svelte'
+  import Layout from '../layout/layout.svelte'
+  import { Lang } from '../../store/lang'
+  import { Prefs } from '../preferences/Preferences'
+  import { TrackerStore } from '../tracker/TrackerStore'
+  import { TrackableStore } from '../trackable/TrackableStore'
+  import { PlanStore, loadPlan } from './PlanStore'
+  import { PlanRecording } from './plan-record'
+  import { occurrencesOn, isUsableActivity } from './plan-schedule'
+  import { fromDateKey, minutesOfDay, todayKey, MINUTES_IN_DAY, type DateKey } from './plan-dates'
+  import { trackerIndex } from './plan-trackers'
+  import { createActivity, openOccurrenceMenu, recordFromPlan } from './plan-actions'
+  import PlanDayStrip from './plan-day-strip.svelte'
+  import PlanTimeline from './plan-timeline.svelte'
+
+  let today: DateKey = $state(todayKey())
+  let selected: DateKey = $state(todayKey())
+  let nowMinutes = $state(minutesOfDay(new Date()))
+  let nowLine: HTMLElement | undefined = $state(undefined)
+  let timer: any
+
+  const plan = $derived($PlanStore.plan)
+  const index = $derived(trackerIndex($TrackerStore))
+  const occurrences = $derived(occurrencesOn(plan, selected))
+  const hasAny = $derived(Object.values(plan.activities || {}).some(isUsableActivity))
+  const isToday = $derived(selected === today)
+  const use24 = $derived(!!$Prefs.use24hour)
+  const selectedDate = $derived(fromDateKey(selected))
+  const title = $derived(isToday ? Lang.t('plan.my-day', 'My Day') : selectedDate.toLocaleDateString(undefined, { weekday: 'long' }))
+  const subtitle = $derived(selectedDate.toLocaleDateString(undefined, { weekday: isToday ? 'long' : undefined, day: 'numeric', month: 'long' }))
+
+  /** The clock: once per 30 s while visible; also notices midnight */
+  const refreshClock = () => {
+    const now = new Date()
+    const key = todayKey(now)
+    if (key !== today) {
+      if (selected === today) selected = key
+      today = key
+    }
+    nowMinutes = minutesOfDay(now)
+  }
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') refreshClock()
+  }
+
+  const scrollToNow = async (smooth = false) => {
+    await tick()
+    if (nowLine) nowLine.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' })
+  }
+
+  const goToday = () => {
+    refreshClock()
+    selected = today
+    scrollToNow(true)
+  }
+
+  const select = (date: DateKey) => {
+    selected = date
+    if (date === today) scrollToNow()
+  }
+
+  const planFree = (start: number, minutes: number) => {
+    let at = start === 0 ? Math.max(0, start + minutes - 60) : start
+    if (isToday && nowMinutes > at && nowMinutes < start + minutes) at = Math.ceil(nowMinutes / 15) * 15
+    at = Math.min(MINUTES_IN_DAY - 5, Math.round(at / 5) * 5)
+    createActivity(selected, { start: at, duration: Math.max(5, Math.min(60, start + minutes - at)) })
+  }
+
+  onMount(() => {
+    loadPlan()
+      .then(() => scrollToNow())
+      .catch(() => {})
+    timer = setInterval(() => {
+      if (document.visibilityState === 'visible') refreshClock()
+    }, 30000)
+    document.addEventListener('visibilitychange', onVisibility)
+  })
+  onDestroy(() => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', onVisibility)
+  })
+</script>
+
+<Layout pageTitle={Lang.t('tabs.plan', 'Plan')} className="plan-layout bg-gray-100 dark:bg-gray-800">
+  <div slot="header" class="plan-header">
+    <div class="flex items-center px-4 pt-2">
+      <div class="flex-grow min-w-0">
+        <h1 class="text-xl font-bold leading-tight text-gray-900 dark:text-white truncate">{title}</h1>
+        <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{subtitle}</p>
+      </div>
+      {#if !isToday}
+        <button type="button" class="plan-head-btn mr-2" onclick={goToday}>{Lang.t('general.today', 'Today')}</button>
+      {:else if occurrences.length}
+        <button type="button" class="plan-head-btn mr-2" onclick={() => scrollToNow(true)} aria-label="Show the current time">
+          {Lang.t('plan.now', 'Now')}
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="plan-add-btn"
+        aria-label={Lang.t('plan.new-activity', 'Plan an activity')}
+        disabled={$PlanStore.status === 'error'}
+        onclick={() => createActivity(selected)}
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg>
+      </button>
+    </div>
+    <div class="pt-2 pb-2">
+      <PlanDayStrip
+        {selected}
+        {today}
+        weekStarts={$Prefs.weekStarts}
+        planned={(d) => occurrencesOn(plan, d).length > 0}
+        onselect={select}
+      />
+    </div>
+  </div>
+
+  <div class="plan-body px-3 pt-3 pb-8">
+    {#if $PlanStore.status === 'error'}
+      <div class="plan-empty" role="alert">
+        <p class="font-semibold text-gray-900 dark:text-white">{Lang.t('plan.load-error-title', 'The plan could not be loaded')}</p>
+        <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{$PlanStore.error}</p>
+        <button type="button" class="plan-head-btn mt-3" onclick={() => loadPlan(true).catch(() => {})}>{Lang.t('general.try-again', 'Try again')}</button>
+      </div>
+    {:else if $PlanStore.status !== 'ready'}
+      <div class="text-center text-sm text-gray-500 py-10">{Lang.t('general.loading', 'Loading…')}</div>
+    {:else if !occurrences.length}
+      <div class="plan-empty">
+        <div class="text-4xl mb-2" aria-hidden="true">🗓️</div>
+        {#if hasAny}
+          <p class="font-semibold text-gray-900 dark:text-white">
+            {Lang.t('plan.nothing-on', 'Nothing planned for')} {selectedDate.toLocaleDateString(undefined, { weekday: 'long' })}
+          </p>
+          <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{Lang.t('plan.free-day', 'The whole day is free.')}</p>
+        {:else}
+          <p class="font-semibold text-gray-900 dark:text-white">{Lang.t('plan.empty-title', 'Plan your day with your trackers')}</p>
+          <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+            {Lang.t('plan.empty-text', 'Pick a tracker, a time and the days it repeats. Record it from here with the tracker’s usual input.')}
+          </p>
+        {/if}
+        <button type="button" class="plan-primary-btn mt-4" onclick={() => createActivity(selected)}>
+          {Lang.t('plan.new-activity', 'Plan an activity')}
+        </button>
+      </div>
+    {:else}
+      <PlanTimeline
+        {occurrences}
+        {index}
+        {isToday}
+        {nowMinutes}
+        {use24}
+        recording={$PlanRecording}
+        bind:nowLine
+        onopen={(occ, tracker) => openOccurrenceMenu(occ, tracker, $TrackableStore.trackables)}
+        onrecord={(occ, tracker) => recordFromPlan(occ, tracker, $TrackableStore.trackables)}
+        onfree={planFree}
+      />
+    {/if}
+  </div>
+</Layout>
+
+<style global lang="postcss">
+  /* The router focuses the heading after navigation (for screen readers); no ring for that */
+  .plan-header h1:focus {
+    outline: none;
+  }
+  .plan-head-btn {
+    @apply px-3 py-1 rounded-full text-sm font-semibold;
+    @apply bg-white dark:bg-gray-900 text-primary-500 shadow-sm;
+    min-height: 32px;
+  }
+  .plan-add-btn {
+    @apply w-10 h-10 rounded-full flex items-center justify-center bg-primary-500 text-white shadow-md flex-shrink-0;
+  }
+  .plan-add-btn:disabled {
+    @apply opacity-50;
+  }
+  .plan-primary-btn {
+    @apply px-6 py-2 rounded-full bg-primary-500 text-white font-semibold shadow;
+    min-height: 44px;
+  }
+  .plan-empty {
+    @apply mx-auto max-w-md text-center rounded-2xl p-6 mt-6;
+    @apply bg-white dark:bg-gray-900 shadow-sm;
+  }
+  .plan-body {
+    @apply mx-auto w-full;
+    max-width: 720px;
+  }
+</style>
