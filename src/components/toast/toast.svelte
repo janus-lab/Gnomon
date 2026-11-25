@@ -4,45 +4,17 @@
   import { fade, fly } from 'svelte/transition'
   // import { flip } from 'svelte/animate'
   import { removeToast, type ToastType } from './ToastStore'
-  import { onDestroy, onMount } from 'svelte'
-  import math from '../../utils/math/math'
-  import ProgressBar from '../progress-bar/progress-bar.svelte'
   import IonIcon from '../icon/ion-icon.svelte'
   import CloseOutline from '../../n-icons/CloseOutline.svelte'
   import CloseCircleOutline from '../../n-icons/CloseCircleOutline.svelte'
   import CheckmarkCircleOutline from '../../n-icons/CheckmarkCircleOutline.svelte'
 
-  let timer = $state(0)
-  // Interval id of the progress bar. (It used to be named clearInterval, which hid the
-  // global function: the interval was never stopped and every toast left a timer running.)
-  let progressInterval: ReturnType<typeof setInterval> | undefined = undefined
-  let percentage = $state(0)
-  const stopProgress = () => {
-    if (progressInterval !== undefined) clearInterval(progressInterval)
-    progressInterval = undefined
-  }
-
   const { toast } = $props()
-
-  $effect(() => {
-    if (toast) {
-      percentage = math.percentage((toast.timeout || 3000) - 200, timer)
-    }
-  })
-
-  onMount(() => {
-    if (toast) {
-      timer = 0
-      progressInterval = setInterval(() => {
-        timer = timer + 100
-        if (timer >= (toast.timeout || 3000)) {
-          percentage = 100
-          stopProgress()
-        }
-      }, 100)
-    }
-  })
-  onDestroy(stopProgress)
+  // The countdown bar is one CSS animation (transform only): no JS timer and no layout
+  // on every frame while a toast is shown. It used to be a 100 ms interval that changed
+  // the bar's width, which re-laid out the page on every frame during each "Saved"
+  // message, and the interval was never stopped.
+  const countdownMs = $derived(Math.max(0, (toast?.timeout || 2000) - 200))
 </script>
 
 {#if toast}
@@ -79,10 +51,8 @@
       {/if}
     </div>
     {#if toast.buttonLabel}
-      <div class="progress h-1 absolute bottom-1 left-1 right-1 overflow-hidden;">
-        {#if percentage}
-          <ProgressBar percentage={100 - percentage} className="bg-black h-1" barClass="h-1 bg-gray-800 w-full" />
-        {/if}
+      <div class="progress h-1 absolute bottom-1 left-1 right-1 overflow-hidden rounded-full bg-black">
+        <div class="toast-countdown h-1 w-full rounded-full bg-gray-800" style="animation-duration:{countdownMs}ms" />
       </div>
     {/if}
   </div>
@@ -99,5 +69,19 @@
   }
   .toast-type.success {
     @apply text-green-500;
+  }
+  .toast-countdown {
+    transform-origin: left center;
+    animation-name: toast-countdown;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  @keyframes toast-countdown {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
   }
 </style>

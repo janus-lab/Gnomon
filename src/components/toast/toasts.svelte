@@ -8,7 +8,9 @@
 </script>
 
 <div in:fly|global={{ y: 100 }} out:fly|global={{ y: 100 }} class="toasts">
-  {#each $ToastStore as toast, index (index)}
+  <!-- Keyed by the toast itself: with index keys, a toast that closed first handed its
+       component (and countdown) to the next one -->
+  {#each $ToastStore as toast (toast)}
     <Toast {toast} />
   {/each}
 </div>

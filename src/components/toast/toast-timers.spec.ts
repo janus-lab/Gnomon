@@ -33,12 +33,14 @@ const mountIn = (component: any, props: any) => {
 }
 
 describe('timers of short-lived components', () => {
-  it('a toast stops its progress timer when its time is up', () => {
-    const app = mountIn(Toast, { toast: { id: 't1', message: 'Saved: #coffee', timeout: 1000, type: 'success' } })
-    expect(vi.getTimerCount()).toBeGreaterThan(0)
-    vi.advanceTimersByTime(1200)
+  it('a toast runs its countdown without JS timers (one CSS animation)', () => {
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    const app = mount(Toast, { target, props: { toast: { message: 'Saved: #coffee', timeout: 2200, type: 'success', buttonLabel: 'Undo', buttonClick: () => {} } } })
     flushSync()
     expect(vi.getTimerCount()).toBe(0)
+    const bar = target.querySelector('.toast-countdown') as HTMLElement
+    expect(bar.style.animationDuration).toBe('2000ms')
     unmount(app)
   })
 
