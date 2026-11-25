@@ -8,6 +8,7 @@ import { registerPlugin } from '@capacitor/core'
 export type StatusBarMode = 'shown' | 'hidden'
 
 type NomieWindowPlugin = {
+  appReady(): Promise<void>
   getStatusBar(): Promise<{ mode: StatusBarMode }>
   setStatusBar(options: { mode: StatusBarMode }): Promise<{ mode: StatusBarMode }>
 }
@@ -29,5 +30,17 @@ export const setStatusBarMode = async (mode: StatusBarMode): Promise<StatusBarMo
   } catch (e) {
     console.error('Could not change the status bar mode', e)
     return getStatusBarMode()
+  }
+}
+
+/**
+ * Tell the Android app that the first screen has been drawn, so the launch screen
+ * (MainActivity) can go. Without this call it goes after 6 seconds at the latest.
+ */
+export const notifyAppReady = async (): Promise<void> => {
+  try {
+    await NomieWindow.appReady()
+  } catch (e) {
+    console.warn('Could not end the launch screen', e)
   }
 }

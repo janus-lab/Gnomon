@@ -3,8 +3,11 @@ package com.nomie6.personal;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 import android.webkit.WebView;
+
+import androidx.core.splashscreen.SplashScreen;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -13,8 +16,24 @@ public class MainActivity extends BridgeActivity {
     private static final String PREFS = "nomie_native";
     private static final String CACHE_MARKER = "web_cache_cleared_for_install";
 
+    /** The launch screen never stays longer than this, even if the page never reports in */
+    private static final long MAX_LAUNCH_SCREEN_MS = 6000;
+    /** Set by the page (NomieWindow.appReady) once its first screen has been drawn */
+    private static volatile boolean webAppReady = false;
+
+    static void markWebAppReady() {
+        webAppReady = true;
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Launch screen (styles.xml AppTheme.NoActionBarLaunch): stays until the web app has
+        // drawn its first screen, so the app appears in one step, with no blank WebView or
+        // second loading screen in between. Must run before super.onCreate().
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        final long shownAt = SystemClock.uptimeMillis();
+        splash.setKeepOnScreenCondition(() -> !webAppReady && SystemClock.uptimeMillis() - shownAt < MAX_LAUNCH_SCREEN_MS);
+
         registerPlugin(DocumentSaverPlugin.class); // "Save backup to..." (DocumentSaverPlugin.java)
         registerPlugin(WindowModePlugin.class); // Settings > Full screen (WindowModePlugin.java)
         clearWebCacheAfterUpdate();
@@ -44,7 +63,12 @@ public class MainActivity extends BridgeActivity {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             if (marker.equals(prefs.getString(CACHE_MARKER, null))) return;
 
-            WebView temporary = new WebView(this);
+            // Application context on purpose: built with the activity (still on its launch
+            // theme here), this WebView inherited that theme. Together with the old theme-wide
+            // android:background that is the most likely source of the square shown on the
+            // first start after installing (device test, Nov 2026). Nothing here needs the
+            // activity: the cache is shared by every WebView of the app.
+            WebView temporary = new WebView(getApplicationContext());
             temporary.clearCache(true); // the cache is shared by every WebView of the app
             temporary.destroy();
             prefs.edit().putString(CACHE_MARKER, marker).commit();

@@ -64,6 +64,8 @@
   import locate from './modules/locate/locate'
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
   import { startLifecycle } from './modules/native/lifecycle'
+  import { isNative } from './modules/native/native'
+  import { notifyAppReady } from './modules/native/window-mode'
 
   
   // initiailze gestures
@@ -126,6 +128,14 @@
 
   
   const hideSplashScreen = () => {
+    if (isNative()) {
+      // Android: the native launch screen is still covering the page. Remove the web
+      // loading screen at once, let one frame with the app paint, then end the native
+      // launch screen: the app appears in one step, with no second loading screen.
+      document.querySelectorAll('.delete-on-app').forEach((d) => d.remove())
+      requestAnimationFrame(() => setTimeout(() => notifyAppReady(), 0))
+      return
+    }
     document.querySelectorAll('.delete-on-app').forEach((d) => {
       d.classList.add('deleted')
       setTimeout(() => {

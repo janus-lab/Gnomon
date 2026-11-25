@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capacitor template colors (AppTheme, unused by the app screens) -->
+    <color name="colorPrimary">#319ED7</color>
+    <color name="colorPrimaryDark">#1C6F9C</color>
+    <color name="colorAccent">#319ED7</color>
+    <!-- Nomie launch screen: the app's primary blue (src/config/appConfig primary_color) -->
+    <color name="nomie_launch_background">#319ED7</color>
+    <color name="nomie_launch_icon_background">#FFFFFF</color>
+</resources>

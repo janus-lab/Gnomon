@@ -16,7 +16,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Status bar mode for the Android app (Settings > Full screen).
+ * Status bar mode for the Android app (Settings > Full screen), and the "app is ready"
+ * signal that ends the launch screen (appReady, see MainActivity).
  *
  * "shown"  (default): the status bar is visible; the page keeps clear of it through the
  *                     safe-area insets (see --nomie-safe-* in src/style/main.css).
@@ -52,6 +53,16 @@ public class WindowModePlugin extends Plugin {
         } else {
             controller.show(WindowInsetsCompat.Type.statusBars());
         }
+    }
+
+    /**
+     * The page has drawn its first screen: the launch screen may go (MainActivity).
+     * Safe to call more than once.
+     */
+    @PluginMethod
+    public void appReady(PluginCall call) {
+        MainActivity.markWebAppReady();
+        call.resolve();
     }
 
     @PluginMethod
