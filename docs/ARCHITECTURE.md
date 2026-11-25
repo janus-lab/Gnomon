@@ -37,16 +37,19 @@ How the app is put together and which files control what. Read this before chang
 ```
 tap → onTrackerTap → note built → beginPendingSave (badge "+1" next frame)
     → takeAndSave: capture box emptied synchronously → saveLog
-        → prepareLog: location (if "always locate"), score, clean
+        → prepareLog: location (Location Lookup: a known position at once, never a wait), score, clean
         → _saveLog, inside ledgerLock: read the stored book → push → Storage.put → LedgerStore state
         → after: last-used, "Saved" toast, hooks (timeline patch)
     → badge ✓ (stored) or ! (failed; text back in the capture box, error shown)
 grid sees the new ledger hash → refreshToday (one load at a time) → button values
+no position known yet? → one new fix in the background → LedgerStore.addLocation (in the lock,
+    only entries that still have none; one write per book) → timeline updated
 ```
 
 - Files: `TrackerInputStore.ts`, `pending-saves.ts`, `capture-log/capture-save.ts`, `capture-log/CaptureLogStore.ts` (`take`/`restore`), `ledger/LedgerStore.ts` (`saveLog`, `prepareLog`, `_saveLog`), `usage/today/TodayStore.ts`.
 - Timing of every step is recorded on the device: `modules/perf/save-timings.ts` (Settings → Data → Save timings).
 - What limits the speed: the IndexedDB read and write of the book (each a separate transaction, both needed, see STORAGE_ARCHITECTURE §4) and one rendered frame. Everything else is under a few ms.
+- **Location Lookup** (Settings → Features, on by default): `modules/locate/locate.ts`. `quickLocation()` = the cached position or Android's last known one, if under 2 minutes old (a few ms); `refreshLocation()` = one new fix at a time (Android: `NomieLocation`, web: `navigator.geolocation`), cached; `warmLocation()` at start, on return to the app and after saves. Until Preview 3 every save awaited the WebView's `getCurrentPosition`, which on Android waits for a brand new fix: 2-3 s per tap (CLAUDE.md I23).
 
 ## 5. State
 
@@ -77,7 +80,7 @@ grid sees the new ledger hash → refreshToday (one load at a time) → button v
 | Config | `capacitor.config.ts` | appId, `androidScheme: https`, `hostname: localhost` (frozen), SystemBars `insetsHandling: css` |
 | Web side of native | `src/modules/native/` | `native.ts` (files, share, save to folder, `isNative()`), `file-store.ts` (`writeVerified`), `lifecycle.ts` (pause/resume), `native-sw.ts`, `window-mode.ts` (Full screen, `notifyAppReady`) |
 | Capacitor plugins | `package.json` | `@capacitor/app`, `filesystem`, `share`, `preferences` |
-| Own plugins | `android/app/src/main/java/com/nomie6/personal/` | `DocumentSaverPlugin` (`NomieDocuments.saveToDocument`: system "Save to" picker, read back, SHA-256), `WindowModePlugin` (`NomieWindow`: status bar mode, `appReady`) |
+| Own plugins | `android/app/src/main/java/com/nomie6/personal/` | `DocumentSaverPlugin` (`NomieDocuments.saveToDocument`: system "Save to" picker, read back, SHA-256), `WindowModePlugin` (`NomieWindow`: status bar mode, `appReady`), `LocationPlugin` (`NomieLocation.lastKnown` / `current`: platform LocationManager, no Google Play Services) |
 | Launch, icons | `res/values/styles.xml`, `res/values/colors.xml`, `res/drawable-nodpi/splash_icon.png`, `res/mipmap-*` | See ANDROID_BUILD.md §9 |
 | Signing, versions | `android/app/build.gradle`, `android/app/version.properties` | Preview key pinned (CLAUDE.md I17) |
 
@@ -98,5 +101,6 @@ Rule: Android-only code sits in `src/modules/native/` or behind `isNative()`; th
 | Backup and restore | Only protection against uninstall/clear data | Round-trip tests (`backup-roundtrip.spec.ts`); never report success without verification |
 | App lifecycle (`lifecycle.ts`, `capture-draft.ts`) | Android can kill the app in the background | Typed text and pending edits saved on change or on pause |
 | Reactive state | Effect loops freeze the app (`effect_update_depth_exceeded`) | The smoke test seeds data; run it |
+| Location Lookup | A wait for GPS in the save path makes every tap take seconds on the phone (desktop browsers answer at once, so it does not show up there) | `save-location.spec.ts`; `profile-tap.mjs --locate on --geo-delay 2500 --geo-cold` |
 | Tab navigation and gestures | Easy to break swipes or create accidental taps | `scripts/track-tabs-check.mjs` must stay 12/12 |
 | Launch theme | Theme-wide attributes reach every view | `android-launch.spec.ts` |

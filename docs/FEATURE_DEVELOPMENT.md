@@ -49,6 +49,7 @@ Classify first:
 - A typed wrapper in `src/modules/native/` that catches errors and does something sensible on the web (`isNative()`).
 - New permissions: in `AndroidManifest.xml` with a comment why, only with the owner's approval.
 - Never build views with the activity before `super.onCreate()` (invariant I21).
+- Do not use browser APIs that talk to hardware (location, camera, sensors) on a path the user waits for without checking how the Android WebView implements them: it can differ a lot from Chrome (location: CLAUDE.md I23). Prefer a small native plugin.
 
 **Extending stored data**
 - New fields or new paths only; never repurpose or rename existing ones (STORAGE_ARCHITECTURE §2, §7).
@@ -68,7 +69,7 @@ Classify first:
 
 | Change touches | Run before and after |
 |---|---|
-| Saving entries, capture box | `scripts/profile-tap.mjs dist --kind simple|complex|location` (add `--warm 60` for long sessions) |
+| Saving entries, capture box | `scripts/profile-tap.mjs dist --kind simple|complex|location` (add `--warm 60` for long sessions). **Always also run with `--locate on --geo-delay 2500 --geo-cold`**: Location Lookup is on by default, and desktop Chromium answers location requests at once while the Android WebView takes seconds |
 | Track tabs, buttons, gestures | `scripts/track-tabs-check.mjs dist` |
 | Timeline, usage, Track loading | `scripts/profile-views.mjs dist --dataset clean` and `--dataset inflated` |
 | Start-up, queries | `scripts/profile-startup.mjs dist`, `npm run bench` |

@@ -4,12 +4,12 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (76 files, 413 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (79 files, 439 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
-| `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, and 10 rapid taps must store exactly 10 entries | Tracker, capture, toast or save changes |
+| `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
 | `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press (12 checks) | Track, board, button, gesture changes |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
@@ -37,6 +37,7 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/components/toast/toast-timers.spec.ts` | Toasts and running-timer counters leave no timers behind |
 | `src/modules/svelte-actions/long-press.spec.ts` | Long press: hold fires; tap, swipe, scroll takeover, second finger do not; touch-action untouched |
 | `src/domains/board/board-trackables.spec.ts` | Each tab's list matches the previous filter and order; cached |
+| `src/domains/ledger/save-location.spec.ts`, `src/modules/locate/locate.spec.ts`, `src/modules/native/android-location.spec.ts` | Saving never waits for a location fix; a known position (≤ 2 min) is added at once, otherwise added to the stored entry later (only if it still exists and has none, one write per book, other entries untouched); no fix keeps the entry as saved; lastKnown never holds a save more than 300 ms; NomieLocation registered |
 | `src/modules/native/android-launch.spec.ts` | Launch theme has no android:background; SplashScreen API; no activity-built views before onCreate; no template graphics |
 
 The original audit probes are kept in `docs/audit/2026-11-25/APPENDIX_ledger-probes.spec.ts.txt`.
@@ -75,7 +76,8 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 |---|---|---|---|---|
 | 2026-11-25 | 6.8.0-android.1-preview | OPPO X8 Ultra / Android 17 | D1, D4, D6, D7, D9, D10, D13–D16, D18 | D2/D3 Timeline not updated after date edits until restart (stored data correct). D5 one-tap trackers stored extra instances. D11 header controls sometimes under the status bar. D12 "Backup not saved anywhere" after My Files saved it. Save-on-tap switch did not move. A square showed over the app on the first launch. D8, D17, D19 not run. Fixed or investigated in 6.8.0-android.2 (see §6) |
 | 2026-11-25 | 6.8.0-android.2-preview | OPPO X8 Ultra / Android 17 | Update over preview 1 kept all data; all round 2 issues resolved | Remaining: tracker saving still felt slower than wanted; Track tabs slow to switch and inconsistent when swiping; the first-start square again (screenshot: white bar with "Nomi…" and squashed blue marks). Addressed in 6.8.0-android.3 (§7) |
-| | 6.8.0-android.3-preview | | | |
+| 2026-11-25 | 6.8.0-android.3-preview | OPPO X8 Ultra / Android 17 | Launch, icon, tabs, swipes fine | **Saving a tracker took 2-3 s from tap to "Saved"** (the original web app saves at once). Cause: Location Lookup (on by default) waited for the WebView's geolocation, which waits for a brand new fix every time. Fixed in 6.8.0-android.4 (§8) |
+| | 6.8.0-android.4-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -149,6 +151,8 @@ Install over Preview 2 (open the APK or `adb install -r`). Do not uninstall. Mak
 
 ## 7b. Measured in round 3 (sandbox, desktop Chromium, not on a device)
 
+**Note (round 4):** the save numbers below were measured with Location Lookup off ("simple", "complex") or with Chromium's instant location ("location"). On the phone, Location Lookup (on by default) added 2-3 s to every save; see §8b.
+
 4x CPU throttle unless noted. "Before" = Preview 2 (cf281c91) with the same scripts.
 
 | | Preview 2 | Preview 3 |
@@ -164,3 +168,30 @@ Install over Preview 2 (open the APK or `adb install -r`). Do not uninstall. Mak
 | 10 rapid taps: entries / instances | 10 / 10 | 10 / 10 |
 
 "location" uses Chromium's instant fake position: the phone's GPS wait (up to 3 s when the last position is older than 2 minutes) is not in these numbers. It is still in the write path; the badge shows at once regardless.
+
+## 8. Round 4 checklist (6.8.0-android.4): only the new changes
+
+Install over Preview 3 (open the APK or `adb install -r`). Do not uninstall.
+
+| # | Check | Pass when |
+|---|---|---|
+| L1 | Update | Installs over Preview 3; all data there; Settings → About shows 6.8.0-android.4 |
+| L2 | Saving speed | With Location Lookup on (Settings → Features), tap Save-on-tap trackers through the day, also after the phone was locked for a while and indoors: "+1", ✓ and "Saved" come at once every time |
+| L3 | Positions | Open a few of those entries (Timeline → entry): they have a position. An entry saved right after opening Nomie may get its position a few seconds after "Saved" (the timeline updates by itself) |
+| L4 | Save timings | Settings → Data → Save timings: "tap to Saved" in tens of ms, the **locate** step under 20 ms, and the new line "location: added at once …, added after saving …" |
+| L5 | Permission | If Android asks for location on the first start, allowing "While using the app" (precise or approximate) is enough. Denying it: saving is still instant, entries without a position |
+
+## 8b. Measured in round 4 (sandbox, desktop Chromium, not on a device)
+
+4x CPU throttle, 10 timed taps per run, Location Lookup on (the app default). The Android WebView's location behaviour is emulated with `--geo-delay` (a new fix after N ms, or a timeout error); `--geo-cold` = no position from the last 2 minutes, like the first save after a while.
+
+| Tap → "Saved", median / p95 | Preview 3 | Preview 4 |
+|---|---|---|
+| Simple tracker, fix takes 2.5 s, no recent position | 2,622 / 2,744 ms (locate step 2,503) | 130 / 206 ms (locate 7) |
+| Simple tracker, no fix within 3 s | 3,101 / 3,189 ms (locate 3,002) | 130 / 197 ms (locate 8) |
+| Complex tracker, fix takes 2.5 s, no recent position | 2,600 / 2,730 ms | 155 / 230 ms |
+| Simple tracker, Location Lookup off (control) | 129 / 185 ms | 131 / 241 ms |
+| New entries stored with a position (2.5 s fix / no fix within 3 s / 5 s fix) | 10 of 10 / 0 of 10 | 10 of 10 / 10 of 10 |
+| 10 rapid taps: entries / instances | 10 / 10 | 10 / 10 |
+
+Preview 3 reproduced the phone's 2-3 s exactly; the app's own step timings put it all in `locate`. Earlier rounds measured "simple" and "complex" with Location Lookup off and with Chromium's instant location, so they could not show it.

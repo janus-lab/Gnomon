@@ -56,6 +56,7 @@ docs/                these guides (ARCHITECTURE.md = file map); audit/2026-11-25
 ## Known limitations and open items
 
 - Previews 1 and 2 were tested on the owner's OPPO X8 Ultra (Android 17); preview 3's changes need the round 3 checks (docs/TESTING.md §7).
+- Location Lookup no longer delays saving (Preview 4): an entry saved without a recent position gets it a few seconds later; with no fix at all it stays without one.
 - Saving keeps an IndexedDB read and write per entry (about 30 ms at 4x CPU throttle in desktop Chromium); the button badge hides it. A memory cache of books would save the read but weaken protection against other writers, so it was not done.
 - Days with hundreds of entries still make the Timeline slow on very inflated data (TESTING.md §5b).
 - The first start after each version runs a 5-year usage rebuild that keeps those books in memory (heap about 61 MB in the profile). It is fast now, but memory could be reduced by streaming the rebuild.

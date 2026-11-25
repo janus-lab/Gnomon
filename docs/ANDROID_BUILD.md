@@ -98,3 +98,9 @@ On the first start after an update, the app (a) clears the WebView's HTTP resour
 - **Never** put `android:background` in a theme (every view would get it; this caused the first-start square in Nov 2026), and never build views with the activity before `super.onCreate()` (CLAUDE.md I21).
 - **Icons:** adaptive icon `res/mipmap-anydpi-v26/ic_launcher*.xml` = white background (`@color/ic_launcher_background`) + `mipmap-*/ic_launcher_foreground.png`; legacy `mipmap-*/ic_launcher.png` and `ic_launcher_round.png`. All made from `public/app-icons/nomie-6-512.png`. To change them, regenerate the PNGs at the same sizes (48/108 dp × 1, 1.5, 2, 3, 4) and keep the elephant inside the central 66 dp of the 108 dp foreground.
 - Android caches launcher icons: after an update the new icon can take a launcher restart to appear.
+
+## 10. Location
+
+- Location Lookup uses the app's own plugin `NomieLocation` (`LocationPlugin.java`): `lastKnown` (the position Android already has, instant) and `current` (one new fix, platform fused provider on Android 12+, else network, else GPS; timeout 15 s). It uses Android's `LocationManager` only, so it needs no Google Play Services.
+- Do not use `navigator.geolocation` on a path the user waits for: in the WebView it waits for a brand new fix on every request (Chromium's platform provider); Chrome uses Google's fused location instead. That difference made every save take 2-3 s in Preview 3 (CLAUDE.md I23).
+- Permissions: `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` in the manifest (unchanged). The prompt appears at start-up when Location Lookup is on and the permission is missing; approximate location is enough.
