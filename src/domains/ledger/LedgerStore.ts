@@ -49,6 +49,7 @@ import { showToast } from '../../components/toast/ToastStore'
 import textUtils from '../../utils/text/text'
 
 import { writable } from 'svelte/store'
+import { createMutex } from '../../utils/mutex/mutex'
 
 
 // Get the Geo Location module
@@ -82,6 +83,14 @@ export interface ILedgerState {
 }
 
 let ledgerTools: LedgerTools
+
+/**
+ * Every write to a book (save, update, delete, import, mass edit) runs inside
+ * this lock. A book is a single stored file, so read-modify-write must never
+ * interleave: two overlapping saves used to lose one of the logs.
+ * Hooks, toasts and other follow-up work run after the lock is released.
+ */
+const ledgerLock = createMutex()
 
 // initialize the Store
 const ledgerInit = () => {
@@ -195,69 +204,57 @@ const ledgerInit = () => {
       if (checkIfBlocked()) {
         promptForUpgrade()
         return false
-      } else {
-        // Fire hooks
-        methods.hooks.run('onBeforeUpdate', log)
-        // Set saving
-        LedgerStoreSaving.update((s) => true)
-
-        // Add modified flag - in case we want to use it later
-        log.modified = new Date().getTime()
-
-        // Get Date for Book ID
-        let bookDate = log.bookId
-        let previousBookDate = getBookIdFromDate(previousEndDate)
-        let isSameBook = bookDate === previousBookDate
-
-        // Get books
-        let book: ILedgerBook = await methods.getBook(bookDate)
-
-        let previousBook // incase we're moving a log from one book to another
-
-        // Set empty foundIndex
-        const foundIndex: number = book.findIndex((r) => r._id == log._id)
-
-        // Did we find anything?
-        if (foundIndex > -1) {
-          // Update the row
-          book[foundIndex] = log
-        } else {
-          // We didn't find it in the first book - so it must be a different book
-          book.push(log)
-        }
-
-        // Remove it from the prvious if we're in a different book
-        if (!isSameBook) {
-          previousBook = await methods.getBook(previousBookDate)
-          previousBook = previousBook.filter((row) => {
-            return row._id !== log._id
-          })
-        }
-
-        // Update base again
-        update((s) => {
-          s.books[bookDate] = book
-          if (!isSameBook) {
-            s.books[previousBookDate] = previousBook
-          }
-          s.hash = methods.getHash(s)
-          return s
-        })
-
-        LedgerStoreSaving.update((s) => false)
-
-        let promises = [methods.putBook(bookDate, book)]
-        if (!isSameBook) {
-          promises.push(methods.putBook(previousBookDate, previousBook))
-        }
-
-        let final = Promise.all(promises).then((res) => {
-          return res[0]
-        })
-
-        methods.hooks.run('onLogUpdate', log)
-        return final
       }
+      methods.hooks.run('onBeforeUpdate', log)
+      LedgerStoreSaving.set(true)
+
+      // Add modified flag - in case we want to use it later
+      log.modified = new Date().getTime()
+
+      const bookDate = log.bookId
+      // Without a previous date the log is assumed to stay in its own book
+      const previousBookDate = getBookIdFromDate(previousEndDate ?? log.end)
+      const isSameBook = bookDate === previousBookDate
+
+      try {
+        const result = await ledgerLock.run(async () => {
+          // Read the latest stored version of the book inside the lock
+          const book: ILedgerBook = await methods.getBook(bookDate)
+          const foundIndex: number = book.findIndex((r) => r._id == log._id)
+          if (foundIndex > -1) {
+            book[foundIndex] = log
+          } else {
+            book.push(log)
+          }
+          // Destination first: if the second write fails the log is duplicated, never lost
+          const saved = await methods.putBook(bookDate, book)
+
+          let previousBook: ILedgerBook
+          if (!isSameBook) {
+            previousBook = (await methods.getBook(previousBookDate)).filter((row) => row._id !== log._id)
+            await methods.putBook(previousBookDate, previousBook)
+          }
+
+          update((s) => {
+            s.books[bookDate] = book
+            if (!isSameBook) s.books[previousBookDate] = previousBook
+            s.hash = methods.getHash(s)
+            return s
+          })
+          return saved
+        })
+        methods.hooks.run('onLogUpdate', log)
+        return result
+      } finally {
+        LedgerStoreSaving.set(false)
+      }
+    },
+    /**
+     * Run a book write inside the ledger lock.
+     * Use this for any code outside LedgerStore that reads and writes a book directly.
+     */
+    exclusive<T>(task: () => Promise<T>): Promise<T> {
+      return ledgerLock.run(task)
     },
     /**
      * Prepare a log
@@ -288,25 +285,24 @@ const ledgerInit = () => {
      * @param {String} date
      */
     async getBookWithSync(bookDateId: string) {
-      try {
-        // The sync part - get book first
-        const book = await Storage.get(NPaths.storage.book(bookDateId))
-        // If no book and on blockstack
-        if (!book && Storage.storageType() == 'firebase') {
-          // Its blockstack, let's how this is for a new week.
-          showToast({ message: `Creating ${getBookIdFromDate(new Date())} in Nomie Cloud` })
-          return []
-        } else if (!book) {
-          // It's local - so we will assume they're creating a new book
-          return []
-        } else {
-          // Else just return the book already
-          return book
+      const book = await Storage.get(NPaths.storage.book(bookDateId))
+      if (book === null || book === undefined) {
+        // A book that is missing from storage but still in memory: keep the rows we have
+        // rather than writing a book with only the new log. (An emptied book is stored as [],
+        // so deleted logs are never brought back by this.)
+        const inMemory = methods.getState().books[bookDateId]
+        if (Array.isArray(inMemory) && inMemory.length) {
+          console.error(`Book ${bookDateId} is missing from storage; saving it again from memory (${inMemory.length} logs).`)
+          return [...inMemory]
         }
-      } catch (e) {
-        Interact.error(e)
-        throw e
+        // No book yet: the first log for this period
+        return []
       }
+      if (!Array.isArray(book)) {
+        // Never overwrite stored content we do not understand
+        throw new Error(`The stored book ${bookDateId} is not a list of logs; nothing was changed.`)
+      }
+      return book
     }, // end update if out of sync
 
     async getLog(id, book) {
@@ -326,100 +322,71 @@ const ledgerInit = () => {
      * TODO make this dry enough to put in its own ledgerTools function
      */
     async _saveLog(log: NLog, props?: SaveLogProps): Promise<{ log: NLog; date: string }> {
-      // Set up a holder for current state
-
-      let currentState = state({
-        saving: true,
-      })
-
       if (checkIfBlocked()) {
         promptForUpgrade()
-      } else {
-        try {
-          // Set the date for the book
-          let bookDateId = getBookIdFromDate(log.end)
-
-          // Set Path
-          let bookPath = NPaths.storage.book(bookDateId)
-
-          // Get the Book - if its blockstack then make sure it exists
-          /**
-           * This is breaking sometimes and deletes content
-           * We must make sure that NEVER happens
-           * - if book.length from the getBook is zero
-           * and we have logs for that book, something went wrong.
-           */
-          let book = await methods.getBookWithSync(bookDateId)
-          if (!book.length && currentState.books[bookDateId].length) {
-            console.error(
-              `NOTICE: I was not able to get the latest from the server as it returned an empty array. Instead, I'm just using the book that we have stored locally.`
-            )
-            book = currentState.books[bookDateId]
-          }
-
-          // Push the log
+        return undefined
+      }
+      LedgerStoreSaving.set(true)
+      const bookDateId = getBookIdFromDate(log.end)
+      const bookPath = NPaths.storage.book(bookDateId)
+      try {
+        await ledgerLock.run(async () => {
+          // Read the latest stored book inside the lock, so overlapping saves never lose a log.
+          // This works for any period, loaded or not (backdated and future logs).
+          const book = await methods.getBookWithSync(bookDateId)
           book.push(log)
-          // Save Book.
           await Storage.put(bookPath, book)
-          // Set the current state book to this one
-          currentState.books[bookDateId] = book
-          // Save Last Update to server
-          let timeString = new Date().toJSON()
-          // get the Last Updated
-          let lastDatePath = methods.getLastUpdatePath(bookDateId)
-          //await - removing to see if that speeds things up
-          // Split this off, so it doesn't slow down the rest
-          setTimeout(() => {
-            // Put the last Used
-            Storage.put(lastDatePath, timeString)
-
-            // Add lastUpdated to state
-            currentState.booksLastUpdate[bookDateId] = timeString
-          }, 1)
-
-          // Update Store
           update((s) => {
-            s.books = currentState.books
+            s.books[bookDateId] = book
             s.hash = methods.getHash(s)
             return s
           })
-          LedgerStoreSaving.update((s) => false)
+        })
+      } catch (e) {
+        LedgerStoreSaving.set(false)
+        console.error(`_saveLog error: ${e.message}`)
+        console.error(e)
+        throw new Error(e.message)
+      }
 
-          /** Fire off Notifications and hooks Save */
-          const undoLastUsedItems = updateLastUsed(log)
+      // Last-update time for the book: metadata only, queued behind the next writes, not awaited
+      const timeString = new Date().toJSON()
+      ledgerLock
+        .run(() => Storage.put(methods.getLastUpdatePath(bookDateId), timeString))
+        .then(() => update((s) => ({ ...s, booksLastUpdate: { ...s.booksLastUpdate, [bookDateId]: timeString } })))
+        .catch((e) => console.error(`Could not save the last-update time of ${bookDateId}`, e))
 
-          showToast({
-            message: `${Lang.t('general.saved', 'Saved')}: ${textUtils.truncate(log.note, 100)}`,
-            timeout: 2200,
-            type: 'success',
-            buttonLabel: 'Undo',
-            buttonClick: () => {
-              LedgerStore.deleteLogs([log]).then(async () => {
-                // Push the Last Known Ones back to the UsageStore
-                UsageStore.updateSync((state) => {
-                  return { ...state, ...undoLastUsedItems }
-                })
-                await loadToday({ knownTrackables: MasterTrackables })
-                update((s) => {
-                  s.hash = `${Math.random()}`
-                  return s
-                })
-                showToast({ message: 'Undo complete' })
-              })
-            },
+      LedgerStoreSaving.set(false)
+
+      /** Fire off Notifications and hooks Save */
+      const undoLastUsedItems = updateLastUsed(log)
+
+      showToast({
+        message: `${Lang.t('general.saved', 'Saved')}: ${textUtils.truncate(log.note, 100)}`,
+        timeout: 2200,
+        type: 'success',
+        buttonLabel: 'Undo',
+        buttonClick: () => {
+          LedgerStore.deleteLogs([log]).then(async () => {
+            // Push the Last Known Ones back to the UsageStore
+            UsageStore.updateSync((state) => {
+              return { ...state, ...undoLastUsedItems }
+            })
+            await loadToday({ knownTrackables: MasterTrackables })
+            update((s) => {
+              s.hash = `${Math.random()}`
+              return s
+            })
+            showToast({ message: 'Undo complete' })
           })
+        },
+      })
 
-          if (!props?.silent) {
-            methods.hooks.run('onLogSaved', log)
-          }
+      if (!props?.silent) {
+        methods.hooks.run('onLogSaved', log)
+      }
 
-          return { log, date: bookDateId }
-        } catch (e) {
-          console.error(`_saveLog error: ${e.message}`)
-          console.error(e)
-          throw new Error(e.message)
-        }
-      } /// end if it's blocked or not.
+      return { log, date: bookDateId }
     },
 
     getHash(state: ILedgerState) {
@@ -427,7 +394,7 @@ const ledgerInit = () => {
         .map((bookKey: string) => {
           return state.books[bookKey].length
         })
-        .reduce((a, b) => a + b)
+        .reduce((a, b) => a + b, 0)
         .toString()
     },
 
@@ -439,55 +406,37 @@ const ledgerInit = () => {
      * @param {Array} logs
      */
     async deleteLogs(logs) {
-      // Set up target books
-      let targets = {}
-
-      // Loop over the Logs
+      // Group the log ids by the book they are stored in
+      const targets: { [bookId: string]: Array<string> } = {}
       logs.forEach((log) => {
-        // Determin the book it's from by the date
-        let book = getBookIdFromDate(log.end)
-
-        // If we're on firebase - delete the
+        const book = getBookIdFromDate(log.end)
         if (Storage.storageType() == 'firebase') {
           deleteLogFromCache(log)
         }
-
-        // Set book if not set
         targets[book] = targets[book] || []
-
-        // Push Log ID to book
         targets[book].push(log._id)
       })
 
-      // Holder of Promises - kinda of like me as a dad - it's empty by default.
-      let promises = []
-
-      // Loop over targe books
-      update((_state) => {
-        Object.keys(targets).forEach(async (date) => {
-          // Use date to get the book
-          let book = await methods.getBook(date)
-
-          // Get LogIds to delete for this book.
-          let logIds = targets[date]
-
-          // Create a new book - by filtering logs that don't match the id.
-          let newBook = book.filter((log) => {
-            return logIds.indexOf(log._id) == -1
+      // Each book is rewritten, and the store updated, only after its write succeeded.
+      // The returned promise resolves after every write, or rejects with the first failure.
+      const results = await ledgerLock.run(async () => {
+        const written = []
+        for (const date of Object.keys(targets)) {
+          const book = await methods.getBook(date)
+          const ids = new Set(targets[date])
+          const newBook = book.filter((log) => !ids.has(log._id))
+          if (newBook.length === book.length) {
+            console.warn(`deleteLogs: none of ${targets[date].join(', ')} was found in book ${date}`)
+          }
+          written.push(await methods.putBook(date, newBook))
+          update((s) => {
+            s.books[date] = newBook
+            s.hash = methods.getHash(s)
+            return s
           })
-
-          // Update the store to use the new book
-          // TODO: this doesn't seem to be trigger a change in History.svetle
-          _state.books[date] = newBook
-
-          // Add to promise the saving of the book
-          promises.push(methods.putBook(date, newBook))
-        })
-
-        return _state
+        }
+        return written
       })
-      // Wait for all promises to be finished, then resolve
-      let results = await Promise.all(promises)
       methods.hooks.run('onLogsDeleted', results)
       return results
     },
@@ -497,7 +446,7 @@ const ledgerInit = () => {
      */
     async import(rows: Array<NLog>, statusFunc: Function) {
       let importer = new LedgerImporter(Storage, rows, statusFunc, ledgerTools)
-      return await importer.import()
+      return await ledgerLock.run(() => importer.import())
     },
 
     async queryAll(term, start, end) {
@@ -613,23 +562,27 @@ type SaveLogProps = {
  * @param {Nlog} log
  * @returns {Promise<LogSaveResponseType>}
  */
-export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveResponseType> => {
-  LedgerStoreSaving.update((s) => true)
-  const _log: NLog = await prepareLog(log)
-  let saved: LogSaveResponseType
+/**
+ * Contract: resolves with { log, date } once the log is stored, or with
+ * undefined when it could not be saved (the error is shown to the user).
+ * It never rejects. Callers must keep the user's input when it resolves undefined.
+ */
+export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveResponseType | undefined> => {
+  LedgerStoreSaving.set(true)
   try {
-    saved = await LedgerStore._saveLog(_log, props)
-    if (_log.score >= 2) {
+    const _log: NLog = await prepareLog(log)
+    const saved = await LedgerStore._saveLog(_log, props)
+    if (saved && _log.score >= 2) {
       Interact.confetti({ show: true, timeout: 2500 })
     }
-    LedgerStoreSaving.update((s) => false)
     return saved
   } catch (e) {
     console.error(`Error Saving log: ${e}`)
-    LedgerStoreSaving.update((s) => false)
     Interact.error(e.message)
+    return undefined
+  } finally {
+    LedgerStoreSaving.set(false)
   }
-  return saved
 }
 
 /**
