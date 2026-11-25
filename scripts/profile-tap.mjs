@@ -11,6 +11,12 @@
  * --kind complex: Save on tap with included tags, a value, a person and a context
  * --kind location: the simple tracker with "always locate" on (geolocation answered by
  *   Chromium at once: the phone's GPS time is not part of this measurement)
+ * --locate on: "always locate" on for any kind (the app's default setting is on)
+ * --geo-delay N: answer location requests like the Android WebView does: a new fix after
+ *   N ms, or a timeout error when N is longer than the request's timeout. A position younger
+ *   than the request's maximumAge is answered at once (as Chromium does).
+ * --geo-cold: before every tap, forget all cached positions (a save made more than two
+ *   minutes after the last location lookup)
  * Per-step times come from the app's own Save timings (Settings > Data > Save timings).
  *
  * Seeds history, adds a Save-on-tap tracker, then:
@@ -41,6 +47,9 @@ const RAPID = !args.includes('--no-rapid')
 const WARM = opt('warm', 0)
 const TRACE = sopt('trace', null)
 const TAG = KIND === 'complex' ? 'meal' : 'coffee'
+const LOCATE = KIND === 'location' || sopt('locate', 'off') === 'on'
+const GEO_DELAY = opt('geo-delay', -1)
+const GEO_COLD = args.includes('--geo-cold')
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }
 const server = http.createServer((req, res) => {
@@ -52,7 +61,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = `http://127.0.0.1:${server.address().port}`
 const VERSION = JSON.parse(fs.readFileSync('package.json', 'utf8')).version
-const prefs = { state: { storageType: 'local', onboarded: true, alwaysLocate: KIND === 'location', theme: 'light', startPage: 'track', hideBackupMessage: true, backupDays: -1, backupNoticeDiscarded: true } }
+const prefs = { state: { storageType: 'local', onboarded: true, alwaysLocate: LOCATE, theme: 'light', startPage: 'track', hideBackupMessage: true, backupDays: -1, backupNoticeDiscarded: true } }
 
 const browser = await chromium.launch()
 const context = await browser.newContext({
@@ -67,6 +76,27 @@ await context.addInitScript(({ p, v }) => {
   if (!localStorage.getItem('data/localDB/preferences')) localStorage.setItem('data/localDB/preferences', JSON.stringify(p))
   localStorage.setItem('usage-rebuilt-version', v)
 }, { p: prefs, v: VERSION })
+if (GEO_DELAY >= 0) {
+  await context.addInitScript((delay) => {
+    let last = null
+    const geo = {
+      getCurrentPosition(ok, fail, options = {}) {
+        const now = Date.now()
+        if (last && options.maximumAge && now - last.timestamp <= options.maximumAge) return setTimeout(() => ok(last), 0)
+        const timeout = options.timeout ?? Infinity
+        if (delay > timeout) return setTimeout(() => fail && fail({ code: 3, message: 'Timeout expired' }), timeout)
+        setTimeout(() => {
+          last = { coords: { latitude: 37.9838, longitude: 23.7275, accuracy: 30 }, timestamp: Date.now() }
+          ok(last)
+        }, delay)
+      },
+      watchPosition() { return 0 },
+      clearWatch() {},
+    }
+    Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true })
+    window.__forgetPositions = () => { last = null; localStorage.removeItem('loc-cache') }
+  }, GEO_DELAY)
+}
 const page = await context.newPage()
 page.on('pageerror', (e) => console.error('[page error]', e.message))
 const cdp = await context.newCDPSession(page)
@@ -144,10 +174,29 @@ if (TRACE) await browser.startTracing(page, { path: TRACE, categories: ['devtool
 const button = page.locator(`#tracker-${TAG}`).first()
 await button.waitFor({ timeout: 20000 })
 
+// Stored entries with the tracker's tag (and how many have a position)
+const count = async () =>
+  page.evaluate(async (re) => {
+    const keys = (await window.NStorage.list()).filter((k) => /^data\/books\/[^_]+$/.test(`${k}`.replace(/^.*?(data\/books)/, '$1')))
+    let logs = 0
+    let tagged = 0
+    let located = 0
+    for (const k of keys) {
+      const book = (await window.NStorage.get(`${k}`.replace(/^.*?(data\/books)/, '$1'))) || []
+      for (const l of book) if (new RegExp(re, 'g').test(l.note)) {
+        logs++
+        if (l.lat && l.lng) located++
+        tagged += (l.note.match(new RegExp(re, 'g')) || []).length
+      }
+    }
+    return { logs, tagged, located }
+  }, `#${TAG}\\b`)
+const beforeTaps = await count()
 const writes = []
 const saved = []
 for (let i = 0; i < TAPS; i++) {
   const before = await page.evaluate(() => window.__puts.length)
+  if (GEO_COLD) await page.evaluate(() => window.__forgetPositions && window.__forgetPositions())
   await page.evaluate(() => (window.__tap = performance.now()))
   await button.tap()
   const t = await page.waitForFunction(
@@ -181,21 +230,9 @@ const stat = (a) => {
   return { median: Math.round(s[Math.floor(s.length / 2)]), p95: Math.round(s[Math.min(s.length - 1, Math.ceil(0.95 * s.length) - 1)]) }
 }
 
+// Entries from the timed taps that have a position (stored, after the idle wait)
+const afterTaps = await count()
 // Rapid taps: 10 as fast as possible
-const count = async () =>
-  page.evaluate(async (re) => {
-    const keys = (await window.NStorage.list()).filter((k) => /^data\/books\/[^_]+$/.test(`${k}`.replace(/^.*?(data\/books)/, '$1')))
-    let logs = 0
-    let tagged = 0
-    for (const k of keys) {
-      const book = (await window.NStorage.get(`${k}`.replace(/^.*?(data\/books)/, '$1'))) || []
-      for (const l of book) if (new RegExp(re, 'g').test(l.note)) {
-        logs++
-        tagged += (l.note.match(new RegExp(re, 'g')) || []).length
-      }
-    }
-    return { logs, tagged }
-  }, `#${TAG}\\b`)
 let rapid10 = null
 if (RAPID) {
   const before = await count()
@@ -210,6 +247,9 @@ for (const r of recorded) for (const [k, v] of Object.entries(r.steps || {})) (s
 const result = {
       dist,
       kind: KIND,
+      locate: LOCATE,
+      geoDelayMs: GEO_DELAY >= 0 ? GEO_DELAY : 'instant',
+      geoCold: GEO_COLD,
       throttle: THROTTLE,
       warm: WARM,
       idleBusyMs,
@@ -219,6 +259,7 @@ const result = {
       tapToSavedMs: stat(saved),
       appRecordedTotalMs: recorded.length ? stat(recorded.map((r) => r.total)) : null,
       stepsMs: Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, stat(v)])),
+      storedWithPosition: LOCATE ? `${afterTaps.located - beforeTaps.located} of ${afterTaps.logs - beforeTaps.logs}` : 'lookup off',
       rapid10,
     }
 // One line per value: easy to compare and to paste into reports
