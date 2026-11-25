@@ -30,13 +30,32 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
   const baseState: KVStoreState = {}
   const { update, subscribe, set } = writable(baseState)
   let data: any = {}
+  /**
+   * Set when the last init() could not read the stored file. While set, writes are
+   * refused: the in-memory state is empty or partial, and writing it would replace
+   * the real data. A later successful init() clears it.
+   */
+  let loadError: Error | null = null
+  const assertLoaded = () => {
+    if (loadError) {
+      throw new Error(`${path} could not be loaded (${loadError.message}), so it was not changed.`)
+    }
+  }
 
   /**
    * Initialize the Store
    */
   const init = async (_data?:any): Promise<KVStoreState> => {
     // Get the Map From Storage
-    let map = (await Storage.get(path)) || {}
+    let map: any
+    try {
+      map = (await Storage.get(path)) || {}
+      loadError = null
+    } catch (e) {
+      loadError = e instanceof Error ? e : new Error(String(e))
+      console.error(`Could not load ${path}; writes to it are blocked until it loads`, e)
+      throw e
+    }
     data = _data || {};
 
     // Handle corrupted data: if array was stored instead of object, convert it
@@ -74,6 +93,7 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
    * @returns
    */
   const _write = async (state: KVStoreState): Promise<KVStoreState> => {
+    assertLoaded()
     // Clone State
     // const serverState = await _read();
     // Try pulling from server for anything not on this device
