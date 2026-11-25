@@ -12,21 +12,33 @@
   // Undefined shows as off, and the first tap sets true.
   let { value = $bindable(), locked, className, title } = $props()
 
+  // What the switch shows. Kept here because the bound value is often a field of a
+  // class instance (the tracker editor binds tracker.one_tap on a TrackerClass), which
+  // Svelte 5 does not observe: writing it notified nothing, so the switch only moved
+  // when another control redrew the page. It follows the bound value whenever that
+  // value is observable, and every tap is still written through to it.
+  let shown = $state(Boolean(value))
+  $effect.pre(() => {
+    shown = Boolean(value)
+  })
+
   const methods = {
     onChange() {
       if (locked === undefined) {
-        value = !value
-        dispatch('change', value)
+        shown = !shown
+        value = shown
+        dispatch('change', shown)
       }
     },
   }
 </script>
 
-<div class="onoffswitch {value ? 'on' : 'off'} {className}">
+<div class="onoffswitch {shown ? 'on' : 'off'} {className}">
   <button
     type="button"
     class="onoffswitch-btn"
     aria-label={title || 'Toggle'}
+    aria-pressed={shown}
     on:click={methods.onChange}
   >
     <span class="sr-only">{title || 'Toggle'}</span>
