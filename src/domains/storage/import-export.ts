@@ -14,7 +14,8 @@ import { MasterTrackables, saveTrackable } from '../trackable/TrackableStore'
 import { addMissing, smartMerge } from './smart-merge'
 import { TemplateToImport } from './storage-export.helper'
 import { collectLocalSettings, restoreLocalSettings, type LocalSettings } from '../backup/local-settings'
-import { isNative, shareTextFile } from '../../modules/native/native'
+import { isNative, saveExportFileToDocument, shareExportFile, writeExportFile } from '../../modules/native/native'
+import { openPopMenu } from '../../components/pop-menu/usePopmenu'
 import { safetySnapshot } from '../backup/native-snapshots'
 
 /**
@@ -127,30 +128,21 @@ export const exportStorage = async (): Promise<boolean> => {
     const { archive, failures } = await buildStorageArchive((path, percent) => Interact.blocker(path, percent))
     const filename = `nomie-backup-${dayjs().format('YYYY-MM-DD-HHmm')}.json`
     if (isNative()) {
-      // Android: a real file, read back and verified, then the share sheet.
-      // Only a verified file that was handed to a target counts as a backup.
       Interact.blocker('Writing backup file...')
-      const result = await shareTextFile(filename, JSON.stringify(archive), 'Nomie backup')
+      const file = await writeExportFile(filename, JSON.stringify(archive))
       Interact.stopBlocker()
-      if (!result.created) {
-        await Interact.alert('Backup failed', `The backup file could not be written and verified. ${result.error || ''}`)
+      if (!file.created) {
+        await Interact.alert('Backup failed', `The backup file could not be written and verified. ${file.error || ''}`)
         return false
       }
       if (failures.length) {
         await Interact.alert(
           'Backup incomplete',
-          `${failures.length} file(s) could not be read and are missing from this backup: ${failures.join(', ')}`
+          `${failures.length} file(s) could not be read and are missing from this backup: ${failures.join(', ')}. You can still save what was read.`
         )
-        return false
       }
-      if (!result.shared) {
-        await Interact.alert(
-          'Backup not saved anywhere',
-          'The backup file was made and verified, but the share sheet was closed, so it was not saved outside the app. Choose a place to save it (Files, Drive, email...) to complete the backup.'
-        )
-        return false
-      }
-      return true
+      const saved = await deliverNativeBackup(file, filename, archive.counts.logs)
+      return saved && failures.length === 0
     }
     await download.json(filename, archive)
     Interact.stopBlocker()
@@ -169,6 +161,76 @@ export const exportStorage = async (): Promise<boolean> => {
     await Interact.alert('Backup failed', e instanceof Error ? e.message : String(e))
     return false
   }
+}
+
+const sizeLabel = (bytes: number) => (bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+
+/** Android: let the user choose where the verified backup file goes */
+export const chooseBackupDestination = (logs: number, bytes: number): Promise<'folder' | 'share'> =>
+  new Promise((resolve) => {
+    openPopMenu({
+      id: 'backup-destination',
+      title: 'Backup ready',
+      description: `${logs.toLocaleString()} logs, ${sizeLabel(bytes)}, checked. Where should it go?`,
+      buttons: [
+        {
+          title: 'Save to a folder...',
+          description: 'Pick a folder (Downloads, Drive, a USB stick). Nomie checks the saved copy.',
+          click: () => resolve('folder'),
+        },
+        {
+          title: 'Share with an app...',
+          description: 'Email, messaging or any app. Android does not tell Nomie whether the app kept it.',
+          click: () => resolve('share'),
+        },
+      ],
+    })
+  })
+
+/**
+ * Android: hand the verified backup file to the place the user chooses.
+ * Resolves true only when the backup is known to be outside the app:
+ * - "Save to a folder": the copy at the destination was read back and matches;
+ * - "Share": the user says the receiving app saved it. Android's share sheet cannot
+ *   report that (device test D12: it said "canceled" after My Files had saved the
+ *   file), so the share result alone never counts as success or failure.
+ */
+export const deliverNativeBackup = async (
+  file: { path?: string; sha256?: string; bytes?: number },
+  filename: string,
+  logs: number,
+  choose: (logs: number, bytes: number) => Promise<'folder' | 'share'> = chooseBackupDestination
+): Promise<boolean> => {
+  const how = await choose(logs, file.bytes)
+  if (how === 'folder') {
+    Interact.blocker('Saving backup...')
+    const res = await saveExportFileToDocument(file, filename)
+    Interact.stopBlocker()
+    if (res.saved) {
+      await Interact.alert('Backup saved', `${res.name || filename} (${logs.toLocaleString()} logs, ${sizeLabel(res.bytes)}). Nomie read the saved copy back and it is complete.`)
+      return true
+    }
+    if (res.cancelled) {
+      await Interact.alert('No folder chosen', 'Nothing was saved. Tap Backup Data again when you are ready.')
+      return false
+    }
+    await Interact.alert('Backup not saved', `${res.error || 'The backup could not be written to the chosen place.'} Your data in Nomie is not affected.`)
+    return false
+  }
+
+  const shared = await shareExportFile(file, 'Nomie backup')
+  if (!shared.opened) {
+    await Interact.alert('Could not open the share sheet', `${shared.error || ''} Use "Save to a folder" instead.`)
+    return false
+  }
+  return Interact.confirm(
+    'Did the app save the backup?',
+    `The backup file was made and checked (${logs.toLocaleString()} logs). ${
+      shared.target ? `It was handed to ${shared.target}. ` : ''
+    }Android does not tell Nomie whether the app you picked kept it. If it did, the backup reminder is reset.`,
+    'Yes, it was saved',
+    'No'
+  )
 }
 
 /**

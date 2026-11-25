@@ -68,14 +68,17 @@ export const createMemoryFileStore = () => {
   const check = (op: string, path: string) => {
     if (fail.has(`${op}:${path}`) || fail.has(`${op}:*`)) throw new Error(`${op} failed: ${path}`)
   }
+  // Each write is stored as UTF-8, like the real Filesystem plugin: a lone surrogate
+  // (half an emoji) becomes U+FFFD, so tests see the same corruption a device would.
+  const utf8 = (text: string) => new TextDecoder().decode(new TextEncoder().encode(text))
   const store: FileStore = {
     async write(path, text) {
       check('write', path)
-      files.set(path, text)
+      files.set(path, utf8(text))
     },
     async append(path, text) {
       check('append', path)
-      files.set(path, (files.get(path) || '') + text)
+      files.set(path, (files.get(path) || '') + utf8(text))
     },
     async read(path) {
       check('read', path)
@@ -132,9 +135,19 @@ export const writeVerified = async (
   const partial = `${path}.partial`
   const expected = await sha256Hex(text)
   if (await store.exists(partial)) await store.remove(partial)
-  await store.write(partial, text.slice(0, CHUNK))
-  for (let i = CHUNK; i < text.length; i += CHUNK) {
-    await store.append(partial, text.slice(i, i + CHUNK))
+  // Chunks never end inside a surrogate pair: each chunk is encoded to UTF-8 on its
+  // own, and half an emoji would become U+FFFD and fail the check below.
+  let start = 0
+  let first = true
+  while (first || start < text.length) {
+    let end = Math.min(start + CHUNK, text.length)
+    const last = text.charCodeAt(end - 1)
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end -= 1
+    const chunk = text.slice(start, end)
+    if (first) await store.write(partial, chunk)
+    else await store.append(partial, chunk)
+    first = false
+    start = end
   }
   const readBack = await store.read(partial)
   const actual = await sha256Hex(readBack)
@@ -143,5 +156,6 @@ export const writeVerified = async (
     throw new Error(`The file ${path} did not verify after writing (hash mismatch); it was not kept.`)
   }
   await store.rename(partial, path)
-  return { sha256: expected, bytes: readBack.length }
+  // Size in UTF-8 bytes, as stored on disk (what the native side counts)
+  return { sha256: expected, bytes: new TextEncoder().encode(readBack).length }
 }
