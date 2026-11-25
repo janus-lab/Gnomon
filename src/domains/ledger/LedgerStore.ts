@@ -31,6 +31,7 @@ import { LedgerImporter } from './ledger-importer'
 import LedgerTools from './ledger-tools'
 import { MasterTrackables } from '../trackable/TrackableStore'
 import NLog from '../nomie-log/nomie-log'
+import { getRawPrefs } from '../preferences/Preferences'
 import NPaths from '../../paths'
 import ScoreNote from '../../modules/scoring/score-note'
 // Storage for generic access to local,blockstack,pouch
@@ -41,7 +42,7 @@ import type { TrackableUsageMap } from '../usage/trackable-usage.class'
 import { getBookIdFromDate } from './ledger-books-to-get'
 
 import { loadToday } from '../usage/today/TodayStore'
-import { logAppendLocationIfNeeded } from './ledger-add-location'
+import { logAppendLocationIfNeeded, markAwaitingLocation, needsLocationAfterSave, whenLocated, type LogLocation } from './ledger-add-location'
 // Nomie log is the base Log item that is saved in a ledger
 import logFilter from '../nomie-log/log-filter/log-filter'
 import logsToTrackableUsage from '../usage/usage-utils'
@@ -249,6 +250,35 @@ const ledgerInit = () => {
       } finally {
         LedgerStoreSaving.set(false)
       }
+    },
+    /**
+     * Add a position to logs saved without one (Location Lookup found none in time).
+     * Inside the ledger lock, on the stored book: only logs that still exist and still
+     * have no position are changed; nothing else in the book is touched. Resolves with
+     * the changed logs.
+     */
+    async addLocation(bookDateId: string, ids: Set<string>, loc: LogLocation): Promise<Array<NLog>> {
+      const path = NPaths.storage.book(bookDateId)
+      const changed: Array<any> = await ledgerLock.run(async () => {
+        const book = await Storage.get(path)
+        if (!Array.isArray(book)) return []
+        const rows = book.filter((row) => row && ids.has(row._id) && !row.lat && !row.lng)
+        if (!rows.length) return []
+        for (const row of rows) {
+          row.lat = loc.lat
+          row.lng = loc.lng
+          if (loc.location) row.location = loc.location
+        }
+        await Storage.put(path, book)
+        update((s) => {
+          s.books[bookDateId] = book
+          return s
+        })
+        return rows
+      })
+      const logs = changed.map((row) => new NLog(row))
+      logs.forEach((log) => methods.hooks.run('onLogUpdate', log))
+      return logs
     },
     /**
      * Run a book write inside the ledger lock.
@@ -582,12 +612,46 @@ type SaveLogProps = {
  * undefined when it could not be saved (the error is shown to the user).
  * It never rejects. Callers must keep the user's input when it resolves undefined.
  */
+/**
+ * Logs waiting for a position, by book. One fix serves all of them, and each book is
+ * written once (rapid taps without a known position cause one extra write per book).
+ */
+const locationPatches = new Map<string, Set<string>>()
+let locationPatchWait: Promise<void> | null = null
+const addLocationLater = (id: string, bookDateId: string) => {
+  const ids = locationPatches.get(bookDateId) || new Set<string>()
+  ids.add(id)
+  locationPatches.set(bookDateId, ids)
+  if (locationPatchWait) return
+  locationPatchWait = whenLocated().then(
+    async (loc) => {
+      const batch = [...locationPatches.entries()]
+      locationPatches.clear()
+      locationPatchWait = null
+      for (const [bookId, ids] of batch) {
+        await LedgerStore.addLocation(bookId, ids, loc).catch((e) => console.error(`Could not add the position to ${bookId}`, e))
+      }
+    },
+    (e) => {
+      // No position: these logs stay without one, as when a lookup timed out before
+      locationPatches.clear()
+      locationPatchWait = null
+      console.warn('No position for the last entries', e?.message || e)
+    }
+  )
+}
+/** Resolves when queued positions are written (tests) */
+export const locationPatchesSettled = async () => {
+  while (locationPatchWait) await locationPatchWait
+}
+
 export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveResponseType | undefined> => {
   LedgerStoreSaving.set(true)
   try {
     const _log: NLog = await prepareLog(log, undefined, props?.timing)
     const saved = await LedgerStore._saveLog(_log, props)
     if (saved) finishSaveTiming(props?.timing)
+    if (saved && saved.log._id && needsLocationAfterSave(_log)) addLocationLater(saved.log._id, saved.date)
     if (saved && _log.score >= 2) {
       Interact.confetti({ show: true, timeout: 2500 })
     }
@@ -612,9 +676,12 @@ export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveR
 export const prepareLog = async (log: NLog, knownTrackers?: ITrackers, timing?: SaveTimingMarks) => {
   log = await logAppendLocationIfNeeded(log)
   markSaveStep(timing, 'locate')
+  const locateLater = needsLocationAfterSave(log)
+  if (timing) timing.location = !getRawPrefs().alwaysLocate ? 'off' : locateLater ? 'later' : 'now'
   log.score = log.score || ScoreNote(log.note, log.end, knownTrackers)
   markSaveStep(timing, 'score')
   log = ledgerTools.prepareLogForSave(log)
+  if (locateLater) markAwaitingLocation(log)
   markSaveStep(timing, 'prepare')
   return log
 }

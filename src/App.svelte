@@ -24,7 +24,7 @@
   // Domains
   import Interactions from './domains/interactions/interactions.svelte'
 
-  import { Prefs, setDocumentTheme } from './domains/preferences/Preferences'
+  import { Prefs, getRawPrefs, setDocumentTheme } from './domains/preferences/Preferences'
 
   // Utils
 
@@ -61,7 +61,7 @@
   import { registerChartOptionsListener } from './domains/usage/ChartOptionsStore'
   import { autoCleanupPlugins } from './domains/plugins/PluginCleanupStore'
   import Setup from './domains/setup/setup.svelte'
-  import locate from './modules/locate/locate'
+  import { warmLocation } from './modules/locate/locate'
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
   import { startLifecycle } from './modules/native/lifecycle'
   import { isNative } from './modules/native/native'
@@ -195,8 +195,9 @@
        * This caches a location to speed up Log creation on some mobile devices
        */
       if ($Prefs.alwaysLocate) {
-        // Get the Location
-        locate().catch((e) => console.warn('Error fetching initial onload location', e))
+        // In the background: saving never waits for it (modules/locate/locate.ts).
+        // prompt: on Android, ask for the location permission here, as before.
+        warmLocation({ prompt: true })
       }
 
       Storage.init().then(async () => {
@@ -253,6 +254,8 @@
       onResume: () => {
         checkIfNewDay()
         setDocParams()
+        // A current position for the first entry after coming back
+        if (getRawPrefs().alwaysLocate) warmLocation()
       },
     })
 

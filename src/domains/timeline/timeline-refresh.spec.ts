@@ -38,7 +38,12 @@ vi.mock('../../store/interact', () => ({ Interact: { blocker: vi.fn(), stopBlock
 vi.mock('../../components/toast/ToastStore', () => ({ showToast: vi.fn() }))
 vi.mock('../usage/UsageStore', () => ({ UsageStore: { updateSync: vi.fn() }, updateLastUsed: vi.fn(async () => ({})) }))
 vi.mock('../usage/today/TodayStore', () => ({ loadToday: vi.fn() }))
-vi.mock('../ledger/ledger-add-location', () => ({ logAppendLocationIfNeeded: async (l: any) => l }))
+vi.mock('../ledger/ledger-add-location', () => ({
+  logAppendLocationIfNeeded: async (l: any) => l,
+  needsLocationAfterSave: () => false,
+  markAwaitingLocation: () => {},
+  whenLocated: () => new Promise(() => {}),
+}))
 
 import dayjs from 'dayjs'
 import { LedgerStore, saveLog } from '../ledger/LedgerStore'

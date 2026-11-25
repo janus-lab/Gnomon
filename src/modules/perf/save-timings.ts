@@ -22,7 +22,10 @@ export type SaveTiming = {
   bookSize: number
   /** Milliseconds per step of the save, in order (see SAVE_STEPS) */
   steps?: Record<string, number>
+  /** Location Lookup: off, position added at once, or added after saving (none known yet) */
+  location?: SaveLocationMode
 }
+export type SaveLocationMode = 'off' | 'now' | 'later'
 export type SaveTimingMarks = {
   kind: string
   start: number
@@ -31,6 +34,7 @@ export type SaveTimingMarks = {
   bookSize?: number
   /** performance.now() at each step mark, in the order they happened */
   marks?: Array<[string, number]>
+  location?: SaveLocationMode
 }
 
 /**
@@ -38,7 +42,7 @@ export type SaveTimingMarks = {
  * input: browser received the touch until Nomie's handler ran (main thread busy)
  * build: tracker note built (tags, value, included tags)
  * take: capture box emptied and turned into a log
- * locate: location lookup ("always locate" only)
+ * locate: location lookup ("always locate" only; never waits for a new fix, I23)
  * score: positivity score of the note
  * prepare: log cleaned for storage
  * queue: waiting for an earlier write to finish (ledger lock)
@@ -105,6 +109,7 @@ export const finishSaveTiming = (marks: SaveTimingMarks | undefined) => {
         total: Math.round(shownAt - marks.start),
         bookSize: marks.bookSize || 0,
         steps: stepsFromMarks(marks),
+        ...(marks.location ? { location: marks.location } : {}),
       }
       // Input delay belongs to the total the user feels
       if (entry.steps.input) entry.total += entry.steps.input
@@ -133,9 +138,12 @@ export const summarizeSaveTimings = (entries: Array<SaveTiming> = read()) => {
       const values = withSteps.map((e) => e.steps[step] || 0)
       return { step, median: percentile(values, 50), p95: percentile(values, 95) }
     })
+    const located = { off: 0, now: 0, later: 0 }
+    for (const e of list) if (e.location) located[e.location]++
     return {
       kind,
       count: list.length,
+      located,
       prepare: stat('prepare'),
       write: stat('write'),
       shown: stat('shown'),
@@ -154,6 +162,9 @@ export const saveTimingsReport = (): string => {
     .map(
       (r) =>
         `**${r.kind}**, ${r.count} saves (median / 95th percentile)\n\n- **tap to "Saved" on screen: ${ms(r.total)}**\n- tap to write start: ${ms(r.prepare)}\n- write: ${ms(r.write)}\n- write to "Saved" on screen: ${ms(r.shown)}\n- logs in that 10-day book: ${r.bookSize.median} / ${r.bookSize.p95}` +
+        (r.located.now + r.located.later + r.located.off
+          ? `\n- location: added at once ${r.located.now}, added after saving ${r.located.later}, lookup off ${r.located.off}`
+          : '') +
         (r.steps.length ? `\n\nSteps:\n${r.steps.map((s) => `- ${s.step}: ${s.median} / ${s.p95} ms`).join('\n')}` : '')
     )
     .join('\n\n')
