@@ -7,7 +7,10 @@
   // consts
   const dispatch = createEventDispatcher()
 
-  let { value = $bindable(false), locked, className, title } = $props()
+  // No fallback on purpose: settings bind preferences that can be undefined, and
+  // Svelte 5 throws (props_invalid_value) when bind:value={undefined} meets a fallback.
+  // Undefined shows as off, and the first tap sets true.
+  let { value = $bindable(), locked, className, title } = $props()
 
   const methods = {
     onChange() {
