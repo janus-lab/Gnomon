@@ -12,8 +12,65 @@
 const KEY = 'nomie-save-timings'
 const MAX = 200
 
-export type SaveTiming = { at: number; kind: string; prepare: number; write: number; shown: number; total: number; bookSize: number }
-export type SaveTimingMarks = { kind: string; start: number; writeStart?: number; written?: number; bookSize?: number }
+export type SaveTiming = {
+  at: number
+  kind: string
+  prepare: number
+  write: number
+  shown: number
+  total: number
+  bookSize: number
+  /** Milliseconds per step of the save, in order (see SAVE_STEPS) */
+  steps?: Record<string, number>
+}
+export type SaveTimingMarks = {
+  kind: string
+  start: number
+  writeStart?: number
+  written?: number
+  bookSize?: number
+  /** performance.now() at each step mark, in the order they happened */
+  marks?: Array<[string, number]>
+}
+
+/**
+ * Steps of a save, in order. Each mark ends the step of the same name.
+ * input: browser received the touch until Nomie's handler ran (main thread busy)
+ * build: tracker note built (tags, value, included tags)
+ * take: capture box emptied and turned into a log
+ * locate: location lookup ("always locate" only)
+ * score: positivity score of the note
+ * prepare: log cleaned for storage
+ * queue: waiting for an earlier write to finish (ledger lock)
+ * read: latest stored book read (IndexedDB)
+ * write: book written (IndexedDB)
+ * state: in-memory ledger updated (and everything subscribed to it)
+ * after: last-used values, "Saved" message, save hooks (timeline etc.)
+ * paint: until the next frame with the result is on screen
+ */
+export const SAVE_STEPS = ['input', 'build', 'take', 'locate', 'score', 'prepare', 'queue', 'read', 'write', 'state', 'after', 'paint'] as const
+
+/** Record that a step of the save ended now. No-op without timing marks. */
+export const markSaveStep = (marks: SaveTimingMarks | undefined, step: (typeof SAVE_STEPS)[number], at = performance.now()) => {
+  if (!marks) return
+  ;(marks.marks = marks.marks || []).push([step, at])
+}
+
+/** Step durations from the marks: each step lasts from the previous mark (or the start) to its own mark */
+export const stepsFromMarks = (marks: SaveTimingMarks): Record<string, number> => {
+  const steps: Record<string, number> = {}
+  let previous = marks.start
+  for (const [step, at] of marks.marks || []) {
+    if (step === 'input') {
+      // The input step ends at the start (the handler): its mark holds the event's own time
+      steps.input = Math.max(0, Math.round(marks.start - at))
+      continue
+    }
+    steps[step] = Math.round((steps[step] || 0) + Math.max(0, at - previous))
+    previous = at
+  }
+  return steps
+}
 
 const read = (): Array<SaveTiming> => {
   try {
@@ -23,7 +80,14 @@ const read = (): Array<SaveTiming> => {
   }
 }
 
-export const startSaveTiming = (kind: string, start = performance.now()): SaveTimingMarks => ({ kind, start })
+export const startSaveTiming = (kind: string, start = performance.now(), eventTime?: number): SaveTimingMarks => {
+  const marks: SaveTimingMarks = { kind, start }
+  // Event.timeStamp uses the same clock as performance.now(); ignore values that cannot be right
+  if (typeof eventTime === 'number' && eventTime > 0 && eventTime <= start && start - eventTime < 10000) {
+    marks.marks = [['input', eventTime]]
+  }
+  return marks
+}
 
 /** Call after the "Saved" message was shown: records once the next frame is painted */
 export const finishSaveTiming = (marks: SaveTimingMarks | undefined) => {
@@ -31,6 +95,7 @@ export const finishSaveTiming = (marks: SaveTimingMarks | undefined) => {
   requestAnimationFrame(() =>
     setTimeout(() => {
       const shownAt = performance.now()
+      markSaveStep(marks, 'paint', shownAt)
       const entry: SaveTiming = {
         at: Date.now(),
         kind: marks.kind,
@@ -39,7 +104,10 @@ export const finishSaveTiming = (marks: SaveTimingMarks | undefined) => {
         shown: Math.round(shownAt - marks.written),
         total: Math.round(shownAt - marks.start),
         bookSize: marks.bookSize || 0,
+        steps: stepsFromMarks(marks),
       }
+      // Input delay belongs to the total the user feels
+      if (entry.steps.input) entry.total += entry.steps.input
       try {
         localStorage.setItem(KEY, JSON.stringify([...read(), entry].slice(-MAX)))
       } catch (e) {
@@ -60,7 +128,21 @@ export const summarizeSaveTimings = (entries: Array<SaveTiming> = read()) => {
   return kinds.map((kind) => {
     const list = entries.filter((e) => e.kind === kind)
     const stat = (k: keyof SaveTiming) => ({ median: percentile(list.map((e) => e[k] as number), 50), p95: percentile(list.map((e) => e[k] as number), 95) })
-    return { kind, count: list.length, prepare: stat('prepare'), write: stat('write'), shown: stat('shown'), total: stat('total'), bookSize: stat('bookSize') }
+    const withSteps = list.filter((e) => e.steps)
+    const steps = SAVE_STEPS.filter((step) => withSteps.some((e) => step in e.steps)).map((step) => {
+      const values = withSteps.map((e) => e.steps[step] || 0)
+      return { step, median: percentile(values, 50), p95: percentile(values, 95) }
+    })
+    return {
+      kind,
+      count: list.length,
+      prepare: stat('prepare'),
+      write: stat('write'),
+      shown: stat('shown'),
+      total: stat('total'),
+      bookSize: stat('bookSize'),
+      steps,
+    }
   })
 }
 
@@ -71,7 +153,8 @@ export const saveTimingsReport = (): string => {
   return rows
     .map(
       (r) =>
-        `**${r.kind}**, ${r.count} saves (median / 95th percentile)\n\n- tap to write start: ${ms(r.prepare)}\n- write: ${ms(r.write)}\n- write to "Saved" on screen: ${ms(r.shown)}\n- **tap to "Saved" on screen: ${ms(r.total)}**\n- logs in that 10-day book: ${r.bookSize.median} / ${r.bookSize.p95}`
+        `**${r.kind}**, ${r.count} saves (median / 95th percentile)\n\n- **tap to "Saved" on screen: ${ms(r.total)}**\n- tap to write start: ${ms(r.prepare)}\n- write: ${ms(r.write)}\n- write to "Saved" on screen: ${ms(r.shown)}\n- logs in that 10-day book: ${r.bookSize.median} / ${r.bookSize.p95}` +
+        (r.steps.length ? `\n\nSteps:\n${r.steps.map((s) => `- ${s.step}: ${s.median} / ${s.p95} ms`).join('\n')}` : '')
     )
     .join('\n\n')
 }

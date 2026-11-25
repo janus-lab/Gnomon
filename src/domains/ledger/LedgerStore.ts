@@ -46,7 +46,7 @@ import { logAppendLocationIfNeeded } from './ledger-add-location'
 import logFilter from '../nomie-log/log-filter/log-filter'
 import logsToTrackableUsage from '../usage/usage-utils'
 import { showToast } from '../../components/toast/ToastStore'
-import { finishSaveTiming, type SaveTimingMarks } from '../../modules/perf/save-timings'
+import { finishSaveTiming, markSaveStep, type SaveTimingMarks } from '../../modules/perf/save-timings'
 import textUtils from '../../utils/text/text'
 
 import { writable } from 'svelte/store'
@@ -333,20 +333,24 @@ const ledgerInit = () => {
       try {
         await ledgerLock.run(async () => {
           if (props?.timing) props.timing.writeStart = performance.now()
+          markSaveStep(props?.timing, 'queue')
           // Read the latest stored book inside the lock, so overlapping saves never lose a log.
           // This works for any period, loaded or not (backdated and future logs).
           const book = await methods.getBookWithSync(bookDateId)
+          markSaveStep(props?.timing, 'read')
           book.push(log)
           await Storage.put(bookPath, book)
           if (props?.timing) {
             props.timing.written = performance.now()
             props.timing.bookSize = book.length
           }
+          markSaveStep(props?.timing, 'write')
           update((s) => {
             s.books[bookDateId] = book
             s.hash = methods.getHash(s)
             return s
           })
+          markSaveStep(props?.timing, 'state')
         })
       } catch (e) {
         LedgerStoreSaving.set(false)
@@ -391,6 +395,7 @@ const ledgerInit = () => {
       if (!props?.silent) {
         methods.hooks.run('onLogSaved', log)
       }
+      markSaveStep(props?.timing, 'after')
 
       return { log, date: bookDateId }
     },
@@ -580,7 +585,7 @@ type SaveLogProps = {
 export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveResponseType | undefined> => {
   LedgerStoreSaving.set(true)
   try {
-    const _log: NLog = await prepareLog(log)
+    const _log: NLog = await prepareLog(log, undefined, props?.timing)
     const saved = await LedgerStore._saveLog(_log, props)
     if (saved) finishSaveTiming(props?.timing)
     if (saved && _log.score >= 2) {
@@ -604,10 +609,13 @@ export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveR
  * @param {ITrackers} knownTrackers
  * @returns {NLog}
  */
-export const prepareLog = async (log: NLog, knownTrackers?: ITrackers) => {
+export const prepareLog = async (log: NLog, knownTrackers?: ITrackers, timing?: SaveTimingMarks) => {
   log = await logAppendLocationIfNeeded(log)
+  markSaveStep(timing, 'locate')
   log.score = log.score || ScoreNote(log.note, log.end, knownTrackers)
+  markSaveStep(timing, 'score')
   log = ledgerTools.prepareLogForSave(log)
+  markSaveStep(timing, 'prepare')
   return log
 }
 

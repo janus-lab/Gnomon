@@ -2,6 +2,16 @@
 /**
  * Tracker tap timing and duplicate check in headless Chromium:
  *   node scripts/profile-tap.mjs [distDir] [--days 90] [--per-day 10] [--taps 20] [--throttle 4]
+ *        [--kind simple|complex|location] [--profile out.cpuprofile] [--no-rapid] [--warm 60]
+ *
+ * --warm N: save N entries first (one every 300 ms), like a longer session, then measure.
+ * idleBusyMs: main-thread work during 5 idle seconds after the taps (should be near 0).
+ *
+ * --kind simple: a tick tracker with Save on tap (#coffee)
+ * --kind complex: Save on tap with included tags, a value, a person and a context
+ * --kind location: the simple tracker with "always locate" on (geolocation answered by
+ *   Chromium at once: the phone's GPS time is not part of this measurement)
+ * Per-step times come from the app's own Save timings (Settings > Data > Save timings).
  *
  * Seeds history, adds a Save-on-tap tracker, then:
  * 1. taps its button --taps times, one at a time, and measures per tap
@@ -24,6 +34,12 @@ const DAYS = opt('days', 90)
 const PER_DAY = opt('per-day', 10)
 const TAPS = opt('taps', 20)
 const THROTTLE = opt('throttle', 4)
+const sopt = (n, d) => (args.indexOf(`--${n}`) > -1 ? args[args.indexOf(`--${n}`) + 1] : d)
+const KIND = sopt('kind', 'simple')
+const PROFILE = sopt('profile', null)
+const RAPID = !args.includes('--no-rapid')
+const WARM = opt('warm', 0)
+const TAG = KIND === 'complex' ? 'meal' : 'coffee'
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }
 const server = http.createServer((req, res) => {
@@ -35,10 +51,17 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = `http://127.0.0.1:${server.address().port}`
 const VERSION = JSON.parse(fs.readFileSync('package.json', 'utf8')).version
-const prefs = { state: { storageType: 'local', onboarded: true, alwaysLocate: false, theme: 'light', startPage: 'track', hideBackupMessage: true, backupDays: -1, backupNoticeDiscarded: true } }
+const prefs = { state: { storageType: 'local', onboarded: true, alwaysLocate: KIND === 'location', theme: 'light', startPage: 'track', hideBackupMessage: true, backupDays: -1, backupNoticeDiscarded: true } }
 
 const browser = await chromium.launch()
-const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 412, height: 905 }, isMobile: true, hasTouch: true })
+const context = await browser.newContext({
+  serviceWorkers: 'block',
+  viewport: { width: 412, height: 905 },
+  isMobile: true,
+  hasTouch: true,
+  permissions: ['geolocation'],
+  geolocation: { latitude: 37.9838, longitude: 23.7275 },
+})
 await context.addInitScript(({ p, v }) => {
   if (!localStorage.getItem('data/localDB/preferences')) localStorage.setItem('data/localDB/preferences', JSON.stringify(p))
   localStorage.setItem('usage-rebuilt-version', v)
@@ -69,6 +92,8 @@ await page.evaluate(async ({ days, perDay }) => {
   for (const id of Object.keys(books)) await window.NStorage.put(`data/books/${id}`, books[id])
   await window.NStorage.put('trackers.json', {
     coffee: { tag: 'coffee', label: 'Coffee', type: 'tick', one_tap: true, emoji: '☕' },
+    meal: { tag: 'meal', label: 'Meal', type: 'tick', one_tap: true, emoji: '🍽', include: '#water #protein(25) #mood(4) @bob +home ate together' },
+    protein: { tag: 'protein', label: 'Protein', type: 'value', uom: 'num' },
     mood: { tag: 'mood', label: 'Mood', type: 'range', min: 1, max: 5 },
     water: { tag: 'water', label: 'Water', type: 'tick' },
   })
@@ -85,8 +110,23 @@ await page.evaluate(() => {
     return r
   }
 })
+if (WARM) {
+  const warmButton = page.locator(`#tracker-${TAG}`).first()
+  await warmButton.waitFor({ timeout: 20000 })
+  for (let i = 0; i < WARM; i++) {
+    await warmButton.tap()
+    await page.waitForTimeout(300)
+  }
+  await page.waitForTimeout(4000)
+}
+await page.evaluate(() => localStorage.removeItem('nomie-save-timings'))
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
-const button = page.locator('#tracker-coffee').first()
+if (PROFILE) {
+  await cdp.send('Profiler.enable')
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
+  await cdp.send('Profiler.start')
+}
+const button = page.locator(`#tracker-${TAG}`).first()
 await button.waitFor({ timeout: 20000 })
 
 const writes = []
@@ -94,7 +134,7 @@ const saved = []
 for (let i = 0; i < TAPS; i++) {
   const before = await page.evaluate(() => window.__puts.length)
   await page.evaluate(() => (window.__tap = performance.now()))
-  await button.click()
+  await button.tap()
   const t = await page.waitForFunction(
     (n) => {
       const toast = [...document.querySelectorAll('*')].some((e) => e.childElementCount === 0 && /^Saved:/.test(e.textContent || '') && e.getBoundingClientRect().height > 0)
@@ -108,6 +148,17 @@ for (let i = 0; i < TAPS; i++) {
   saved.push(v.saved)
   await page.waitForTimeout(2600) // let the toast go
 }
+if (PROFILE) {
+  const { profile } = await cdp.send('Profiler.stop')
+  fs.writeFileSync(PROFILE, JSON.stringify(profile))
+}
+await page.waitForTimeout(500)
+await cdp.send('Performance.enable')
+const taskMs = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value * 1000
+const idleStart = await taskMs()
+await page.waitForTimeout(5000)
+const idleBusyMs = Math.round((await taskMs()) - idleStart)
+const recorded = await page.evaluate(() => JSON.parse(localStorage.getItem('nomie-save-timings') || '[]'))
 const stat = (a) => {
   const s = [...a].sort((x, y) => x - y)
   return { median: Math.round(s[Math.floor(s.length / 2)]), p95: Math.round(s[Math.min(s.length - 1, Math.ceil(0.95 * s.length) - 1)]) }
@@ -115,37 +166,44 @@ const stat = (a) => {
 
 // Rapid taps: 10 as fast as possible
 const count = async () =>
-  page.evaluate(async () => {
+  page.evaluate(async (re) => {
     const keys = (await window.NStorage.list()).filter((k) => /^data\/books\/[^_]+$/.test(`${k}`.replace(/^.*?(data\/books)/, '$1')))
     let logs = 0
-    let coffee = 0
+    let tagged = 0
     for (const k of keys) {
       const book = (await window.NStorage.get(`${k}`.replace(/^.*?(data\/books)/, '$1'))) || []
-      for (const l of book) if (/#coffee\b/.test(l.note)) {
+      for (const l of book) if (new RegExp(re, 'g').test(l.note)) {
         logs++
-        coffee += (l.note.match(/#coffee\b/g) || []).length
+        tagged += (l.note.match(new RegExp(re, 'g')) || []).length
       }
     }
-    return { logs, coffee }
-  })
-const beforeRapid = await count()
-for (let i = 0; i < 10; i++) await button.click({ delay: 0 })
-await page.waitForTimeout(8000)
-const afterRapid = await count()
+    return { logs, tagged }
+  }, `#${TAG}\\b`)
+let rapid10 = null
+if (RAPID) {
+  const before = await count()
+  for (let i = 0; i < 10; i++) await button.click({ delay: 0 })
+  await page.waitForTimeout(8000)
+  const after = await count()
+  rapid10 = { entries: after.logs - before.logs, instances: after.tagged - before.tagged }
+}
+const steps = {}
+for (const r of recorded) for (const [k, v] of Object.entries(r.steps || {})) (steps[k] = steps[k] || []).push(v)
 
-console.log(
-  JSON.stringify(
-    {
+const result = {
       dist,
+      kind: KIND,
       throttle: THROTTLE,
+      warm: WARM,
+      idleBusyMs,
       taps: TAPS,
       tapToWriteMs: stat(writes),
       tapToSavedMs: stat(saved),
-      rapid10: { entries: afterRapid.logs - beforeRapid.logs, coffeeInstances: afterRapid.coffee - beforeRapid.coffee },
-    },
-    null,
-    1
-  )
-)
+      appRecordedTotalMs: recorded.length ? stat(recorded.map((r) => r.total)) : null,
+      stepsMs: Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, stat(v)])),
+      rapid10,
+    }
+// One line per value: easy to compare and to paste into reports
+console.log(Object.entries(result).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n'))
 await browser.close()
 server.close()

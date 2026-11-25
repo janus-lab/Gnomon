@@ -19,3 +19,40 @@ describe('save timings', () => {
     expect(saveTimingsReport()).toMatch(/No saves measured/)
   })
 })
+
+describe('save steps', () => {
+  it('splits a save into its steps, with the input delay before the handler', async () => {
+    const { startSaveTiming, markSaveStep, stepsFromMarks } = await import('./save-timings')
+    const t = startSaveTiming('Save-on-tap tracker', 1000, 980)
+    markSaveStep(t, 'build', 1002)
+    markSaveStep(t, 'take', 1003)
+    markSaveStep(t, 'locate', 1003)
+    markSaveStep(t, 'score', 1005)
+    markSaveStep(t, 'prepare', 1006)
+    markSaveStep(t, 'queue', 1010)
+    markSaveStep(t, 'read', 1030)
+    markSaveStep(t, 'write', 1050)
+    markSaveStep(t, 'state', 1051)
+    markSaveStep(t, 'after', 1060)
+    markSaveStep(t, 'paint', 1080)
+    expect(stepsFromMarks(t)).toEqual({ input: 20, build: 2, take: 1, locate: 0, score: 2, prepare: 1, queue: 4, read: 20, write: 20, state: 1, after: 9, paint: 20 })
+  })
+
+  it('ignores an event time that cannot belong to this tap', async () => {
+    const { startSaveTiming, stepsFromMarks } = await import('./save-timings')
+    expect(stepsFromMarks(startSaveTiming('x', 1000, 2000))).toEqual({})
+    expect(stepsFromMarks(startSaveTiming('x', 50000, 10))).toEqual({})
+    expect(stepsFromMarks(startSaveTiming('x', 1000))).toEqual({})
+  })
+
+  it('reports step medians per kind, and old entries without steps still count', async () => {
+    const { summarizeSaveTimings } = await import('./save-timings')
+    const base = { at: 1, kind: 'k', prepare: 1, write: 2, shown: 3, total: 10, bookSize: 5 }
+    const rows = summarizeSaveTimings([base, { ...base, steps: { read: 10, write: 30 } }, { ...base, steps: { read: 20, write: 40 } }])
+    expect(rows[0].count).toBe(3)
+    expect(rows[0].steps).toEqual([
+      { step: 'read', median: 10, p95: 20 },
+      { step: 'write', median: 30, p95: 40 },
+    ])
+  })
+})
