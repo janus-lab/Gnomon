@@ -428,11 +428,15 @@ export const addTrackablesToBoard = async (trackables: Array<Trackable>, _board:
  */
 
 let activeBoardTimeout
-export const setActiveBoard = (board: UniboardType | string) => {
+/**
+ * Make a board the active Track tab.
+ * immediate: for a tab title tap or a finished swipe (the user's choice is final).
+ * Otherwise changes within 60 ms are combined (keyboard and other programmatic calls).
+ */
+export const setActiveBoard = (board: UniboardType | string, immediate = false) => {
   const id = typeof board === 'string' ? board : board?.id
   clearTimeout(activeBoardTimeout)
-
-  activeBoardTimeout = setTimeout(() => {
+  const apply = () => {
     if (board) {
       saveLastBoardId(id)
       UniboardStore.update((bs) => {
@@ -442,7 +446,9 @@ export const setActiveBoard = (board: UniboardType | string) => {
         return bs
       })
     }
-  }, 60)
+  }
+  if (immediate) apply()
+  else activeBoardTimeout = setTimeout(apply, 60)
 }
 
 export const exportBoard = (board: UniboardType) => {}

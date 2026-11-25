@@ -1,7 +1,7 @@
 <svelte:options runes={true} />
 
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, tick } from 'svelte'
 
   // components
   import NHScroller from '../h-scroller/h-scroller.svelte'
@@ -56,6 +56,24 @@
     }
   })
 
+  // Keep the selected tab title visible in the strip (after swipes too). The strip
+  // never scrolled by itself: the index it used came from a `boards` prop that the
+  // Track header does not pass.
+  let stripHolder: HTMLDivElement | undefined = $state(undefined)
+  $effect(() => {
+    const id = active?.id
+    if (!id || !stripHolder) return
+    tick().then(() => {
+      const button = stripHolder?.querySelector(`button.tab.board-${CSS.escape(id)}`) as HTMLElement | null
+      const strip = button?.parentElement
+      if (!button || !strip || strip.scrollWidth <= strip.clientWidth) return
+      const left = button.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft
+      const right = left + button.offsetWidth
+      if (left < strip.scrollLeft + 8) strip.scrollTo({ left: Math.max(0, left - 16), behavior: 'smooth' })
+      else if (right > strip.scrollLeft + strip.clientWidth - 8) strip.scrollTo({ left: right - strip.clientWidth + 16, behavior: 'smooth' })
+    })
+  })
+
   async function deleteBoard(board) {
     let confirmed = await Interact.confirm(
       'Delete ' + board.label + ' tab?',
@@ -76,7 +94,7 @@
     data-scroll="0"
   />
 {:else if $CombinedBoards && $CombinedBoards.length > 1}
-  <div class="n-board-tabs {className}">
+  <div class="n-board-tabs {className}" bind:this={stripHolder}>
     {#if !state.editMode}
       <NHScroller activeIndex={state.activeIndex} wrapperClass="space-x-2" className="n-board-tabs overflow-y-hidden">
         {#each localBoards as board}

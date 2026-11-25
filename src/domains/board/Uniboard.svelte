@@ -20,7 +20,8 @@
   import { Lang } from '../../store/lang'
   import { toTrackableArray } from '../trackable/trackable-utils'
   import Spinner from '../../components/spinner/spinner.svelte'
-  import Swiper from '../../components/swiper/swiper.svelte'
+  import BoardSwiper from '../../components/board-swiper/board-swiper.svelte'
+  import { getBoardTrackables } from './board-trackables'
   import Menu from '../../components/menu/menu.svelte'
   import { Prefs } from '../preferences/Preferences'
   import { objectHash } from '../../modules/object-hash/object-hash'
@@ -28,7 +29,7 @@
 
   // import { openPersonModal } from '../people/usePersonModal'
   import UniboardEditorView from './uniboard-editor-view.svelte'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, untrack } from 'svelte'
   import { Device } from '../../store/device-store'
   import Button from '../../components/button/button.svelte'
   import { openUnisearch } from '../search/UnisearchStore'
@@ -55,7 +56,13 @@
     ($ActiveBoard?.elements || []).filter((tag) => Object.values($TrackableStore.trackables).some((t) => t.tag === tag)).length
   )
 
+  // Search results for the tab in view (filter and sort come from routes/track.svelte).
+  // Without a search every tab uses getBoardTrackables (board-trackables.ts).
   $effect(() => {
+    if (!searching) {
+      trackables = []
+      return
+    }
     if ($TrackableStore.trackables) {
       const usage = $UsageStore
       const activeBoard = $ActiveBoard
@@ -161,35 +168,34 @@
 
   // const getEmptyBoard
 
-  let swiper = $state<Swiper | undefined>(undefined)
-  let initialBoardActived = $state(false)
-  let lastActiveId = $state('')
+  // Tabs in the pager, the tab in view, and which tabs have real buttons rendered:
+  // the tab in view at once, its neighbours right after it has painted (so a swipe shows
+  // buttons, not placeholders), and the most recently visited tabs stay mounted so going
+  // back is instant. Off-screen tabs use content-visibility: auto (almost no layout cost).
+  const KEEP_MOUNTED = 4
+  const boardList = $derived(($CombinedBoards || []).filter((t) => t))
+  const activeIndex = $derived(boardList.findIndex((b) => b.id === $ActiveBoard?.id))
+  let recentIds = $state<Array<string>>([])
+  let neighbourIds = $state<Array<string>>([])
+  let previousActiveId: string | undefined = undefined
 
   $effect(() => {
-    if (
-      $UniboardStore.activeId &&
-      $CombinedBoards.length &&
-      $TrackableStore.ready &&
-      !initialBoardActived &&
-      !lastActiveId.length &&
-      swiper
-    ) {
-      setActiveBoard($UniboardStore.activeId)
-      initialBoardActived = true
-    }
+    const id = $ActiveBoard?.id
+    const index = activeIndex
+    if (!id) return
+    untrack(() => {
+      recentIds = [id, ...recentIds.filter((r) => r !== id)].slice(0, KEEP_MOUNTED)
+      if (previousActiveId && previousActiveId !== id) Device.scrollToTop()
+      previousActiveId = id
+      const neighbours = [boardList[index - 1]?.id, boardList[index + 1]?.id].filter((n) => n)
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          if ($ActiveBoard?.id === id) neighbourIds = neighbours
+        }, 0)
+      )
+    })
   })
-
-  $effect(() => {
-    if ($ActiveBoard && $ActiveBoard.id !== lastActiveId) {
-      lastActiveId = $ActiveBoard.id
-
-      setTimeout(() => {
-        let ele = document.querySelector(`#uniboard-swiper .wrapper #b-${$ActiveBoard.id}`)
-        if (ele) ele.scrollIntoView(false)
-        Device.scrollToTop()
-      }, 200)
-    }
-  })
+  const isRendered = (id: string) => id === $ActiveBoard?.id || recentIds.includes(id) || neighbourIds.includes(id)
 
   let lastTrackableHash = $state('')
   $effect(() => {
@@ -217,33 +223,35 @@
 
 <section class="nomie-board-tab  py-2" style="min-height:45vh">
   {#if $CombinedBoards}
-    <Swiper
+    <BoardSwiper
       id="uniboard-swiper"
-      bind:this={swiper}
-      on:index={(evt) => {
-        let index = evt.detail
-        if (initialBoardActived) {
-          setActiveBoard($CombinedBoards[index])
-        } else {
-          initialBoardActived = true
-        }
+      index={activeIndex}
+      onIndex={(i) => {
+        const board = boardList[i]
+        if (board && board.id !== $ActiveBoard?.id) setActiveBoard(board, true)
       }}
     >
-      {#each $CombinedBoards.filter((t) => t) as board}
-        <section class="min-w-full w-full  text-white" id={`b-${board?.id}`} style="min-height:45vh">
-          {#if $ActiveBoard && $ActiveBoard.id === board?.id}
-            {#if !$UniboardStore.editMode}
-              <UniboardTrackableGrid
-                searching={searching ? true : false}
+      {#each boardList as board (board.id)}
+        {@const isActive = $ActiveBoard?.id === board.id}
+        <section
+          class="min-w-full w-full text-white {isActive ? 'board-active' : 'board-inactive'}"
+          id={`b-${board.id}`}
+          style="min-height:45vh"
+        >
+          {#if isRendered(board.id) && !(isActive && $UniboardStore.editMode)}
+            {@const boardTrackables =
+              isActive && searching ? trackables : getBoardTrackables(board, $TrackableStore.trackables, $UsageStore)}
+            <UniboardTrackableGrid
+                searching={isActive && searching ? true : false}
                 on:tap={(evt) => onTap(evt.detail)}
                 on:more={(evt) => onMore(evt.detail)}
                 on:add={(evt) => onAdd()}
                 on:longpress={(evt) => onLongpress(evt.detail)}
-                hideAdd={!liveElementCount}
-                {trackables}
+                hideAdd={isActive ? !liveElementCount : !boardTrackables.length}
+                trackables={boardTrackables}
               >
                 <div slot="no-results">
-                  {#if searching}
+                  {#if isActive && searching}
                     <div class="text-center px-4 py-1 flex flex-col space-y-2 max-w-lg mx-auto">
                       <span class="text-gray-500">No trackables found for '{searching}'</span>
                       <Button
@@ -270,16 +278,26 @@
                   {/if}
                 </div>
               </UniboardTrackableGrid>
-            {:else if $UniboardStore.editMode}
+          {:else if isActive && $UniboardStore.editMode}
               <UniboardEditorView
                 on:updated={(evt) => {
                   dispatch('editted', evt.detail)
                 }}
                 board={$ActiveBoard}
               />
-            {/if}
+          {:else}
+            <div class="item-grid mock">
+              {#each [1, 2, 3, 4, 5, 6] as count}
+                <div
+                  class="mock shortcut h-3 rounded-xl {$Prefs.compactTrackers
+                    ? 'h-14'
+                    : 'h-28 lg:h-32'} bg-gray-300 opacity-30 dark:bg-gray-700"
+                />
+              {/each}
+            </div>
+          {/if}
 
-            {#if liveElementCount === 0}
+            {#if isActive && liveElementCount === 0}
               <div class="px-4 max-w-md mx-auto pb-10">
                 <div class="text-center py-4">
                   <!-- <div class="text-6xl text-center lg:mt-10">👋</div> -->
@@ -309,21 +327,22 @@
                 />
               </div>
             {/if}
-          {:else}
-            <div class="item-grid mock">
-              {#each [1, 2, 3, 4, 5, 6] as count}
-                <div
-                  class="mock shortcut h-3 rounded-xl {$Prefs.compactTrackers
-                    ? 'h-14'
-                    : 'h-28 lg:h-32'} bg-gray-300 opacity-30 animate-pulse dark:bg-gray-700"
-                />
-              {/each}
-            </div>
-          {/if}
         </section>
       {/each}
-    </Swiper>
+    </BoardSwiper>
   {:else if !$TrackableStore.ready && !$CombinedBoards}
     <div class="loading-box"><Spinner size={32} /></div>
   {/if}
 </section>
+
+<style lang="postcss" global>
+  /* Tabs that are not in view: kept mounted but skipped by layout and paint until they
+     scroll into view, and no taller than the screen (so a long tab elsewhere does not
+     add empty space below a short one). */
+  #uniboard-swiper section.board-inactive {
+    max-height: 100vh;
+    overflow: hidden;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 100vh;
+  }
+</style>

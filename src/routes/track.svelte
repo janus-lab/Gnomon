@@ -175,7 +175,7 @@
     boardAddMenu={boardAddMenu}
     onBoardTabTap={async (evt) => {
       const newActiveBoard = evt.detail
-      setActiveBoard(newActiveBoard)
+      setActiveBoard(newActiveBoard, true)
       Device.scrollToTop()
     }}
     combinedBoards={$CombinedBoards}
