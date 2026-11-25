@@ -7,28 +7,39 @@ import ScoreNote from '../../modules/scoring/score-note'
 import debounce from 'lodash/debounce'
 import { openLogEditor } from '../nomie-log/LogEditorStore'
 import { writable } from 'svelte/store'
+import { clearCaptureDraft, readCaptureDraft, rememberCaptureDraft } from './capture-draft'
 
 const activeLogInit = () => {
   let base: NomieLogType = {}
   // Start with empty time - let ledger set it one.
   base.end = null
   base.start = null
+  // Text left in the capture box when the app was last closed (see capture-draft.ts)
+  const draft = readCaptureDraft()
+  if (draft) base.note = draft
 
   const { subscribe, set, update } = writable<NomieLogType>(base)
+  subscribe((state) => rememberCaptureDraft(state?.note))
+
+  const debouncedClear = debounce(() => {
+    clearHighlightedTrackers()
+    update((state) => {
+      state = {}
+      state.start = null
+      state.end = null
+
+      return state
+    })
+  }, 500)
 
   const hooky = new Hooky()
 
   const methods = {
-    clear: debounce(() => {
-      clearHighlightedTrackers()
-      update((state) => {
-        state = {}
-        state.start = null
-        state.end = null
-
-        return state
-      })
-    }, 500),
+    clear: () => {
+      // The draft goes at once: a saved note must not come back after a restart
+      clearCaptureDraft()
+      debouncedClear()
+    },
     hook(hookType, func) {
       // pass to hooky
       hooky.hook(hookType, func)

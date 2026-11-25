@@ -63,6 +63,7 @@
   import Setup from './domains/setup/setup.svelte'
   import locate from './modules/locate/locate'
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
+  import { startLifecycle } from './modules/native/lifecycle'
 
   
   // initiailze gestures
@@ -147,6 +148,7 @@
   // OfflineQueue.init()
 
   let mounted = $state(false)
+  let storageInitStarted = false // plain variable on purpose: not reactive
 
   if (window.location.href.search(/\?bypass/gi) > -1) {
     $Prefs.storageType = 'local'
@@ -165,7 +167,10 @@
         loading = false
         hideSplashScreen()
       })
-    } else if (mounted && $Prefs.storageType) {
+    } else if (mounted && $Prefs.storageType && !storageInitStarted) {
+      // Runs once. This effect reads $Prefs, so without the flag every change to a
+      // preference started Storage.init() and a location lookup again.
+      storageInitStarted = true
       /**
        * If Mounted and Storage Type set
        * - initialize Storage
@@ -232,6 +237,14 @@
 
     // Android app: automatic on-device snapshots and the start-up data check
     startSnapshotScheduler()
+
+    // Save pending edits before the app goes to the background; refresh on return; back button
+    startLifecycle({
+      onResume: () => {
+        checkIfNewDay()
+        setDocParams()
+      },
+    })
 
     LedgerStore.hook('onLogSaved', (res) => {
       setTimeout(() => {
