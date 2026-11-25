@@ -15,7 +15,6 @@ import { addMissing, smartMerge } from './smart-merge'
 import { TemplateToImport } from './storage-export.helper'
 import { collectLocalSettings, restoreLocalSettings, type LocalSettings } from '../backup/local-settings'
 import { isNative, saveExportFileToDocument, shareExportFile, writeExportFile } from '../../modules/native/native'
-import { openPopMenu } from '../../components/pop-menu/usePopmenu'
 import { safetySnapshot } from '../backup/native-snapshots'
 
 /**
@@ -166,8 +165,10 @@ export const exportStorage = async (): Promise<boolean> => {
 const sizeLabel = (bytes: number) => (bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
 /** Android: let the user choose where the verified backup file goes */
-export const chooseBackupDestination = (logs: number, bytes: number): Promise<'folder' | 'share'> =>
-  new Promise((resolve) => {
+export const chooseBackupDestination = async (logs: number, bytes: number): Promise<'folder' | 'share'> => {
+  // Loaded when needed: the pop menu brings UI modules that the storage layer should not load
+  const { openPopMenu } = await import('../../components/pop-menu/usePopmenu')
+  return new Promise((resolve) => {
     openPopMenu({
       id: 'backup-destination',
       title: 'Backup ready',
@@ -186,6 +187,7 @@ export const chooseBackupDestination = (logs: number, bytes: number): Promise<'f
       ],
     })
   })
+}
 
 /**
  * Android: hand the verified backup file to the place the user chooses.
