@@ -18,6 +18,8 @@ type LogToUsageProps = {
   officialOnly?: boolean
   trackables?: ITrackables
   caller?: string
+  /** Internal: logsToTrackableUsage sets the display values once at the end */
+  deferDisplayValue?: boolean
 }
 
 type LogFilterProps = {
@@ -71,8 +73,16 @@ export default function logsToTrackableUsage(logs: Array<NLog>, options: LogToUs
   }).
   forEach((log) => {
     // get trackables from this note and loop over them
-    trackableMap = logToTrackableUsage(log, trackableMap, options)
+    trackableMap = logToTrackableUsage(log, trackableMap, { ...options, deferDisplayValue: true })
     // trackables.push(note.parsed);
+  })
+
+  // The display value is the tally of all values. It used to be recomputed after every
+  // single instance (n^2/2 additions for a tag used n times: seconds for busy days,
+  // device test D18/D19); only the last result was kept, so compute it once per tag.
+  Object.keys(trackableMap).forEach((tag) => {
+    const node: any = trackableMap[tag]
+    node.displayValue = node.trackable.formatValue(node.trackable.tallyValues(node.values))
   })
 
   return trackableMap
@@ -142,10 +152,12 @@ export function logToTrackableUsage(
         })
         trackableMap[trackable.tag] = trackableMap[trackable.tag] || def
       }
-      // Pre render the display value
-      trackableMap[trackable.tag].displayValue = trackable.formatValue(
-        trackable.tallyValues(trackableMap[trackable.tag].values)
-      )
+      // Pre render the display value (logsToTrackableUsage does it once at the end)
+      if (!options.deferDisplayValue) {
+        trackableMap[trackable.tag].displayValue = trackable.formatValue(
+          trackable.tallyValues(trackableMap[trackable.tag].values)
+        )
+      }
     }
   })
   return trackableMap
