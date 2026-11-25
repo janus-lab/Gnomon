@@ -2,7 +2,8 @@
 
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
-  import { press } from 'svelte-hammer'
+  // Long press without Hammer.js (see long-press.ts: Hammer blocked horizontal swipes on buttons)
+  import press from '../../modules/svelte-actions/long-press'
 
   import './button.css'
   import { md5 } from '../../modules/nid/nid'
