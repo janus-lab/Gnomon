@@ -46,6 +46,7 @@ import { logAppendLocationIfNeeded } from './ledger-add-location'
 import logFilter from '../nomie-log/log-filter/log-filter'
 import logsToTrackableUsage from '../usage/usage-utils'
 import { showToast } from '../../components/toast/ToastStore'
+import { finishSaveTiming, type SaveTimingMarks } from '../../modules/perf/save-timings'
 import textUtils from '../../utils/text/text'
 
 import { writable } from 'svelte/store'
@@ -331,11 +332,16 @@ const ledgerInit = () => {
       const bookPath = NPaths.storage.book(bookDateId)
       try {
         await ledgerLock.run(async () => {
+          if (props?.timing) props.timing.writeStart = performance.now()
           // Read the latest stored book inside the lock, so overlapping saves never lose a log.
           // This works for any period, loaded or not (backdated and future logs).
           const book = await methods.getBookWithSync(bookDateId)
           book.push(log)
           await Storage.put(bookPath, book)
+          if (props?.timing) {
+            props.timing.written = performance.now()
+            props.timing.bookSize = book.length
+          }
           update((s) => {
             s.books[bookDateId] = book
             s.hash = methods.getHash(s)
@@ -558,6 +564,8 @@ type LogSaveResponseType = { log: NLog; date: string }
 
 type SaveLogProps = {
   silent?: boolean
+  /** Filled with timing marks (modules/perf/save-timings.ts) */
+  timing?: SaveTimingMarks
 }
 /**
  * Save a Log
@@ -574,6 +582,7 @@ export const saveLog = async (log: NLog, props?: SaveLogProps): Promise<LogSaveR
   try {
     const _log: NLog = await prepareLog(log)
     const saved = await LedgerStore._saveLog(_log, props)
+    if (saved) finishSaveTiming(props?.timing)
     if (saved && _log.score >= 2) {
       Interact.confetti({ show: true, timeout: 2500 })
     }

@@ -31,6 +31,7 @@
 
   import { LedgerStore, LedgerStoreSaving, saveLog } from '../../domains/ledger/LedgerStore'
   import { saveThenClear } from './capture-save'
+  import { startSaveTiming } from '../../modules/perf/save-timings'
   import { ActiveLogStore, clearHighlightedTrackers, setCaptureLogDate } from './CaptureLogStore'
 
   import { Lang } from '../../store/lang'
@@ -241,10 +242,11 @@
       // Save button and Ctrl+Enter: one save at a time, never the same note twice
       if (saving) return
       saving = true
+      const timing = startSaveTiming('Capture box')
 
       // The note is cleared only when it was saved; after a failed save the text stays
       await saveThenClear(
-        () => saveLog(new NLog($ActiveLogStore)),
+        () => saveLog(new NLog($ActiveLogStore), { timing }),
         () => {
           wait(300).then(() => methods.clear())
         }

@@ -32,6 +32,9 @@ export default ():Promise<LocationLookupResponse> => {
           },
           {
             timeout: 3000,
+            // Accept a position Android already has from the last 2 minutes (the same age
+            // as this module's own cache) instead of waiting for a new fix on every save.
+            maximumAge: 1000 * 60 * 2,
           }
         );
       } catch (e) {

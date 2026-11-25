@@ -44,6 +44,7 @@
     ariaLabel={title || 'button'}
     title={title || 'button'}
     color="clear"
+    delay={0}
     className="w-full {className} {compact ? 'compact' : 'normal'} shortcut-button {is.truthy(value)
       ? 'has-value'
       : 'no-value bg-white dark:bg-black'}

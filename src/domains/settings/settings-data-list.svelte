@@ -28,6 +28,7 @@
   import { showToast } from '../../components/toast/ToastStore'
 
   import BackupListItems from '../../components/backup-message/backup-list-items.svelte'
+  import { saveTimingsReport } from '../../modules/perf/save-timings'
   import NomieServer from '../storage/engines/nomie-server/nomie-server.svelte'
   import { openModal } from '../../components/backdrop/BackdropStore2'
   import PluginDedupModal from '../plugins/plugin-dedup-modal.svelte'
@@ -176,6 +177,16 @@
 {/if} -->
 
 <BackupListItems />
+
+<List solo className="mt-4">
+  <ListItem
+    detail
+    clickable
+    title="Save timings"
+    description="How long saves take on this device"
+    on:click={() => Interact.alert('Save timings', saveTimingsReport())}
+  />
+</List>
 
 <List solo className="mb-3 mt-4" outside>
   <ListItem

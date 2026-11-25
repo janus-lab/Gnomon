@@ -11,6 +11,7 @@ import { objectHash } from '../../../modules/object-hash/object-hash'
 import { openModal } from '../../../components/backdrop/BackdropStore2'
 import { saveLog } from '../../ledger/LedgerStore'
 import { takeAndSave } from '../../capture-log/capture-save'
+import { startSaveTiming } from '../../../modules/perf/save-timings'
 import { writable } from 'svelte/store'
 
 export type TrackerInputProps = {
@@ -41,6 +42,7 @@ export const TrackerInputStore: Writable<TrackerInputProps> = writable(initialSt
  * @returns
  */
 export const onTrackerTap = async (tracker: TrackerClass, trackables: ITrackables): Promise<any> => {
+  const tappedAt = performance.now()
   let note = await getTrackerInputAsString({
     tracker,
     trackables: trackables,
@@ -58,7 +60,8 @@ export const onTrackerTap = async (tracker: TrackerClass, trackables: ITrackable
      */
     if (note.action === 'save' || tracker.one_tap) {
       // One log per tap: the box is emptied before the write starts (see takeAndSave)
-      await takeAndSave(ActiveLogStore, note.raw, (log) => saveLog(log))
+      const timing = startSaveTiming(tracker.one_tap ? 'Save-on-tap tracker' : 'Tracker, Save in the input', tappedAt)
+      await takeAndSave(ActiveLogStore, note.raw, (log) => saveLog(log, { timing }))
       return note
     }
     ActiveLogStore.addElement(note.raw)
