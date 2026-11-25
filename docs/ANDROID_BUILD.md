@@ -1,0 +1,88 @@
+# Android build, signing and installation
+
+## 1. The two apps
+
+| Build type | App id | Label | Signed with | Use |
+|---|---|---|---|---|
+| **release** | `com.nomie6.personal` | Nomie | **your personal key** (§3) | the app you use every day |
+| **preview** | `com.nomie6.personal.preview` | Nomie Preview | the throwaway Android debug key | testing; installs *next to* the real app with its own empty data |
+| debug | `com.nomie6.personal.debug` | Nomie Debug | debug key | development, Chrome remote debugging |
+
+Each app id has its own data. **Never** install the daily app from a build signed with any key other than your personal key. Android only installs an update when it is signed with the same key as the installed app. If the key differs, the update is refused, and the only way out is to uninstall, which deletes the app's data and its on-device snapshots.
+
+Frozen forever: the app id `com.nomie6.personal`, and in `capacitor.config.ts` `server.androidScheme: 'https'` and `server.hostname: 'localhost'`. The WebView data (all Nomie data) belongs to that origin.
+
+## 2. Toolchain (one-time)
+
+- Node 22 or later (`.nvmrc`), npm.
+- JDK 21 (Android Studio bundles one), Android SDK platform 36 and build-tools 36. Command-line only: install the Android command-line tools, then `sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"`.
+- Set `JAVA_HOME` and `ANDROID_HOME` (or open `android/` once in Android Studio, which writes `android/local.properties`).
+- About 4 GB of free RAM for the web build.
+
+## 3. Your personal signing key (one-time)
+
+Create it on your own computer, **not in this repository**:
+
+```bash
+mkdir -p ~/.nomie && chmod 700 ~/.nomie
+keytool -genkeypair -v -keystore ~/.nomie/nomie-personal.jks -alias nomie \
+        -keyalg RSA -keysize 4096 -validity 36500
+```
+
+Then create `~/.nomie/keystore.properties` (`chmod 600`):
+
+```properties
+storeFile=/home/YOU/.nomie/nomie-personal.jks
+storePassword=…
+keyAlias=nomie
+keyPassword=…
+```
+
+`android/app/build.gradle` reads this file from `~/.nomie/keystore.properties`, or from the path in the `NOMIE_KEYSTORE_PROPERTIES` environment variable. Without it, `assembleRelease` produces an unsigned APK that Android will not install.
+
+Protect the key:
+- Keep at least two copies of `nomie-personal.jks` and its passwords offline (for example an encrypted USB stick and a password manager). **If you lose the key you can never update the installed app again**, so you would have to back up, uninstall and restore.
+- Never commit it. `*.jks`, `*.keystore` and `keystore.properties` are git-ignored. Never paste it or its passwords into a chat, an issue or another agent.
+
+## 4. Build
+
+```bash
+npm ci
+npm run build:native          # web bundle without service worker → dist/
+npx cap sync android          # copies dist/ into android/app/src/main/assets/public
+cd android
+./gradlew assembleRelease     # → app/build/outputs/apk/release/app-release.apk  (your key)
+./gradlew assemblePreview     # → app/build/outputs/apk/preview/app-preview.apk  (test build)
+```
+
+Before **every** APK you install over an earlier one, raise `versionCode` in `android/app/version.properties` (and usually `versionName`). Android refuses to install an equal or lower code over the installed one.
+
+## 5. Install
+
+- USB: enable Developer options → USB debugging, then `adb install -r app-release.apk` (`-r` keeps the data).
+- Without a computer: copy the APK to the phone, open it, allow "Install unknown apps" for your file manager.
+- First install of the daily app: open it. If you used Nomie in a browser before, make a backup there first (Settings → Backup Data), then in the app use Settings → Import Data. A new install never sees browser data, because the origin is different.
+
+## 6. Updating the app safely
+
+1. In the installed app: Settings → Backup Data → save the file outside the phone.
+2. Raise `versionCode`, build `assembleRelease` with your key, `adb install -r`.
+3. Open the app and check your latest logs are there.
+
+On the first start after an update, the app (a) clears the WebView's HTTP resource cache once (`MainActivity.clearWebCacheAfterUpdate`), so no old asset can be used with the new code, and (b) contains no service worker. Neither touches IndexedDB or localStorage. On the first start after each version, a 5-year usage rebuild also runs in the background.
+
+## 7. What not to do
+
+- Don't change the app id, `androidScheme` or `hostname`.
+- Don't enable `allowBackup` without understanding §6 of STORAGE_ARCHITECTURE.md.
+- Don't use "Clear storage" in Android settings unless you have a backup file outside the phone: it deletes everything, snapshots included.
+- Don't install a preview or debug APK expecting it to update the real app. They are separate apps.
+
+## 8. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| "App not installed" on update | versionCode not raised, or a different signing key |
+| Blank screen | `adb logcat \| grep -i -E "capacitor\|chromium\|nomie"`. With a debug build: `chrome://inspect` on a computer |
+| Out of memory during `npm run build:native` | close other programs; the build needs about 3 GB of heap |
+| Gradle cannot download (behind a TLS-intercepting proxy) | import the proxy's CA into the JDK: `keytool -importcert -cacerts -alias proxy -file ca.pem` |
