@@ -42,10 +42,10 @@
     min-height: 50px;
     border-bottom: solid 1px rgba(0, 0, 0, 0.1);
     box-shadow: 0px 4px 4px -2px rgba(0, 0, 0, 0.1);
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--nomie-safe-top);
   }
   .n-toolbar.pin-top.sub-header {
-    top: 49px !important;
+    top: calc(49px + var(--nomie-safe-top)) !important;
   }
   .n-toolbar [slot='sub-header'] {
     width: 100%;

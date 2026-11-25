@@ -109,7 +109,7 @@
     @apply flex-shrink-0;
     @apply flex-grow-0;
     @apply backdrop-filter backdrop-saturate-150 backdrop-blur-sm;
-    padding-bottom: calc(env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--nomie-safe-bottom));
   }
   .pwa-toast {
     position: fixed;

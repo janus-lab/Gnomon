@@ -60,7 +60,7 @@
     font-size: 0.9em;
   }
   .header-slot {
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--nomie-safe-top);
     background: transparent;
     flex-grow: 0;
     flex-shrink: 0;

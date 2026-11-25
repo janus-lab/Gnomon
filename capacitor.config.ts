@@ -20,7 +20,10 @@ const config: CapacitorConfig = {
   // android.webContentsDebuggingEnabled is left at its default: on for debug builds, off for release builds
   plugins: {
     SystemBars: {
+      // Edge to edge; the page pads itself with the --nomie-safe-* variables (src/style/main.css)
       insetsHandling: 'css',
+      // index.html has viewport-fit=cover: start edge to edge instead of switching after load
+      initialViewportFitValueHint: 'cover',
     },
   },
 }

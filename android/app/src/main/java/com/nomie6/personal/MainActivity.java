@@ -16,8 +16,17 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DocumentSaverPlugin.class); // "Save backup to..." (DocumentSaverPlugin.java)
+        registerPlugin(WindowModePlugin.class); // Settings > Full screen (WindowModePlugin.java)
         clearWebCacheAfterUpdate();
         super.onCreate(savedInstanceState);
+        WindowModePlugin.apply(this); // before the page shows: no status bar flash in full screen mode
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // Dialogs, the share sheet and other apps can bring the status bar back
+        if (hasFocus) WindowModePlugin.apply(this);
     }
 
     /**

@@ -316,7 +316,7 @@
   }
   .tracker-input .edit-toggle {
     position: fixed;
-    top: 20px;
+    top: calc(var(--nomie-safe-top) + 20px);
     z-index: 1000;
   }
 

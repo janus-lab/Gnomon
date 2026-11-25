@@ -73,7 +73,7 @@
   .positivity-menu-pop {
     position: absolute;
     width: 260px;
-    bottom: calc(50px + env(safe-area-inset-bottom));
+    bottom: calc(50px + var(--nomie-safe-bottom));
     z-index: 4000;
   }
   .positivity-emoji-btn {

@@ -2,6 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Safe areas: status bar, display cutout, navigation/gesture bar (Android app).
+ * The WebView is edge to edge (Capacitor SystemBars, insetsHandling 'css',
+ * viewport-fit=cover). Capacitor reports the insets twice: env(safe-area-inset-*)
+ * and the --safe-area-inset-* variables it injects. Both hold the real inset, or
+ * both are 0 when Capacitor pads the WebView natively (WebView < 140), so max()
+ * never counts an inset twice and still works if one of them is missing or late.
+ * Use these variables, never env() directly. In the browser they are env() (0 on
+ * most desktops). With the status bar hidden (Settings > Status bar), the top value
+ * is only the display cutout, if any.
+ */
+:root {
+  --nomie-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --nomie-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --nomie-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --nomie-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+}
+
 @layer base {
   .bg-primary-gradient,
   .primary-gradient {

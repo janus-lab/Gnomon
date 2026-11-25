@@ -113,10 +113,10 @@
 
 <style lang="postcss" global>
   .type-normal .full-screen-modal .n-modal-footer {
-    padding-bottom: calc(env(safe-area-inset-bottom) + 10px) !important;
+    padding-bottom: calc(var(--nomie-safe-bottom) + 10px) !important;
   }
   .type-fullscreen .n-modal-footer {
-    padding-bottom: calc(env(safe-area-inset-bottom) + 10px) !important;
+    padding-bottom: calc(var(--nomie-safe-bottom) + 10px) !important;
   }
   .n-modal-header [slot='header'] {
     width: 100%;
@@ -130,6 +130,9 @@
     right: 0;
     bottom: 0;
     z-index: 2000;
+    /* keep modals inside the safe area (status bar, cutout, gesture bar) */
+    padding-top: var(--nomie-safe-top);
+    padding-bottom: var(--nomie-safe-bottom);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -163,7 +166,7 @@
     margin-bottom: 0px;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--nomie-safe-bottom);
     box-shadow: var(--box-shadow);
     border: solid 1px var(--color-faded-1);
   }
@@ -175,11 +178,11 @@
     @apply md:max-h-full;
     @apply md:rounded-lg;
 
-    max-height: 90vh;
+    max-height: min(90vh, 100%);
     margin: 0;
   }
   .n-modal-frame.type-cover .n-modal {
-    padding-top: env(safe-area-inset-top) !important;
+    padding-top: var(--nomie-safe-top) !important;
     position: fixed;
     top: 0;
     left: 0;
@@ -193,7 +196,7 @@
     max-height: 100vh;
   }
   .n-modal-footer {
-    padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
+    padding-bottom: calc(var(--nomie-safe-bottom) + 10px);
     width: 100%;
   }
   .n-modal-footer [slot='footer'] {

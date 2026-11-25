@@ -21,6 +21,14 @@
 .n-layout .layout-header .n-toolbar {
   min-height: var(--header-height);
 }
+/* The status bar / display cutout (Android, edge to edge): the sticky page header
+   starts below it and its background fills it; pages without a header start below it. */
+.n-layout .layout-page-header {
+  padding-top: var(--nomie-safe-top);
+}
+.n-layout:not(.has-header) .layout-section-wrap {
+  padding-top: var(--nomie-safe-top);
+}
 .n-layout .layout-header header {
   display: flex;
   flex-direction: row;
@@ -65,7 +73,7 @@
   z-index: 1; */
 }
 .n-layout.no-tabs footer.layout-footer {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--nomie-safe-bottom);
   
 }
 .n-layout #nav-tabs {

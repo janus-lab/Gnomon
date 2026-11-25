@@ -74,7 +74,7 @@ import appConfig from '../../config/appConfig';
     {/if}
     <section class="xl:ml-56 layout-section-wrap">
       {#if hasHeader}
-        <header class=" non-printable z-50 sticky top-0  glass {headerClassNames}">
+        <header class="layout-page-header non-printable z-50 sticky top-0  glass {headerClassNames}">
           <BackupMessage />
           <slot name="header" />
         </header>

@@ -84,7 +84,10 @@
     @apply flex-shrink-0;
     @apply flex-grow-0;
     @apply backdrop-filter backdrop-saturate-150 backdrop-blur-sm;
-    padding-bottom: calc(env(safe-area-inset-bottom));
+    /* Overlays stay inside the safe area: a tall sheet (the tracker editor is 95% high)
+       used to reach under the status bar on tall phones (device test D11). */
+    padding-top: var(--nomie-safe-top);
+    padding-bottom: calc(var(--nomie-safe-bottom));
     z-index: var(--zIndex);
   }
   .backdrop2 .backdrop-modal {
@@ -109,6 +112,8 @@
     @apply absolute;
   }
   .backdrop2 .backdrop-modal.modal-real-fullscreen {
+    padding-top: var(--nomie-safe-top) !important;
+    padding-bottom: var(--nomie-safe-bottom) !important;
     @apply h-screen;
     @apply min-h-screen;
     min-width: 100vw;
@@ -120,11 +125,14 @@
     @apply bottom-2;
   }
   .backdrop2 .modal-top {
-    @apply top-2;
+    top: calc(var(--nomie-safe-top) + 0.5rem);
   }
 
   .backdrop2 .modal-center {
-    @apply top-1/2 left-1/2;
+    @apply left-1/2;
+    /* centred in the safe area, never taller than it (absolute: the padding does not apply) */
+    top: calc(50% + (var(--nomie-safe-top) - var(--nomie-safe-bottom)) / 2);
+    max-height: calc(100% - var(--nomie-safe-top) - var(--nomie-safe-bottom));
     transform: translate(-50%, -50%);
     @apply absolute;
   }

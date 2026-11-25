@@ -26,9 +26,22 @@
   import PeopleBoardIcon from '../../n-icons/board-tab-icons/PeopleBoardIcon.svelte'
   import ContextBoardIcon from '../../n-icons/board-tab-icons/ContextBoardIcon.svelte'
   import SelectPop from '../../select-pop/select-pop.svelte'
+  import { isNative } from '../../modules/native/native'
+  import { getStatusBarMode, setStatusBarMode } from '../../modules/native/window-mode'
+  import { onMount } from 'svelte'
 
   const themes: Array<ThemeTypes> = ['light', 'dark', 'auto']
   let hasPin: boolean = $state(false)
+
+  // Android: Full screen hides the status bar (stored natively, kept across restarts)
+  let fullScreen: boolean = $state(false)
+  onMount(async () => {
+    if (isNative()) fullScreen = (await getStatusBarMode()) === 'hidden'
+  })
+  const changeFullScreen = async (on: boolean) => {
+    fullScreen = on
+    fullScreen = (await setStatusBarMode(on ? 'hidden' : 'shown')) === 'hidden'
+  }
 
   $effect(() => {
     if ($Prefs.usePin) {
@@ -168,6 +181,19 @@
       </ButtonGroup> -->
     </div>
   </ListItem>
+
+  {#if isNative()}
+    <ListItem
+      bottomLine={52}
+      title="Full screen"
+      description="Hide the status bar. Swipe down from the top edge to see it for a moment."
+    >
+      <Avatar slot="left" className="-ml-1 mr-2" emoji="📱" size={22} />
+      <div slot="right">
+        <ToggleSwitch title="Full screen" value={fullScreen} on:change={(evt) => changeFullScreen(evt.detail)} />
+      </div>
+    </ListItem>
+  {/if}
 
   <ListItem bottomLine={52} title={Lang.t('settings.font-size', 'Font Size')}>
     <Avatar slot="left" className="-ml-1 mr-2" emoji="🔎" size={22} />

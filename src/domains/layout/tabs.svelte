@@ -140,8 +140,8 @@
 <style global lang="postcss">
   #app-tabs {
     --tab-height: 65px;
-    height: calc(var(--tab-height) + env(safe-area-inset-bottom));
-    padding-bottom: calc(env(safe-area-inset-bottom));
+    height: calc(var(--tab-height) + var(--nomie-safe-bottom));
+    padding-bottom: calc(var(--nomie-safe-bottom));
     display: flex;
     justify-content: space-between;
     align-items: stretch;
@@ -167,7 +167,7 @@
   }
   #app-tabs.compact {
     --tab-height: 55px;
-    height: calc(var(--tab-height) + env(safe-area-inset-bottom));
+    height: calc(var(--tab-height) + var(--nomie-safe-bottom));
   }
   #app-tabs.compact .n-row {
     max-height: var(--tab-height);
