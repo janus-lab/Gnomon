@@ -1,3 +1,15 @@
+/**
+ * Colour scheme tokens (src/domains/theme/color-schemes.ts): primary-* and gray-* are
+ * CSS variables ("r, g, b") set in src/style/main.css (Classic values) and by
+ * applyColorScheme(). Function values keep bg-opacity / text-opacity working.
+ */
+const token = (name) => ({ opacityVariable, opacityValue }) => {
+  if (opacityValue !== undefined) return `rgba(var(--nomie-${name}), ${opacityValue})`
+  if (opacityVariable !== undefined) return `rgba(var(--nomie-${name}), var(${opacityVariable}, 1))`
+  return `rgb(var(--nomie-${name}))`
+}
+const scale = (prefix, steps) => Object.fromEntries(steps.map((s) => [s, token(`${prefix}-${s}`)]))
+
 module.exports = {
   purge: [
     './**/*.svelte', // Look for .svelte files
@@ -28,21 +40,10 @@ module.exports = {
     },
     extend: {
       colors: {
-        gray: {
-          950: '#090C13',
-        },
+        gray: scale('gray', ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950']),
         primary: {
-          DEFAULT: '#00A4E4',
-          50: '#eff9ff',
-          100: '#def1ff',
-          200: '#b6e5ff',
-          300: '#75d3ff',
-          400: '#2cbdff',
-          500: '#00aaff',
-          600: '#0083d4',
-          700: '#0068ab',
-          800: '#00588d',
-          900: '#064974',
+          DEFAULT: token('primary'),
+          ...scale('primary', ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900']),
         },
       },
     },

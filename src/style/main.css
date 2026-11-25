@@ -3,6 +3,127 @@
 @tailwind utilities;
 
 /*
+ * Colour scheme tokens (src/domains/theme/color-schemes.ts). Each token is "r, g, b".
+ * --nomie-light-* and --nomie-dark-* hold the scheme's two sets: Classic here,
+ * another scheme as inline styles on <html> (applyColorScheme). The existing `dark`
+ * class picks the set, so Light/Dark and the scheme never affect each other.
+ * Use the Tailwind colours (primary-*, gray-*) or rgb(var(--nomie-…)), never the
+ * --nomie-light-/--nomie-dark- variables directly.
+ */
+:root {
+  --nomie-light-primary: 0, 164, 228;
+  --nomie-dark-primary: 0, 164, 228;
+  --nomie-light-primary-50: 239, 249, 255;
+  --nomie-dark-primary-50: 239, 249, 255;
+  --nomie-light-primary-100: 222, 241, 255;
+  --nomie-dark-primary-100: 222, 241, 255;
+  --nomie-light-primary-200: 182, 229, 255;
+  --nomie-dark-primary-200: 182, 229, 255;
+  --nomie-light-primary-300: 117, 211, 255;
+  --nomie-dark-primary-300: 117, 211, 255;
+  --nomie-light-primary-400: 44, 189, 255;
+  --nomie-dark-primary-400: 44, 189, 255;
+  --nomie-light-primary-500: 0, 170, 255;
+  --nomie-dark-primary-500: 0, 170, 255;
+  --nomie-light-primary-600: 0, 131, 212;
+  --nomie-dark-primary-600: 0, 131, 212;
+  --nomie-light-primary-700: 0, 104, 171;
+  --nomie-dark-primary-700: 0, 104, 171;
+  --nomie-light-primary-800: 0, 88, 141;
+  --nomie-dark-primary-800: 0, 88, 141;
+  --nomie-light-primary-900: 6, 73, 116;
+  --nomie-dark-primary-900: 6, 73, 116;
+  --nomie-light-gray-50: 249, 250, 251;
+  --nomie-dark-gray-50: 249, 250, 251;
+  --nomie-light-gray-100: 243, 244, 246;
+  --nomie-dark-gray-100: 243, 244, 246;
+  --nomie-light-gray-200: 229, 231, 235;
+  --nomie-dark-gray-200: 229, 231, 235;
+  --nomie-light-gray-300: 209, 213, 219;
+  --nomie-dark-gray-300: 209, 213, 219;
+  --nomie-light-gray-400: 156, 163, 175;
+  --nomie-dark-gray-400: 156, 163, 175;
+  --nomie-light-gray-500: 107, 114, 128;
+  --nomie-dark-gray-500: 107, 114, 128;
+  --nomie-light-gray-600: 75, 85, 99;
+  --nomie-dark-gray-600: 75, 85, 99;
+  --nomie-light-gray-700: 55, 65, 81;
+  --nomie-dark-gray-700: 55, 65, 81;
+  --nomie-light-gray-800: 31, 41, 55;
+  --nomie-dark-gray-800: 31, 41, 55;
+  --nomie-light-gray-900: 17, 24, 39;
+  --nomie-dark-gray-900: 17, 24, 39;
+  --nomie-light-gray-950: 9, 12, 19;
+  --nomie-dark-gray-950: 9, 12, 19;
+  --nomie-light-toggle-on: 16, 185, 129;
+  --nomie-dark-toggle-on: 16, 185, 129;
+  --nomie-light-gradient-end: 79, 70, 229;
+  --nomie-dark-gradient-end: 79, 70, 229;
+  --nomie-light-highlight: 59, 130, 246;
+  --nomie-dark-highlight: 59, 130, 246;
+  --nomie-light-color-primary: 32, 105, 157;
+  --nomie-dark-color-primary: 32, 105, 157;
+  --nomie-light-color-primary-bright: 7, 178, 245;
+  --nomie-dark-color-primary-bright: 7, 178, 245;
+  --nomie-primary: var(--nomie-light-primary);
+  --nomie-primary-50: var(--nomie-light-primary-50);
+  --nomie-primary-100: var(--nomie-light-primary-100);
+  --nomie-primary-200: var(--nomie-light-primary-200);
+  --nomie-primary-300: var(--nomie-light-primary-300);
+  --nomie-primary-400: var(--nomie-light-primary-400);
+  --nomie-primary-500: var(--nomie-light-primary-500);
+  --nomie-primary-600: var(--nomie-light-primary-600);
+  --nomie-primary-700: var(--nomie-light-primary-700);
+  --nomie-primary-800: var(--nomie-light-primary-800);
+  --nomie-primary-900: var(--nomie-light-primary-900);
+  --nomie-gray-50: var(--nomie-light-gray-50);
+  --nomie-gray-100: var(--nomie-light-gray-100);
+  --nomie-gray-200: var(--nomie-light-gray-200);
+  --nomie-gray-300: var(--nomie-light-gray-300);
+  --nomie-gray-400: var(--nomie-light-gray-400);
+  --nomie-gray-500: var(--nomie-light-gray-500);
+  --nomie-gray-600: var(--nomie-light-gray-600);
+  --nomie-gray-700: var(--nomie-light-gray-700);
+  --nomie-gray-800: var(--nomie-light-gray-800);
+  --nomie-gray-900: var(--nomie-light-gray-900);
+  --nomie-gray-950: var(--nomie-light-gray-950);
+  --nomie-toggle-on: var(--nomie-light-toggle-on);
+  --nomie-gradient-end: var(--nomie-light-gradient-end);
+  --nomie-highlight: var(--nomie-light-highlight);
+  --nomie-color-primary: var(--nomie-light-color-primary);
+  --nomie-color-primary-bright: var(--nomie-light-color-primary-bright);
+}
+html.dark {
+  --nomie-primary: var(--nomie-dark-primary);
+  --nomie-primary-50: var(--nomie-dark-primary-50);
+  --nomie-primary-100: var(--nomie-dark-primary-100);
+  --nomie-primary-200: var(--nomie-dark-primary-200);
+  --nomie-primary-300: var(--nomie-dark-primary-300);
+  --nomie-primary-400: var(--nomie-dark-primary-400);
+  --nomie-primary-500: var(--nomie-dark-primary-500);
+  --nomie-primary-600: var(--nomie-dark-primary-600);
+  --nomie-primary-700: var(--nomie-dark-primary-700);
+  --nomie-primary-800: var(--nomie-dark-primary-800);
+  --nomie-primary-900: var(--nomie-dark-primary-900);
+  --nomie-gray-50: var(--nomie-dark-gray-50);
+  --nomie-gray-100: var(--nomie-dark-gray-100);
+  --nomie-gray-200: var(--nomie-dark-gray-200);
+  --nomie-gray-300: var(--nomie-dark-gray-300);
+  --nomie-gray-400: var(--nomie-dark-gray-400);
+  --nomie-gray-500: var(--nomie-dark-gray-500);
+  --nomie-gray-600: var(--nomie-dark-gray-600);
+  --nomie-gray-700: var(--nomie-dark-gray-700);
+  --nomie-gray-800: var(--nomie-dark-gray-800);
+  --nomie-gray-900: var(--nomie-dark-gray-900);
+  --nomie-gray-950: var(--nomie-dark-gray-950);
+  --nomie-toggle-on: var(--nomie-dark-toggle-on);
+  --nomie-gradient-end: var(--nomie-dark-gradient-end);
+  --nomie-highlight: var(--nomie-dark-highlight);
+  --nomie-color-primary: var(--nomie-dark-color-primary);
+  --nomie-color-primary-bright: var(--nomie-dark-color-primary-bright);
+}
+
+/*
  * Safe areas: status bar, display cutout, navigation/gesture bar (Android app).
  * The WebView is edge to edge (Capacitor SystemBars, insetsHandling 'css',
  * viewport-fit=cover). Capacitor reports the insets twice: env(safe-area-inset-*)
@@ -23,7 +144,8 @@
 @layer base {
   .bg-primary-gradient,
   .primary-gradient {
-    @apply bg-gradient-to-tr from-blue-400 via-primary-500 to-indigo-700;
+    @apply bg-gradient-to-tr from-primary-400 via-primary-500;
+    --tw-gradient-to: rgb(var(--nomie-gradient-end));
     text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.24);
   }
 
@@ -54,12 +176,12 @@ body {
   --color-solid-1: #eee;
   --color-solid-2: rgb(223, 223, 223);
   --color-solid-3: #666;
-  --color-primary: #20699d;
+  --color-primary: rgb(var(--nomie-color-primary));
   --tabs-background: var(--color-primary);
   --color-primary-muted: #4d84a1;
   --color-primary-dark: #1a212a;
   --color-primary-faded: rgba(50, 159, 215, 0.45);
-  --color-primary-bright: #07b2f5;
+  --color-primary-bright: rgb(var(--nomie-color-primary-bright));
   --color-blue: #0a7bab;
   --color-orange: #ed9614;
   --color-green: #38a83f;
