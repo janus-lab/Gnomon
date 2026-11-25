@@ -22,9 +22,9 @@
 
   import { createEventDispatcher, onMount } from 'svelte'
 
-  import { wait } from '../../utils/tick/tick'
 
   import type { TimelineFilterProps } from '../../domains/timeline/timeline-utils'
+  import { applyLogChanges, sortNewestFirst } from '../../domains/timeline/timeline-utils'
 
   import Empty from '../../components/empty/empty.svelte'
   import Spinner from '../../components/spinner/spinner.svelte'
@@ -110,9 +110,7 @@
 
       // Merge Logs together and sort / filter
       const newIds = new Set(queryLogs.map((lg) => lg._id)) // O(n) instead of find() per log
-      logs = [...queryLogs, ...logs.filter((l) => !newIds.has(l._id))].sort((a, b) => {
-        return a.end > b.end ? -1 : 1
-      })
+      logs = sortNewestFirst([...queryLogs, ...logs.filter((l) => !newIds.has(l._id))])
 
       const keepLooking = filters.search ? !searchReachedStart() : emptyCalls <= maxEmptyCalls
       // Keep going past empty windows: the list does not grow for them, so it would not ask again
@@ -197,7 +195,6 @@
 
   let onLogSaved: Function
   let onLogUpdate: Function
-  let onLogsDeleted: Function
   let firstKnownDate = $state<Dayjs>(undefined)
 
   onMount(async () => {
@@ -206,36 +203,42 @@
     await clearAndLoad()
   })
 
+  /**
+   * After a save, edit or delete, show what a fresh load of the loaded range would show
+   * (device tests D2/D3). Before, an edit re-queried only the newest window and merged
+   * it into the list, so a log moved out of that window, or edited in an older window,
+   * stayed at its old place until the app restarted; saves and deletes emptied the list
+   * and lost the scroll position. The hooks run after the write succeeded.
+   */
+  const loadedRange = () => ({
+    start: lastDate.startOf('day').toDate(),
+    end: dayjs(startingDate || new Date()).endOf('day').toDate(),
+  })
+
+  // A search may stop or start matching after an edit: query the loaded range again
+  const reloadLoadedRange = async () => {
+    const fresh = await LedgerStore.query({ start: lastDate, end: dayjs(startingDate || new Date()), search: filters.search, fuzzy: true })
+    logs = sortNewestFirst(fresh)
+  }
+
+  const onLogsChanged = (change: { upsert?: Array<NLog>; remove?: Array<string> }) => {
+    if (filters.search) {
+      reloadLoadedRange().catch((e) => console.error('Timeline reload failed', e))
+    } else {
+      logs = applyLogChanges(logs, change, loadedRange())
+    }
+  }
+
+  let onLogIdsDeleted: Function
   $effect(() => {
-    onLogUpdate = LedgerStore.hook('onLogUpdate', async (log) => {
-      await wait(600)
-      loadLogs(true, 'onLogUpdate')
-    })
+    onLogUpdate = LedgerStore.hook('onLogUpdate', (log) => onLogsChanged({ upsert: [log] }))
+    onLogSaved = LedgerStore.hook('onLogSaved', (log) => onLogsChanged({ upsert: [log] }))
+    onLogIdsDeleted = LedgerStore.hook('onLogIdsDeleted', (ids) => onLogsChanged({ remove: ids }))
 
     return () => {
       if (onLogUpdate) onLogUpdate()
-    }
-  })
-
-  $effect(() => {
-    onLogSaved = LedgerStore.hook('onLogSaved', async (log) => {
-      await wait(600)
-      await clearAndLoad()
-    })
-
-    return () => {
       if (onLogSaved) onLogSaved()
-    }
-  })
-
-  $effect(() => {
-    onLogsDeleted = LedgerStore.hook('onLogsDeleted', async (logs) => {
-      await wait(200)
-      await clearAndLoad()
-    })
-
-    return () => {
-      if (onLogsDeleted) onLogsDeleted()
+      if (onLogIdsDeleted) onLogIdsDeleted()
     }
   })
 </script>

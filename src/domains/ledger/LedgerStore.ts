@@ -438,6 +438,8 @@ const ledgerInit = () => {
         return written
       })
       methods.hooks.run('onLogsDeleted', results)
+      // The ids of the deleted logs, for views that patch their lists (timeline-loader)
+      methods.hooks.run('onLogIdsDeleted', Object.values(targets).flat())
       return results
     },
 
