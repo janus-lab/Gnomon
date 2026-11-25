@@ -261,7 +261,8 @@
   }
 
   .sl2-grid .murri {
-    @apply border-4 border-blue-500;
+    @apply border-4;
+    border-color: rgb(var(--nomie-highlight));
   }
 
   .n-sortable {

@@ -559,6 +559,7 @@
   }
   .tribute-container ul li:hover,
   .tribute-container ul li.highlight {
-    @apply bg-blue-500 text-white;
+    @apply text-white;
+    background-color: rgb(var(--nomie-highlight));
   }
 </style>

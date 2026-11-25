@@ -11,7 +11,6 @@
   import Logo from '../components/logo/logo.svelte'
   import { quintOut } from 'svelte/easing'
   import { slide } from 'svelte/transition'
-  import appConfig from '../config/appConfig'
 
   const {
     showController = false,
@@ -91,7 +90,8 @@
     />
   {:else}
     <div class="filler lg:hidden" />
-    <Logo color={appConfig.primary_color} className="-mt-2 ml-2 mr-10" size={20} />
+    <!-- colour scheme token; Classic = appConfig.primary_color (#07B2F5) -->
+    <Logo color="rgb(var(--nomie-color-primary-bright))" className="-mt-2 ml-2 mr-10" size={20} />
     <div class="filler" />
   {/if}
 

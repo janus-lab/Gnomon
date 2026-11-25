@@ -4,9 +4,9 @@
   import { createEventDispatcher } from 'svelte'
 
   import RangeSlider from 'svelte-range-slider-pips'
-  import appConfig from '../../config/appConfig'
 
-  let color: string = appConfig.primary_color
+  // colour scheme token; Classic = appConfig.primary_color (#07B2F5)
+  let color: string = 'rgb(var(--nomie-color-primary-bright))'
   const dispatch = createEventDispatcher()
 
 

@@ -53,7 +53,8 @@
     @apply p-0.5;
     @apply transform transition-all duration-100;
     @apply inline-flex;
-    @apply focus:outline-none focus:ring-2 ring-green-500 ring-inset;
+    @apply focus:outline-none focus:ring-2 ring-inset;
+    --tw-ring-color: rgb(var(--nomie-toggle-on));
     @apply border-none cursor-pointer;
   }
 
@@ -61,7 +62,8 @@
     @apply transform transition-colors duration-100 inline-block;
   }
   .onoffswitch.on .onoffswitch-btn {
-    @apply bg-green-500 dark:bg-green-500;
+    /* colour scheme token (Classic: the original green) */
+    background-color: rgb(var(--nomie-toggle-on));
   }
 
   .onoffswitch-btn .ball {
