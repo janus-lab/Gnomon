@@ -8,11 +8,11 @@ This repository is a **personal Android build of Nomie 6** (fork of `dailynomie/
 4. Reliable local backup and recovery.
 5. Maintainable code that can be extended safely.
 
-Read `docs/STORAGE_ARCHITECTURE.md` before touching anything that reads or writes data, and `docs/FEATURE_DEVELOPMENT.md` before starting a feature.
+Read `docs/ARCHITECTURE.md` (which file does what), `docs/STORAGE_ARCHITECTURE.md` before touching anything that reads or writes data, and `docs/FEATURE_DEVELOPMENT.md` (workflow and recipes) before starting a feature.
 
 ## Ground rules
 
-- **Work on a feature branch** (`feature/<name>`, `fix/<name>`) from `android/capacitor-port`. Keep commits small and explain *why* in the message.
+- **Work on a feature branch** (`feature/<name>`, `fix/<name>`) from the branch of the last device-tested preview (now `android/performance-polish`). Keep commits small and explain *why* in the message.
 - **Never push, publish or open pull requests** unless the owner explicitly asks. This is a personal project.
 - **No new storage engine, no data migration, no cloud sync, no accounts**, without the owner's separate approval. SQLite is *not* approved.
 - **Do not upgrade major dependencies** (Svelte, Vite, Capacitor, Tailwind) without a documented reason and the owner's approval.
@@ -40,6 +40,11 @@ Read `docs/STORAGE_ARCHITECTURE.md` before touching anything that reads or write
 | I15 | Safe areas: use `var(--nomie-safe-top/right/bottom/left)`, never `env(safe-area-inset-*)` directly. Anything pinned to the top or bottom of the screen must clear them | `src/style/main.css` | `scripts/layout-check.mjs` |
 | I16 | Do not pass large `$state` data into legacy (Svelte 3/4) components: their `$:` statements deep-read it (every log, every getter) on each update. Shield it like `nvirtual-list.svelte` | `components/nvirtual-list` | `nvirtual-list.spec.ts` |
 | I17 | The preview APK is signed with the pinned key `~/.nomie/preview-debug.keystore` (SHA-256 `F8:C4:B4…3B:70:F2`); a different key cannot update the installed preview app | `android/app/build.gradle` | the build fails without the file |
+| I18 | Buttons and tracker grids must not block native scrolling: no gesture library that sets `touch-action` (Hammer.js did, and horizontal swipes on tracker buttons stopped working). Long press = `modules/svelte-actions/long-press.ts` | `components/button` | `long-press.spec.ts`, `scripts/track-tabs-check.mjs` |
+| I19 | The save feedback badge (`pending-saves.ts`) only mirrors real results: ✓ after the write resolved, ! on failure. Never show success before `saveLog` resolved with a log | `domains/tracker/input/` | `tracker-tap.spec.ts`, `pending-saves.spec.ts` |
+| I20 | Nothing that runs during saves or repeats may change layout every frame or leave timers running: animate `transform`/`opacity` with CSS, clear every interval on destroy | `components/toast`, `components/counter` | `toast-timers.spec.ts`, `profile-tap.mjs` idleBusyMs |
+| I21 | Android launch: no `android:background` in a theme; no views built with the activity before `super.onCreate()`; the page calls `notifyAppReady()` when its first screen is drawn | `res/values/styles.xml`, `MainActivity.java`, `App.svelte` | `android-launch.spec.ts` |
+| I22 | Today's values: `loadToday` results apply newest-first only; grids refresh through `refreshTodayForLedger` (one load at a time, none on remount) | `domains/usage/today/TodayStore.ts` | `today-refresh.spec.ts` |
 
 ## Where things are
 
@@ -55,6 +60,9 @@ Read `docs/STORAGE_ARCHITECTURE.md` before touching anything that reads or write
 | Android only | `src/modules/native/` (files, share, lifecycle, service-worker removal), `src/domains/backup/snapshot*.ts`, `android/`, `capacitor.config.ts` |
 | Preferences | `src/domains/preferences/Preferences.ts` (localStorage `data/localDB/preferences`) |
 | Routes | `src/routes/routes.svelte` (Analytics is lazy-loaded) |
+| Tracker taps and save feedback | `src/domains/tracker/input/TrackerInputStore.ts`, `pending-saves.ts`, `src/modules/perf/save-timings.ts` |
+| Track tabs and gestures | `src/domains/board/Uniboard.svelte`, `board-trackables.ts`, `UniboardStore.ts`, `src/components/board-swiper/`, `src/components/board-tabs/`, `src/modules/svelte-actions/long-press.ts` |
+| Android launch screen, icons | `android/app/src/main/res/values/styles.xml`, `colors.xml`, `drawable-nodpi/splash_icon.png`, `mipmap-*`, `MainActivity.java` |
 
 ## Commands
 
@@ -68,7 +76,8 @@ cd android && ./gradlew assembleRelease   # the real app, needs the owner's key 
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/smoke-web.mjs dist        # bundle smoke test
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-startup.mjs dist  # start-up, memory and save timing
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/layout-check.mjs dist     # nothing under an emulated status bar
-PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-tap.mjs dist      # tracker tap timing + rapid-tap duplicate check
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-tap.mjs dist --kind simple|complex|location [--warm 60]  # save steps, feedback, rapid taps
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/track-tabs-check.mjs dist # Track tabs: switching time, swipes, 12 checks
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-views.mjs dist --dataset clean|inflated  # Timeline/Track opening
 ```
 
@@ -79,5 +88,5 @@ The Vite build needs about 3 GB of heap (`build:native` sets it). Run builds one
 1. `npm test` passes, with no test removed or weakened.
 2. For data changes: a regression test that fails on the old code and passes on the new code.
 3. `npm run build:native` succeeds, `scripts/smoke-web.mjs dist` reports no page errors, and for layout changes `scripts/layout-check.mjs dist` has no findings.
-4. For performance claims: before and after numbers from `npm run bench` or `scripts/profile-startup.mjs`.
+4. For performance claims: before and after numbers from the matching script (FEATURE_DEVELOPMENT.md §4), against a build of the previous preview.
 5. Say exactly what was and was not tested. Never claim device validation that did not happen.

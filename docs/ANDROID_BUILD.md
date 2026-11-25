@@ -8,7 +8,7 @@
 | **preview** | `com.nomie6.personal.preview` | Nomie Preview | the throwaway Android debug key | testing; installs *next to* the real app with its own empty data |
 | debug | `com.nomie6.personal.debug` | Nomie Debug | debug key | development, Chrome remote debugging |
 
-**The preview key.** The preview app accepts updates only when they are signed with the key that signed the first preview APK (certificate SHA-256 `F8:C4:B4:15:29:18:B7:74:6F:67:1B:CB:C0:AB:15:15:04:0F:60:DB:47:D2:29:83:94:BB:59:1A:2E:3B:70:F2`). That key is a standard Android debug key (passwords `android`), pinned to `~/.nomie/preview-debug.keystore` (or `NOMIE_PREVIEW_KEYSTORE`). Keep a copy of that file: without it, a new preview build cannot update the installed preview app, and the build stops with an error instead of signing with another key. It is not secret in the way your personal key is, but keep it out of the repository anyway.
+**The preview key.** The preview app accepts updates only when they are signed with the key that signed the first preview APK (certificate SHA-256 `F8:C4:B4:15:29:18:B7:74:6F:67:1B:CB:C0:AB:15:15:04:0F:60:DB:47:D2:29:83:94:BB:59:1A:2E:3B:70:F2`). That key is a standard Android debug key (passwords `android`), pinned to `~/.nomie/preview-debug.keystore` (or `NOMIE_PREVIEW_KEYSTORE`; set it explicitly when Java's home folder differs from your shell's, otherwise Gradle looks in the wrong place and stops). Keep a copy of that file: without it, a new preview build cannot update the installed preview app, and the build stops with an error instead of signing with another key. It is not secret in the way your personal key is, but keep it out of the repository anyway.
 
 Each app id has its own data. **Never** install the daily app from a build signed with any key other than your personal key. Android only installs an update when it is signed with the same key as the installed app. If the key differs, the update is refused, and the only way out is to uninstall, which deletes the app's data and its on-device snapshots.
 
@@ -90,3 +90,11 @@ On the first start after an update, the app (a) clears the WebView's HTTP resour
 | Blank screen | `adb logcat \| grep -i -E "capacitor\|chromium\|nomie"`. With a debug build: `chrome://inspect` on a computer |
 | Out of memory during `npm run build:native` | close other programs; the build needs about 3 GB of heap |
 | Gradle cannot download (behind a TLS-intercepting proxy) | import the proxy's CA into the JDK: `keytool -importcert -cacerts -alias proxy -file ca.pem` |
+| "Preview keystore not found" | set `NOMIE_PREVIEW_KEYSTORE=/path/to/preview-debug.keystore` (§1) |
+
+## 9. Launch screen and icons
+
+- **Launch screen:** Android 12+ SplashScreen API (`androidx.core:core-splashscreen`). Theme `AppTheme.NoActionBarLaunch` in `res/values/styles.xml`: Nomie blue background (`@color/nomie_launch_background`, `#319ED7`), the Nomie elephant (`res/drawable-nodpi/splash_icon.png`) on a white circle. `MainActivity` calls `installSplashScreen()` before `super.onCreate()` and keeps the launch screen until the page calls `NomieWindow.appReady` (from `hideSplashScreen()` in `App.svelte`, one painted frame after the web loading screen is removed), at most 6 s. After that the window background is Nomie blue until the page draws.
+- **Never** put `android:background` in a theme (every view would get it; this caused the first-start square in Nov 2026), and never build views with the activity before `super.onCreate()` (CLAUDE.md I21).
+- **Icons:** adaptive icon `res/mipmap-anydpi-v26/ic_launcher*.xml` = white background (`@color/ic_launcher_background`) + `mipmap-*/ic_launcher_foreground.png`; legacy `mipmap-*/ic_launcher.png` and `ic_launcher_round.png`. All made from `public/app-icons/nomie-6-512.png`. To change them, regenerate the PNGs at the same sizes (48/108 dp × 1, 1.5, 2, 3, 4) and keep the elephant inside the central 66 dp of the 108 dp foreground.
+- Android caches launcher icons: after an update the new icon can take a launcher restart to appear.

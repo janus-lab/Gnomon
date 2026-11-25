@@ -4,12 +4,13 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (70 files, 377 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (76 files, 413 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
-| `node scripts/profile-tap.mjs dist` | Taps a Save-on-tap tracker: tap-to-write and tap-to-"Saved" median/p95, and 10 rapid taps must store exactly 10 entries | Tracker, capture or save changes |
+| `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, and 10 rapid taps must store exactly 10 entries | Tracker, capture, toast or save changes |
+| `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press (12 checks) | Track, board, button, gesture changes |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
 
@@ -31,6 +32,12 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/components/toggle-switch/toggle-switch.spec.ts` | The Save-on-tap switch moves when tapped, with nothing else touched |
 | `src/modules/native/native.spec.ts`, `file-store.spec.ts` | Save to a folder counts only a matching copy; share results; emoji at chunk boundaries |
 | `src/domains/usage/usage-utils-perf.spec.ts`, `src/components/nvirtual-list/nvirtual-list.spec.ts` | Usage tallies once per tag; the virtual list never deep-reads its items |
+| `src/domains/tracker/input/pending-saves.spec.ts`, `tracker-tap.spec.ts` (immediate feedback) | The badge shows +N before the write, ✓ only after it, ! on failure with the text kept |
+| `src/domains/usage/today/today-refresh.spec.ts` | Today's values: newest load wins, rapid saves cause two loads, remounts none |
+| `src/components/toast/toast-timers.spec.ts` | Toasts and running-timer counters leave no timers behind |
+| `src/modules/svelte-actions/long-press.spec.ts` | Long press: hold fires; tap, swipe, scroll takeover, second finger do not; touch-action untouched |
+| `src/domains/board/board-trackables.spec.ts` | Each tab's list matches the previous filter and order; cached |
+| `src/modules/native/android-launch.spec.ts` | Launch theme has no android:background; SplashScreen API; no activity-built views before onCreate; no template graphics |
 
 The original audit probes are kept in `docs/audit/2026-11-25/APPENDIX_ledger-probes.spec.ts.txt`.
 
@@ -67,7 +74,8 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | Date | Build (versionName) | Device / Android / WebView | Tests passed | Failures and notes |
 |---|---|---|---|---|
 | 2026-11-25 | 6.8.0-android.1-preview | OPPO X8 Ultra / Android 17 | D1, D4, D6, D7, D9, D10, D13–D16, D18 | D2/D3 Timeline not updated after date edits until restart (stored data correct). D5 one-tap trackers stored extra instances. D11 header controls sometimes under the status bar. D12 "Backup not saved anywhere" after My Files saved it. Save-on-tap switch did not move. A square showed over the app on the first launch. D8, D17, D19 not run. Fixed or investigated in 6.8.0-android.2 (see §6) |
-| | 6.8.0-android.2-preview | | | |
+| 2026-11-25 | 6.8.0-android.2-preview | OPPO X8 Ultra / Android 17 | Update over preview 1 kept all data; all round 2 issues resolved | Remaining: tracker saving still felt slower than wanted; Track tabs slow to switch and inconsistent when swiping; the first-start square again (screenshot: white bar with "Nomi…" and squashed blue marks). Addressed in 6.8.0-android.3 (§7) |
+| | 6.8.0-android.3-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -122,3 +130,37 @@ Run-to-run variation in this sandbox is up to about 1.5x. The phone numbers come
 | `ledgerTools.query`, 18,250 logs (Node) | 1,027 ms | 82 ms |
 
 These are desktop-Chromium numbers for comparing builds. They do not replace D18 and D19 on the phone.
+
+## 7. Round 3 checklist (6.8.0-android.3): only the new changes
+
+Install over Preview 2 (open the APK or `adb install -r`). Do not uninstall. Make an off-device backup first.
+
+| # | Check | Pass when |
+|---|---|---|
+| T1 | Update | Installs over Preview 2; all data there; Settings → About shows 6.8.0-android.3 |
+| T2 | Launch screen | First start after installing: Nomie elephant on blue, then the Track screen in one step. **No white bar, no square, no "Nomi…"**, no blank white screen. Then close Nomie (swipe it away in Recents) and start it again: the same |
+| T3 | Icon | The launcher shows the Nomie elephant (a launcher restart may be needed) |
+| T4 | Save feedback | Tap a Save-on-tap tracker: "+1" appears on the button at once, turns into ✓, then the value updates and "Saved" shows. Tap 10 times fast: the badge counts up, ends on ✓; exactly 10 entries |
+| T5 | Save timings | After normal use, Settings → Data → Save timings: note "tap to Saved" median/p95 and the step lines (input, read, write, paint) |
+| T6 | Tab taps | Tap each tab title: buttons appear at once; going back to a visited tab is instant |
+| T7 | Swipes | Swipe left/right starting on a tracker button: exactly one tab per swipe; the highlighted title always matches; quick swipes 3× in a row land 3 tabs further and stay; the selected title is always visible in the strip |
+| T8 | No accidents | Swiping never saves an entry, never opens the long-press "Save Note?" dialog; vertical scrolling never changes tab; long press on a tracker still works |
+| T9 | Long session | After 30+ saves over the day, tapping still feels the same as at the start |
+
+## 7b. Measured in round 3 (sandbox, desktop Chromium, not on a device)
+
+4x CPU throttle unless noted. "Before" = Preview 2 (cf281c91) with the same scripts.
+
+| | Preview 2 | Preview 3 |
+|---|---|---|
+| Tap → "+1" badge painted, median / p95 (simple, complex, location trackers) | no feedback before the save | 53 / 73, 52 / 84, 55 / 83 ms |
+| Tap → "Saved" painted, median / p95: simple, complex, location | 157 / 191, 150 / 217, 153 / 251 ms | 129 / 224, 141 / 249, 134 / 190 ms |
+| App step times (simple), median: input / read / write / paint | (not measured) | 24 / 15 / 12 / 42 ms; everything else ≤ 7 ms |
+| Main-thread work in 5 idle s while a toast is up | 283 ms | 4 ms |
+| Same after a 72-save session | 727 ms | 3 ms |
+| 8 taps, main-thread task time / layouts (trace) | 7.4 s / 1,129 | 3.2 s / 172 (after the toast fix) |
+| Tab tap → buttons painted, median: first visit / revisit | 359 / 355 ms | 183 / 173 ms |
+| track-tabs-check | 8 / 12 | 12 / 12 |
+| 10 rapid taps: entries / instances | 10 / 10 | 10 / 10 |
+
+"location" uses Chromium's instant fake position: the phone's GPS wait (up to 3 s when the last position is older than 2 minutes) is not in these numbers. It is still in the write path; the badge shows at once regardless.

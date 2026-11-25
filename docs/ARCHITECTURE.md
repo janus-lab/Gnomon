@@ -1,0 +1,102 @@
+# Architecture map
+
+How the app is put together and which files control what. Read this before changing code you have not touched before. Data rules are in `STORAGE_ARCHITECTURE.md`, the change workflow in `FEATURE_DEVELOPMENT.md`, the hard rules in `/CLAUDE.md`.
+
+## 1. Start-up
+
+| Step | File | What happens |
+|---|---|---|
+| 1. Android launch screen | `android/.../MainActivity.java`, `res/values/styles.xml` | `installSplashScreen()` shows the Nomie elephant on Nomie blue. Clears the WebView HTTP cache once per install (application context). Applies the Full screen mode. Capacitor's `BridgeActivity` creates the WebView and loads `https://localhost/index.html` from the APK. |
+| 2. HTML | `index.html` | Web loading screen (`.delete-on-app`), theme meta. |
+| 3. Bundle entry | `src/main.ts` | Service worker (web) or its removal (Android), dayjs plugins, mounts `App.svelte`. |
+| 4. App shell | `src/App.svelte` | Storage init, PIN, boot (`BootStore.ts`), day-change timer, plugins, snapshot scheduler, Android lifecycle. `hideSplashScreen()` removes the web loading screen; on Android it then calls `notifyAppReady()` so the native launch screen goes (at most 6 s). |
+| 5. Boot | `src/BootStore.ts` | Trackables, boards, people, context, today's usage (`loadToday`), a usage rebuild once per app version. |
+| 6. Routes | `src/routes/routes.svelte` | `/track` (default), `/timeline`, `/dashboard`, `/goals`, `/history`, `/settings`, `/analytics` (lazy), `/setup`… Pages live in `src/routes/`. |
+
+## 2. Main screens and their components
+
+| Screen | Entry | Main pieces |
+|---|---|---|
+| Track | `routes/track.svelte` | `track-header.svelte` (tab strip `components/board-tabs`), `domains/board/Uniboard.svelte` (tabs pager), `UniboardTrackableGrid.svelte` (buttons), `components/shortcut-button` (one tracker button), capture box `domains/capture-log/capture-log.svelte` |
+| Timeline | `routes/Timeline.svelte` | `domains/timeline/timeline-loader.svelte` (loading, patching after edits), `timeline-view.svelte`, `components/nvirtual-list` |
+| Dashboard, Goals, History, Stats | `routes/dashboard.svelte`, `Goals.svelte`, `history.svelte` | `domains/dashboard2`, `domains/goals`, `domains/stats2`, `domains/calendar-view` |
+| Settings | `routes/settings.svelte` | `domains/settings/settings-*-list.svelte` (one list per section) |
+| Modals, dialogs, toasts | `components/backdrop`, `components/modal`, `store/interact.ts`, `components/toast` | `Interact.alert/confirm/error`, `showToast` |
+
+## 3. Trackers and logs
+
+- **Trackables** (`domains/trackable/Trackable.class.ts`, `TrackableStore.ts`): everything that can appear on a button: trackers (`#tag`), people (`@name`), context (`+word`), pointers. `TrackableStore.trackables` is a map keyed by tag.
+- **Tracker** (`modules/tracker/TrackerClass.ts`, stored in `trackers.json` via `domains/tracker/TrackerStore.ts`): type (`tick`, `value`, `range`, `timer`, `note`, `picker`…), math (sum/mean), default value, `one_tap` (Save on tap), `include` (text added to every entry, not expanded recursively).
+- **Tap → note** (`domains/tracker/input/TrackerInputStore.ts`): `onTrackerTap` builds the note text (`#tag(value)` plus includes); tick trackers need no modal, others open `input-modal.svelte`. Save on tap, or Save in the modal, goes to `takeAndSave` (see §4); otherwise the text is added to the capture box.
+- **Log** (`domains/nomie-log/nomie-log.ts`, `NLog`): `{ _id, note, start, end, lat, lng, location, score, … }`. Everything (trackers, values, people, context) is parsed from `note` by `modules/tokenizer`. Unknown fields are kept.
+- **Books**: logs are stored in books of about 10 days (`data/books/YYYY-MM-D`, `getBookIdFromDate`). Never change that mapping.
+- **Usage** (`domains/usage/`): values per tag for a range (`logsToTrackableUsage`), today's values on the buttons (`today/TodayStore.ts`), last used (`UsageStore.ts`).
+
+## 4. Saving an entry (the critical path)
+
+```
+tap → onTrackerTap → note built → beginPendingSave (badge "+1" next frame)
+    → takeAndSave: capture box emptied synchronously → saveLog
+        → prepareLog: location (if "always locate"), score, clean
+        → _saveLog, inside ledgerLock: read the stored book → push → Storage.put → LedgerStore state
+        → after: last-used, "Saved" toast, hooks (timeline patch)
+    → badge ✓ (stored) or ! (failed; text back in the capture box, error shown)
+grid sees the new ledger hash → refreshToday (one load at a time) → button values
+```
+
+- Files: `TrackerInputStore.ts`, `pending-saves.ts`, `capture-log/capture-save.ts`, `capture-log/CaptureLogStore.ts` (`take`/`restore`), `ledger/LedgerStore.ts` (`saveLog`, `prepareLog`, `_saveLog`), `usage/today/TodayStore.ts`.
+- Timing of every step is recorded on the device: `modules/perf/save-timings.ts` (Settings → Data → Save timings).
+- What limits the speed: the IndexedDB read and write of the book (each a separate transaction, both needed, see STORAGE_ARCHITECTURE §4) and one rendered frame. Everything else is under a few ms.
+
+## 5. State
+
+- Svelte 5 with most components in Svelte 4 compatibility mode (`$store`, `on:` events); newer ones use runes (`$state`, `$derived`, `$effect`). Both are fine; do not convert components only for style.
+- App state lives in Svelte stores in `domains/*/…Store.ts` (writable/derived). Generic persisted stores: `store/KVStore.ts`, `store/ArrayStore.ts`, `store/LSStore.ts`.
+- Preferences: `domains/preferences/Preferences.ts` (`Prefs` store, saved to localStorage `data/localDB/preferences` on every change; `getRawPrefs()` for non-reactive reads).
+- Reactivity traps (see CLAUDE.md invariants I16, I19): class instances such as `TrackerClass` are not deeply reactive; legacy components deep-read `$state` props; effects that write state they read loop.
+
+## 6. Track tabs and gestures
+
+- **Boards** (`domains/board/UniboardStore.ts`): saved boards in `boards.json` plus built-in `_all`, `_people`, `_context`; `main` is kept in sync with all trackers and placed last. `ActiveBoard` derives from `UniboardStore.activeId`; `setActiveBoard(board, immediate)`.
+- **Pager** (`components/board-swiper/board-swiper.svelte`): native horizontal scrolling with scroll snap, one tab per swipe. The tab in view is read on `scrollend` and reported with `onIndex`; the pager follows the `index` prop (tab taps) at once and never while a finger is down.
+- **Which tabs are rendered** (`Uniboard.svelte`): the tab in view, its neighbours after it painted, and the 4 most recently visited (`KEEP_MOUNTED`). Off-screen tabs: `content-visibility: auto`, max one screen high. Lists come from `board-trackables.ts` (cached).
+- **Tab strip** (`components/board-tabs/board-tabs.svelte`): keeps the selected title in view.
+- **Buttons and long press** (`components/button/button.svelte`, `modules/svelte-actions/long-press.ts`): long press = 251 ms, 9 px. Do not add gesture libraries that set `touch-action` on buttons (CLAUDE.md I18).
+
+## 7. Styling
+
+- Tailwind 2 (`tailwind.config.js`), global CSS in `src/style/` (`main.css` has the safe-area variables `--nomie-safe-*`), component styles in `<style lang="postcss">` blocks (many `global`).
+- Dark mode: the `dark` class on `<html>` (`setDocumentTheme`, preference `theme`: auto/light/dark).
+- Colours: primary `#319ED7` (`src/config/appConfig`, Tailwind `primary-*`). Tracker colours come from each tracker.
+- Animations: only `transform` and `opacity` for anything that repeats or runs during saves (CLAUDE.md I20).
+
+## 8. Android and Capacitor
+
+| Piece | Where | Boundary |
+|---|---|---|
+| Config | `capacitor.config.ts` | appId, `androidScheme: https`, `hostname: localhost` (frozen), SystemBars `insetsHandling: css` |
+| Web side of native | `src/modules/native/` | `native.ts` (files, share, save to folder, `isNative()`), `file-store.ts` (`writeVerified`), `lifecycle.ts` (pause/resume), `native-sw.ts`, `window-mode.ts` (Full screen, `notifyAppReady`) |
+| Capacitor plugins | `package.json` | `@capacitor/app`, `filesystem`, `share`, `preferences` |
+| Own plugins | `android/app/src/main/java/com/nomie6/personal/` | `DocumentSaverPlugin` (`NomieDocuments.saveToDocument`: system "Save to" picker, read back, SHA-256), `WindowModePlugin` (`NomieWindow`: status bar mode, `appReady`) |
+| Launch, icons | `res/values/styles.xml`, `res/values/colors.xml`, `res/drawable-nodpi/splash_icon.png`, `res/mipmap-*` | See ANDROID_BUILD.md §9 |
+| Signing, versions | `android/app/build.gradle`, `android/app/version.properties` | Preview key pinned (CLAUDE.md I17) |
+
+Rule: Android-only code sits in `src/modules/native/` or behind `isNative()`; the web build must keep working. A new native capability = a small plugin class registered in `MainActivity.onCreate` + a typed wrapper in `src/modules/native/` that fails safely on the web.
+
+## 9. Backup and snapshots
+
+- Backup file: `domains/storage/import-export.ts` (`exportStorage`, `buildStorageArchive`). Android: "Save to a folder" (verified copy) or "Share with an app" (asks the user).
+- Restore: `importStorage` → `writeStorageArchive`, per file merge (`smart-merge.ts`), safety snapshot first on Android.
+- On-device snapshots: `domains/backup/snapshots.ts`, `snapshot-scheduler.ts` (STORAGE_ARCHITECTURE §6).
+
+## 10. Sensitive areas
+
+| Area | Why | Before changing |
+|---|---|---|
+| Log creation and editing (`LedgerStore`, `capture-save.ts`, `CaptureLogStore.take/restore`) | Every tap must be stored once, never twice, never acknowledged early | Tests in `tracker-tap.spec.ts`, `ledger-*.spec.ts` must pass; add one for the new case |
+| Database writes (`storage.ts`, engines, `ledgerLock`) | Overlapping writes lose data | All book writes inside `ledgerLock` / `LedgerStore.exclusive` |
+| Backup and restore | Only protection against uninstall/clear data | Round-trip tests (`backup-roundtrip.spec.ts`); never report success without verification |
+| App lifecycle (`lifecycle.ts`, `capture-draft.ts`) | Android can kill the app in the background | Typed text and pending edits saved on change or on pause |
+| Reactive state | Effect loops freeze the app (`effect_update_depth_exceeded`) | The smoke test seeds data; run it |
+| Tab navigation and gestures | Easy to break swipes or create accidental taps | `scripts/track-tabs-check.mjs` must stay 12/12 |
+| Launch theme | Theme-wide attributes reach every view | `android-launch.spec.ts` |

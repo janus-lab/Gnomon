@@ -1,49 +1,85 @@
 # Adding features without breaking Nomie
 
-## Workflow
+For Claude and for the owner. Read `/CLAUDE.md` (rules and invariants) and `ARCHITECTURE.md` (which file does what) first. Keep solutions simple: no abstractions for features nobody asked for.
 
-1. **Start from a stable base:** `git switch android/capacitor-port && git switch -c feature/<short-name>`.
-2. **Write down the change** in the first commit or the conversation: what the user sees, which files change, and whether stored data is touched.
-3. **Classify the change:**
-   - **UI only** (no stored data): normal care.
-   - **Reads stored data:** check large histories (performance, §Performance).
-   - **Writes stored data, or changes a format:** follow §Data changes. Ask the owner first if a field, path or format changes meaning.
-   - **Engine, origin, app id, sync, migration:** stop, and ask the owner for approval with a written plan.
-4. **Tests first for data changes:** a test that fails without the change.
-5. **Implement in small commits**, each building and passing `npm test`.
-6. **Check:** `npm test`, `npm run build:native`, `node scripts/smoke-web.mjs dist`. For performance-sensitive changes, `npm run bench` or `scripts/profile-startup.mjs` before and after.
-7. **Device check** of the affected flows on the preview build (docs/TESTING.md). Then raise `versionCode` and build the release.
-8. **Merge** into `android/capacitor-port` only when everything above is green. Keep the branch history readable.
+## 1. Workflow for every feature request
 
-## Data changes
+1. **Understand the request.** Restate what the user will see and do, in one or two sentences. Ask when a choice would change stored data or existing behaviour.
+2. **Find the code.** Use `ARCHITECTURE.md` §1–§9 and `rg`. Read the files you will change, and their tests.
+3. **Propose a plan** before larger changes: files to change, new files, whether stored data is touched, tests to add. Wait for the owner's go-ahead when data, storage, native permissions or existing behaviour change.
+4. **List the effects on existing functionality**, using the sensitive areas in `ARCHITECTURE.md` §10. Say which ones are touched.
+5. **Branch:** `git switch -c feature/<short-name>` from the branch of the last device-tested preview (now `android/performance-polish`). Never push.
+6. **Tests:** a regression test for every behaviour change, written to fail on the old code where possible. Tests check stored contents, not only function calls.
+7. **Run the tests:** `npm test` (all), and the browser checks that apply (§4).
+8. **Build and inspect:** `npm run build:native`, `scripts/smoke-web.mjs dist`, then the APK (`ANDROID_BUILD.md` §4) and its checks (package, versionCode, signer).
+9. **Produce the APK:** raise `versionCode` in `android/app/version.properties` (it must always go up), build `assemblePreview`, record its SHA-256.
+10. **Document:** update the docs the change affects, add the device checks to `TESTING.md`, and in the final message say what was tested automatically and what needs the phone.
 
-- Store new data in a new path or a new field. Never repurpose an existing one.
-- New persisted collections use `createKVStore` / `createArrayStore` (`src/store/`), get a path in `src/paths.ts`, and get a backup round-trip test.
-- New log fields: plain JSON values. The `NLog` constructor keeps unknown fields, so older app versions keep them too. If the app should *read* the field, add it to the class and to `HANDLED_KEYS` only if it needs a default; otherwise leave it as an extra field.
-- Anything that rewrites many logs (bulk edit, cleanup, merge): run each book inside `LedgerStore.exclusive`, take `safetySnapshot('pre-…')` first on Android, and report per-book failures.
-- Never delete data as a side effect. Deleting is always an explicit user action with confirmation.
-- Never change how dates map to books (`getBookIdFromDate`), the `data/` root, or storage keys.
+Classify first:
 
-## Performance
+| Kind | Examples | Care |
+|---|---|---|
+| UI only | a new button style, a layout change | Normal; `layout-check.mjs` for anything near the screen edges |
+| Reads stored data | a new chart, a new list | Check with large histories (`profile-views.mjs --dataset inflated`) |
+| Writes stored data or adds a field | a new tracker option, a new log field | §3 below; tests that read the stored books |
+| Engine, origin, app id, sync, migration | — | Stop. Written plan and the owner's approval first |
 
-- Never load all logs at start. Query a date range (`LedgerStore.query({ start, end })`).
-- Avoid `array.find` / `filter` inside loops over logs: use a `Map` or `Set`.
-- Heavy libraries belong in lazily loaded routes or components (see Analytics in `routes.svelte`).
-- Measure with `scripts/profile-startup.mjs` (3 years seeded) before and after. Regressions over about 10% in boot or save time need a reason.
+## 2. Recipes
 
-## Android specifics
+**A new tracker behaviour** (e.g. a new tracker option)
+- The option is a field on `TrackerClass` (`modules/tracker/TrackerClass.ts`), saved in `trackers.json` with the tracker. Give it a default in the constructor so old trackers behave as before.
+- The editor: `domains/trackable/trackable-editor/tracker/trackable-editor-tracker.svelte` (look at how `one_tap` is edited; bind switches through `components/toggle-switch`, which handles class fields).
+- What a tap does: `domains/tracker/input/TrackerInputStore.ts` (`onTrackerTap`, `getTrackerInputAsString`). Saves must go through `takeAndSave` + `saveLog` and keep the pending badge (`beginPendingSave`).
+- Tests: extend `tracker-tap.spec.ts` (it uses the real save path with an in-memory store).
 
-- Use `isNative()` from `src/modules/native/native.ts` to branch. The web app must keep working.
-- Files: `getDataStore()` (private, kept) or `getCacheStore()` (temporary, for sharing). Write important files with `writeVerified`.
-- Downloads: use `modules/download/download.ts`, which already uses the share sheet on Android.
-- Anything kept in memory that the user typed must survive the app being killed: save it on change or on `pause` (see `capture-draft.ts`, `lifecycle.ts`).
-- New permissions go in `android/app/src/main/AndroidManifest.xml` with a comment saying why. Ask the owner before adding any.
+**A UI component**
+- Put reusable pieces in `src/components/<name>/<name>.svelte`, feature pieces in the feature's `src/domains/<feature>/`. Use runes (`<svelte:options runes={true} />`) for new components.
+- Style with Tailwind classes; respect dark mode (`dark:`); use `var(--nomie-safe-*)` near screen edges.
+- Buttons: `components/button/button.svelte` (has long press). Do not add gesture libraries.
+- Anything that animates repeatedly: `transform`/`opacity` only, no JS timers for animation.
+- Component tests: see `toggle-switch.spec.ts` for the `vi.mock('svelte', …index-client.js)` line that mounting needs.
 
-## Review checklist
+**A setting**
+- Web-side setting: add the field with a default to `PreferencesStateType` and `InitialState` in `domains/preferences/Preferences.ts`. It is saved automatically (localStorage). Read it with `$Prefs.x` in components, `getRawPrefs().x` elsewhere. Show it in the right `domains/settings/settings-*-list.svelte`.
+- A setting Android must know before the page loads (like Full screen): store it natively in SharedPreferences through a plugin method (see `WindowModePlugin`).
+- Preferences are part of backups (`domains/backup/local-settings.ts`); check there whether a new field is included or excluded (secrets such as API keys must not be).
 
-- [ ] No invariant in CLAUDE.md broken
+**Native Android functionality**
+- A plugin class in `android/app/src/main/java/com/nomie6/personal/` (`@CapacitorPlugin(name = "Nomie…")`), registered in `MainActivity.onCreate` before `super.onCreate`.
+- A typed wrapper in `src/modules/native/` that catches errors and does something sensible on the web (`isNative()`).
+- New permissions: in `AndroidManifest.xml` with a comment why, only with the owner's approval.
+- Never build views with the activity before `super.onCreate()` (invariant I21).
+
+**Extending stored data**
+- New fields or new paths only; never repurpose or rename existing ones (STORAGE_ARCHITECTURE §2, §7).
+- New log fields: plain JSON values; `NLog` keeps unknown fields, so older versions keep them too.
+- New collections: `createKVStore` / `createArrayStore`, a path in `src/paths.ts`, and a backup round-trip test.
+- Bulk changes to many logs: book by book inside `LedgerStore.exclusive`, a `safetySnapshot('pre-…')` first on Android, per-book error reporting.
+- No destructive migrations. If old data must be read differently, read both shapes; do not rewrite stored data.
+
+## 3. Regression tests
+
+- Where: next to the code, `*.spec.ts`. Run one file with `npx vitest run path/to/file.spec.ts`.
+- Data tests: mock only the storage engine (see the `vi.mock('../../storage/storage', …)` block in `tracker-tap.spec.ts`), run the real `LedgerStore`, and assert on the stored books.
+- UI behaviour that needs a real browser (gestures, layout, effect loops): a Playwright script in `scripts/` like `track-tabs-check.mjs`, run against `dist`.
+- Show the test failing without the change (stash the fix, run, restore) and say so in the commit message.
+
+## 4. Benchmarks for performance-sensitive changes
+
+| Change touches | Run before and after |
+|---|---|
+| Saving entries, capture box | `scripts/profile-tap.mjs dist --kind simple|complex|location` (add `--warm 60` for long sessions) |
+| Track tabs, buttons, gestures | `scripts/track-tabs-check.mjs dist` |
+| Timeline, usage, Track loading | `scripts/profile-views.mjs dist --dataset clean` and `--dataset inflated` |
+| Start-up, queries | `scripts/profile-startup.mjs dist`, `npm run bench` |
+
+Keep a worktree of the previous preview as the baseline (`git worktree add ../baseline <commit>`, symlink `node_modules`, `npm run build:native`). Numbers from desktop Chromium compare builds; only Settings → Data → Save timings on the phone measures the phone. Regressions over about 10% need a reason.
+
+## 5. Review checklist
+
+- [ ] No invariant in CLAUDE.md broken; sensitive areas touched are named
 - [ ] `npm test` green; new tests for new behaviour; no test weakened
-- [ ] Build and smoke test green
-- [ ] Performance measured if relevant
-- [ ] Device-tested flows listed in the final message, and untested ones named
-- [ ] Docs updated if architecture, storage or build changed
+- [ ] Build, smoke test (and layout check / tabs check where relevant) green
+- [ ] Performance measured if relevant, before and after
+- [ ] versionCode raised; APK package, signer and SHA-256 checked
+- [ ] Docs and TESTING.md device checks updated; tested vs untested stated plainly

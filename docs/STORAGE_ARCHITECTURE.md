@@ -53,14 +53,15 @@ UI / stores ──► LedgerStore (logs)  ─┐
 
 | Flow | Path through the code | Guarantees |
 |---|---|---|
-| **Save** | `saveLog` → `prepareLog` (location, score) → `_saveLog`: lock → `getBookWithSync` (stored book, `[]` if new; a book missing from storage but in memory is rewritten from memory; a non-list is never overwritten) → push → `Storage.put` → state → release → `_last` queued → usage, toast, hooks | Overlapping saves keep every log. Works for any date. Resolves `undefined` on failure. |
+| **Save** | `saveLog` → `prepareLog` (location, score) → `_saveLog`: lock → `getBookWithSync` (stored book, `[]` if new; a book missing from storage but in memory is rewritten from memory; a non-list is never overwritten) → push → `Storage.put` → state → release → `_last` queued → usage, toast, hooks | Overlapping saves keep every log. Works for any date. Resolves `undefined` on failure. The tracker button's badge shows "+N" while saves run and ✓/! only from this result (`pending-saves.ts`). The book is read again inside the lock on purpose (another writer may have changed it); measured at about a third of the write path, kept for safety. |
+| **Tracker tap** | `onTrackerTap` → `takeAndSave` (capture box emptied synchronously, restored on failure) → `saveLog` | One tap = one log; a failed write keeps the text. Step timings: `modules/perf/save-timings.ts` |
 | **Capture** | `capture-log.svelte` → `saveThenClear(saveLog, clear)` | Text cleared only after a successful save. The draft is kept in localStorage until then (`capture-draft.ts`). |
 | **Update** | `updateLog(log, previousEnd)` in the lock: write the destination book, then remove the log from the previous book | A failed second write duplicates, never loses. |
 | **Inline edit** | `onLogNoteChange` (per-log 200 ms debounce) → `updateLog`. `flushPendingNoteChanges()` on background | Edits of different logs never cancel each other. |
 | **Delete** | `deleteLogs` in the lock, book by book, state updated after each successful write | Resolves after the writes. Rejects on failure. |
 | **Import (logs)** | `LedgerStore.import` → `LedgerImporter` in the lock. Duplicates are detected by `hash()` (note + start + end + lat + lng) | Existing rows and fields are kept. |
 | **Restore (backup archive)** | `importStorage` → `importStorageArchive` → (Android) safety snapshot → `writeStorageArchive` → per file `smartMerge` (use the backup version) or `addMissing` (keep this device, default) | Never drops data silently. Errors are reported per file. Not transactional across files, which is why the safety snapshot exists. |
-| **Backup** | `exportStorage` → `buildStorageArchive` (`getStrict` for every path; failures reported) → web: download. Android: `shareTextFile` (verified file → share sheet) | Android: success only if the file verified AND was shared. |
+| **Backup** | `exportStorage` → `buildStorageArchive` (`getStrict` for every path; failures reported) → web: download. Android: `deliverNativeBackup` → "Save to a folder" (`saveExportFileToDocument`: system picker, copy, read back, SHA-256) or "Share with an app" (`shareExportFile`) | Android: "saved" only when the copy in the chosen folder matches byte for byte; after sharing, Nomie asks, because Android cannot report whether the other app kept the file. |
 | **Snapshots** | `snapshot-scheduler.ts` → `snapshots.create` → `writeVerified` | See §6. |
 
 ## 5. Backup format and moving data

@@ -31,8 +31,9 @@ src/
   utils/             helpers (mutex, math, text...)
 android/             Capacitor Android project (committed; build output is ignored)
 capacitor.config.ts  app id and origin (frozen)
-scripts/             clean-native-dist, smoke-web, profile-startup
-docs/                these guides; audit/2026-11-25/ holds the original audit
+scripts/             clean-native-dist, smoke-web, layout-check, profile-startup, profile-tap,
+                     profile-views, track-tabs-check (see docs/TESTING.md)
+docs/                these guides (ARCHITECTURE.md = file map); audit/2026-11-25/ holds the original audit
 ```
 
 ## Build
@@ -45,7 +46,7 @@ docs/                these guides; audit/2026-11-25/ holds the original audit
 
 ## Conventions
 
-- Branches: `android/capacitor-port` is the stable line. Work happens on `feature/*` and `fix/*` branches from it. No pushes without the owner's request.
+- Branches: each device-tested preview has its branch: `android/capacitor-port` (preview 1), `android/device-stabilization-1` (preview 2), `android/performance-polish` (preview 3). New work branches (`feature/*`, `fix/*`) from the newest tested one. No pushes without the owner's request.
 - Commits: conventional prefix (`fix(ledger):`, `feat(android):`, `perf(startup):`, `test:`, `docs:`), a one-line summary, then *why* in the body.
 - Persisted data: through `Storage`, `LedgerStore`, `createKVStore` or `createArrayStore` only. See `docs/STORAGE_ARCHITECTURE.md`.
 - Android-only code: in `src/modules/native/` or behind `isNative()`. The web build must keep working.
@@ -54,7 +55,9 @@ docs/                these guides; audit/2026-11-25/ holds the original audit
 
 ## Known limitations and open items
 
-- Device validation is still to be done (docs/TESTING.md §3).
+- Previews 1 and 2 were tested on the owner's OPPO X8 Ultra (Android 17); preview 3's changes need the round 3 checks (docs/TESTING.md §7).
+- Saving keeps an IndexedDB read and write per entry (about 30 ms at 4x CPU throttle in desktop Chromium); the button badge hides it. A memory cache of books would save the read but weaken protection against other writers, so it was not done.
+- Days with hundreds of entries still make the Timeline slow on very inflated data (TESTING.md §5b).
 - The first start after each version runs a 5-year usage rebuild that keeps those books in memory (heap about 61 MB in the profile). It is fast now, but memory could be reduced by streaming the rebuild.
 - `svelte-navigator` uses history routing; Capacitor serves `index.html` for unknown paths, so deep routes work after a reload.
 - The OSM tile server needs network access, and its usage policy applies. Map and AI features need a network connection.
