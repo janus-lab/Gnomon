@@ -14,6 +14,8 @@ import { MasterTrackables, saveTrackable } from '../trackable/TrackableStore'
 import { addMissing, smartMerge } from './smart-merge'
 import { TemplateToImport } from './storage-export.helper'
 import { collectLocalSettings, restoreLocalSettings, type LocalSettings } from '../backup/local-settings'
+import { isNative, shareTextFile } from '../../modules/native/native'
+import { safetySnapshot } from '../backup/native-snapshots'
 
 /**
  * Normalize context.json from backup format to storage format
@@ -123,7 +125,34 @@ export const exportStorage = async (): Promise<boolean> => {
   try {
     await wait(200)
     const { archive, failures } = await buildStorageArchive((path, percent) => Interact.blocker(path, percent))
-    await download.json(`nomie-backup-${dayjs().format('YYYY-MM-DD-HHmm')}.json`, archive)
+    const filename = `nomie-backup-${dayjs().format('YYYY-MM-DD-HHmm')}.json`
+    if (isNative()) {
+      // Android: a real file, read back and verified, then the share sheet.
+      // Only a verified file that was handed to a target counts as a backup.
+      Interact.blocker('Writing backup file...')
+      const result = await shareTextFile(filename, JSON.stringify(archive), 'Nomie backup')
+      Interact.stopBlocker()
+      if (!result.created) {
+        await Interact.alert('Backup failed', `The backup file could not be written and verified. ${result.error || ''}`)
+        return false
+      }
+      if (failures.length) {
+        await Interact.alert(
+          'Backup incomplete',
+          `${failures.length} file(s) could not be read and are missing from this backup: ${failures.join(', ')}`
+        )
+        return false
+      }
+      if (!result.shared) {
+        await Interact.alert(
+          'Backup not saved anywhere',
+          'The backup file was made and verified, but the share sheet was closed, so it was not saved outside the app. Choose a place to save it (Files, Drive, email...) to complete the backup.'
+        )
+        return false
+      }
+      return true
+    }
+    await download.json(filename, archive)
     Interact.stopBlocker()
 
     if (failures.length) {
@@ -149,6 +178,7 @@ export const exportStorage = async (): Promise<boolean> => {
  */
 export const importStorage = async (merge: boolean = true): Promise<Boolean> => {
   const fileUpload = await selectFile('.json,.csv')
+  if (!fileUpload) return false // the file picker was closed
 
   if (`${fileUpload.file.name}`.toLowerCase().endsWith('.csv')) {
     hideImportModal()
@@ -269,6 +299,15 @@ export const importStorageArchive = async (archive: N6StorageExport, props: Impo
     `This backup${created} contains ${fileCount} files and ${logCount.toLocaleString()} logs. It will be merged with the data on this device. This action cannot be undone.`
   )
   if (confirmed) {
+    // Android: a snapshot of the current data first, so a restore can always be undone
+    if (!props.silent && !(await safetySnapshot('pre-restore'))) {
+      const goOn = await Interact.confirm(
+        'No safety snapshot',
+        'A snapshot of the current data could not be made before the restore. Restore anyway?',
+        'Restore anyway'
+      )
+      if (!goOn) return false
+    }
     // Items that exist on both sides keep this device's version, unless the user picks the backup's.
     // Dismissing the question keeps this device's version too.
     let mode: 'merge' | 'add-missing' = 'add-missing'

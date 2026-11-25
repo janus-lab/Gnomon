@@ -62,6 +62,7 @@
   import { autoCleanupPlugins } from './domains/plugins/PluginCleanupStore'
   import Setup from './domains/setup/setup.svelte'
   import locate from './modules/locate/locate'
+  import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
 
   
   // initiailze gestures
@@ -228,6 +229,9 @@
 
     // Run auto-cleanup if scheduled
     autoCleanupPlugins()
+
+    // Android app: automatic on-device snapshots and the start-up data check
+    startSnapshotScheduler()
 
     LedgerStore.hook('onLogSaved', (res) => {
       setTimeout(() => {

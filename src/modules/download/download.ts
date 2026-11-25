@@ -1,21 +1,37 @@
 import fileDownload from 'js-file-download'
+import { isNative, shareBinaryFile, shareTextFile } from '../native/native'
 
+/**
+ * Save a file. Web: a browser download. Android: a verified file and the share
+ * sheet (blob downloads do nothing in the Android WebView).
+ */
 function download(filename, content, type) {
+  if (isNative() && typeof content === 'string') {
+    shareTextFile(filename, content).then((r) => {
+      if (!r.created) console.error('Could not create', filename, r.error)
+    })
+    return
+  }
   fileDownload(content, filename)
 }
 
+/** Resolves null when the picker is closed without choosing a file */
 export const selectFile = async (
   fileTypes: string
 ): Promise<{
   data: any
   file: File
-}> => {
+} | null> => {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.accept = fileTypes
     input.type = 'file'
     input.id = 'file-uploader'
     input.addEventListener('change', change)
+    input.addEventListener('cancel', () => {
+      input.remove()
+      resolve(null)
+    })
     input.style.height = '0px'
     input.style.width = '0px'
     input.style.overflow = 'hidden'
@@ -75,6 +91,10 @@ export default {
     download(filename, content, type)
   },
   file(file: File) {
+    if (isNative()) {
+      shareBinaryFile(file)
+      return
+    }
     const url = window.URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url

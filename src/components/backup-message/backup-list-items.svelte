@@ -7,6 +7,8 @@
   import ListItem from '../list-item/list-item.svelte'
   import List from '../list/list.svelte'
   import { Prefs } from './../../domains/preferences/Preferences'
+  import { isNative } from '../../modules/native/native'
+  import { openSnapshotsMenu } from '../../domains/backup/snapshot-ui'
 
   let daysToBackup = $state($Prefs.backupDays || 7)
 
@@ -56,6 +58,17 @@
       generateBackup()
     }}
   />
+  {#if isNative()}
+    <ListItem
+      bottomLine={16}
+      detail
+      title="On-device snapshots"
+      description="Automatic copies inside the app"
+      on:click={() => {
+        openSnapshotsMenu()
+      }}
+    />
+  {/if}
   <ListItem bottomLine={16} title={Lang.t('settings.backup-reminder', 'Backup Reminder')}>
     <div slot="right">
       <SelectPop

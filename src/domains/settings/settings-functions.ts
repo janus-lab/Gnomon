@@ -1,12 +1,13 @@
 import localforage from 'localforage'
 import { CheckmarkCircle, CircleOutline } from '../../components/icon/nicons'
 import { openPopMenu } from '../../components/pop-menu/usePopmenu'
-import Storage, { StorageEngines } from '../../domains/storage/storage'
+import Storage, { availableStorageEngines } from '../../domains/storage/storage'
 import { Interact } from '../../store/interact'
 import { Lang } from '../../store/lang'
 
 import { wait } from '../../utils/tick/tick'
 import { deleteAllFromCache } from '../ledger/ledger-cache'
+import { safetySnapshot } from '../backup/native-snapshots'
 
 import { getRawPrefs, Prefs, saveStorageType } from '../preferences/Preferences'
 
@@ -59,7 +60,7 @@ export const useStorageSelectMenu = async (props: selectNewStorageProps) => {
   // perfs.betaFeatures
 
 
-  let buttons = StorageEngines.map((storageEngine) => {
+  let buttons = availableStorageEngines().map((storageEngine) => {
     let disabled: boolean = false;
 
 
@@ -107,6 +108,13 @@ export const deleteEverything = async () => {
       await wait(200)
       if (res) {
         Interact.blocker(`${Lang.t('settings.deleting-data', 'Deleting data...')}`)
+        // Android: keep an on-device snapshot, so even this can be undone from Settings
+        if (!(await safetySnapshot('pre-delete-all'))) {
+          Interact.stopBlocker()
+          const goOn = await Interact.confirm('No safety snapshot', 'A snapshot could not be made first. Delete everything anyway?', 'Delete anyway')
+          if (!goOn) return
+          Interact.blocker(`${Lang.t('settings.deleting-data', 'Deleting data...')}`)
+        }
         await wait(200)
         let files = await Storage.list()
 
