@@ -3,12 +3,17 @@
  * before restoring a backup and before "delete everything".
  */
 import { getDataStore, isNative } from '../../modules/native/native'
-import { buildStorageArchive } from '../storage/import-export'
 import { createSnapshotService, type SnapshotReason, type SnapshotService } from './snapshots'
 
 let service: SnapshotService
 export const getSnapshots = (): SnapshotService =>
-  (service = service || createSnapshotService({ store: getDataStore(), buildArchive: () => buildStorageArchive() }))
+  (service =
+    service ||
+    createSnapshotService({
+      store: getDataStore(),
+      // loaded on use: import-export imports this file
+      buildArchive: async () => (await import('../storage/import-export')).buildStorageArchive(),
+    }))
 
 /**
  * Take a safety snapshot before an operation that overwrites or deletes data.

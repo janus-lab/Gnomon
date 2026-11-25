@@ -7,7 +7,6 @@ import { Lang } from '../../store/lang'
 
 import { wait } from '../../utils/tick/tick'
 import { deleteAllFromCache } from '../ledger/ledger-cache'
-import { safetySnapshot } from '../backup/native-snapshots'
 
 import { getRawPrefs, Prefs, saveStorageType } from '../preferences/Preferences'
 
@@ -109,6 +108,9 @@ export const deleteEverything = async () => {
       if (res) {
         Interact.blocker(`${Lang.t('settings.deleting-data', 'Deleting data...')}`)
         // Android: keep an on-device snapshot, so even this can be undone from Settings
+        // (imported here, not at the top: storage.ts imports this file, and a static import
+        // of the snapshot code would load the ledger before storage.ts has finished loading)
+        const { safetySnapshot } = await import('../backup/native-snapshots')
         if (!(await safetySnapshot('pre-delete-all'))) {
           Interact.stopBlocker()
           const goOn = await Interact.confirm('No safety snapshot', 'A snapshot could not be made first. Delete everything anyway?', 'Delete anyway')
