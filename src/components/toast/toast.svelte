@@ -13,8 +13,14 @@
   import CheckmarkCircleOutline from '../../n-icons/CheckmarkCircleOutline.svelte'
 
   let timer = $state(0)
-  let clearInterval = $state<any>(undefined)
+  // Interval id of the progress bar. (It used to be named clearInterval, which hid the
+  // global function: the interval was never stopped and every toast left a timer running.)
+  let progressInterval: ReturnType<typeof setInterval> | undefined = undefined
   let percentage = $state(0)
+  const stopProgress = () => {
+    if (progressInterval !== undefined) clearInterval(progressInterval)
+    progressInterval = undefined
+  }
 
   const { toast } = $props()
 
@@ -27,22 +33,16 @@
   onMount(() => {
     if (toast) {
       timer = 0
-      clearInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         timer = timer + 100
-        if (timer >= toast.timeout) {
+        if (timer >= (toast.timeout || 3000)) {
           percentage = 100
-          try {
-            clearInterval()
-          } catch (e) {}
+          stopProgress()
         }
       }, 100)
     }
   })
-  onDestroy(() => {
-    try {
-      clearInterval()
-    } catch (e) {}
-  })
+  onDestroy(stopProgress)
 </script>
 
 {#if toast}

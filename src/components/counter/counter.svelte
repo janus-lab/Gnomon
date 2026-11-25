@@ -8,15 +8,22 @@
 
   let value = $state('00:00:00')
 
+  // Stopped when the counter goes away (it used to keep running after every remount)
+  let tick: ReturnType<typeof setInterval> | undefined = undefined
   onMount(() => {
     if (started) {
       methods.init()
+    }
+    return () => {
+      if (tick !== undefined) clearInterval(tick)
+      tick = undefined
     }
   })
 
   const methods = {
     init() {
-      setInterval(() => {
+      if (tick !== undefined) clearInterval(tick)
+      tick = setInterval(() => {
         let ms = initialDuration*1000 + new Date().getTime() - started
         value = methods.secondsToTime(methods.msToSecond(ms))
       }, 1000)
