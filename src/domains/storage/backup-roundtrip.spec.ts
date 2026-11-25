@@ -231,6 +231,38 @@ describe('storage archive round trip', () => {
   })
 })
 
+describe('log records keep fields this version does not know', () => {
+  beforeEach(seedDevice)
+  const richLog = { _id: 'rich', note: '#mood(3)', start: 1759312800000, end: 1759312800000, offset: 0, customField: 42, plugin: { id: 'x' } }
+
+  it('a backup carries every field of a stored log, and restores it onto an empty device', async () => {
+    memory.files.set('data/books/2025-10-0', [richLog])
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    expect(backupFile.files['data/books/2025-10-0']).toEqual([richLog])
+
+    memory.files.clear()
+    await writeStorageArchive(backupFile)
+    expect(memory.files.get('data/books/2025-10-0')).toEqual([richLog])
+  })
+
+  it('merging a backup into an existing book keeps the unknown fields on both sides', async () => {
+    memory.files.set('data/books/2025-10-0', [richLog])
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    memory.files.set('data/books/2025-10-0', [{ ...richLog, deviceOnly: true }, { _id: 'new', note: 'added on device', end: 1759312900000 }])
+
+    await writeStorageArchive(backupFile, undefined, 'merge')
+    const book = memory.files.get('data/books/2025-10-0')
+    const rich = book.find((l: any) => l._id === 'rich')
+    expect(rich.customField).toBe(42)
+    expect(rich.plugin).toEqual({ id: 'x' })
+    expect(rich.offset).toBe(0)
+    expect(rich.deviceOnly).toBe(true)
+    expect(book.map((l: any) => l._id).sort()).toEqual(['new', 'rich'])
+  })
+})
+
 describe('choosing the restore path for a selected file', () => {
   beforeEach(() => {
     seedDevice()
