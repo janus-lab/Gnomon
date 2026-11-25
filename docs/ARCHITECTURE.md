@@ -69,8 +69,14 @@ no position known yet? → one new fix in the background → LedgerStore.addLoca
 ## 7. Styling
 
 - Tailwind 2 (`tailwind.config.js`), global CSS in `src/style/` (`main.css` has the safe-area variables `--nomie-safe-*`), component styles in `<style lang="postcss">` blocks (many `global`).
-- Dark mode: the `dark` class on `<html>` (`setDocumentTheme`, preference `theme`: auto/light/dark).
-- Colours: primary `#319ED7` (`src/config/appConfig`, Tailwind `primary-*`). Tracker colours come from each tracker.
+- Dark mode: the `dark` class on `<html>` (`setDocumentTheme`, preference `theme`: auto/light/dark). It replaces html's whole class list.
+- **Colour schemes** (preference `colorScheme`, Settings → Features → Color scheme), independent of dark mode:
+  - Tokens: Tailwind `primary-*` and `gray-*` are CSS variables (`tailwind.config.js` → `rgb(var(--nomie-primary-500))`), plus `--nomie-toggle-on`, `gradient-end`, `highlight`, and the older `--color-primary`, `--color-primary-bright`. Each token has a light and a dark value (`--nomie-light-*`, `--nomie-dark-*`); `html.dark` picks one in `main.css`.
+  - `main.css` holds Classic (the original palette, the default). `applyColorScheme()` (`domains/theme/apply-color-scheme.ts`) sets another scheme's values inline on `<html>` and `data-color-scheme`; called in `main.ts` before the first frame and from `App.svelte` on change.
+  - Schemes are defined in `color-schemes.ts`: Classic as fixed values, the others as a seed (accent hue/chroma, neutral tint) that `tokensFromSeed` turns into palettes in OKLCH, solved for fixed luminances (`color-math.ts`), so contrast is the same in every scheme (tested).
+  - Wallpaper (Material You, Android 12+): `NomieWindow.systemColors` returns the system accent and neutral; they become a seed for the same generator (kept in localStorage `nomie-system-colors`, refreshed at start and on resume).
+  - Adding a scheme: one entry in `COLOR_SCHEMES` with a seed; the contrast tests cover it automatically.
+- Tracker colours come from each tracker and are not themed. Status colours (success green, error red, goal states) stay fixed.
 - Animations: only `transform` and `opacity` for anything that repeats or runs during saves (CLAUDE.md I20).
 
 ## 8. Android and Capacitor
@@ -80,7 +86,7 @@ no position known yet? → one new fix in the background → LedgerStore.addLoca
 | Config | `capacitor.config.ts` | appId, `androidScheme: https`, `hostname: localhost` (frozen), SystemBars `insetsHandling: css` |
 | Web side of native | `src/modules/native/` | `native.ts` (files, share, save to folder, `isNative()`), `file-store.ts` (`writeVerified`), `lifecycle.ts` (pause/resume), `native-sw.ts`, `window-mode.ts` (Full screen, `notifyAppReady`) |
 | Capacitor plugins | `package.json` | `@capacitor/app`, `filesystem`, `share`, `preferences` |
-| Own plugins | `android/app/src/main/java/com/nomie6/personal/` | `DocumentSaverPlugin` (`NomieDocuments.saveToDocument`: system "Save to" picker, read back, SHA-256), `WindowModePlugin` (`NomieWindow`: status bar mode, `appReady`), `LocationPlugin` (`NomieLocation.lastKnown` / `current`: platform LocationManager, no Google Play Services) |
+| Own plugins | `android/app/src/main/java/com/nomie6/personal/` | `DocumentSaverPlugin` (`NomieDocuments.saveToDocument`: system "Save to" picker, read back, SHA-256), `WindowModePlugin` (`NomieWindow`: status bar mode, `appReady`, `systemColors`), `LocationPlugin` (`NomieLocation.lastKnown` / `current`: platform LocationManager, no Google Play Services) |
 | Launch, icons | `res/values/styles.xml`, `res/values/colors.xml`, `res/drawable-nodpi/splash_icon.png`, `res/mipmap-*` | See ANDROID_BUILD.md §9 |
 | Signing, versions | `android/app/build.gradle`, `android/app/version.properties` | Preview key pinned (CLAUDE.md I17) |
 
@@ -103,4 +109,5 @@ Rule: Android-only code sits in `src/modules/native/` or behind `isNative()`; th
 | Reactive state | Effect loops freeze the app (`effect_update_depth_exceeded`) | The smoke test seeds data; run it |
 | Location Lookup | A wait for GPS in the save path makes every tap take seconds on the phone (desktop browsers answer at once, so it does not show up there) | `save-location.spec.ts`; `profile-tap.mjs --locate on --geo-delay 2500 --geo-cold` |
 | Tab navigation and gestures | Easy to break swipes or create accidental taps | `scripts/track-tabs-check.mjs` must stay 12/12 |
+| Colours | A hard-coded accent breaks every scheme but Classic; Classic must not change | Use tokens (CLAUDE.md I24); `color-schemes.spec.ts`; `scripts/theme-shots.mjs` before/after |
 | Launch theme | Theme-wide attributes reach every view | `android-launch.spec.ts` |

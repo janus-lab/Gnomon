@@ -104,3 +104,9 @@ On the first start after an update, the app (a) clears the WebView's HTTP resour
 - Location Lookup uses the app's own plugin `NomieLocation` (`LocationPlugin.java`): `lastKnown` (the position Android already has, instant) and `current` (one new fix, platform fused provider on Android 12+, else network, else GPS; timeout 15 s). It uses Android's `LocationManager` only, so it needs no Google Play Services.
 - Do not use `navigator.geolocation` on a path the user waits for: in the WebView it waits for a brand new fix on every request (Chromium's platform provider); Chrome uses Google's fused location instead. That difference made every save take 2-3 s in Preview 3 (CLAUDE.md I23).
 - Permissions: `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` in the manifest (unchanged). The prompt appears at start-up when Location Lookup is on and the permission is missing; approximate location is enough.
+
+## 11. Wallpaper colours (Material You)
+
+- `NomieWindow.systemColors` (`WindowModePlugin.java`) reads `android.R.color.system_accent1_500` and `system_neutral1_500` on Android 12+ (API 31) and returns `{ available, accent, neutral }`; older versions return `available: false` and the Wallpaper choice is not shown.
+- No library is involved (no Material Components). The web side builds its own palette from those two colours (`src/domains/theme/color-schemes.ts`, `seedFromSystemColors`), so contrast stays under the app's control. The colours are read at start and when coming back to the app (a new wallpaper shows after returning to Nomie).
+- The launch screen stays Nomie blue in every scheme (it is drawn by Android before the page loads).

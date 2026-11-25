@@ -4,12 +4,13 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (79 files, 439 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (82 files, 466 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
 | `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
+| `node scripts/theme-shots.mjs dist [--out dir] [--schemes a,b] [--modes light,dark] [--no-boards]` | Screenshots of Track, Timeline, Settings and the input dialog in every colour scheme and mode, plus contact sheets per screen | Any UI or colour change (compare Classic with the previous build: it must not change) |
 | `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press (12 checks) | Track, board, button, gesture changes |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
@@ -38,6 +39,7 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/modules/svelte-actions/long-press.spec.ts` | Long press: hold fires; tap, swipe, scroll takeover, second finger do not; touch-action untouched |
 | `src/domains/board/board-trackables.spec.ts` | Each tab's list matches the previous filter and order; cached |
 | `src/domains/ledger/save-location.spec.ts`, `src/modules/locate/locate.spec.ts`, `src/modules/native/android-location.spec.ts` | Saving never waits for a location fix; a known position (≤ 2 min) is added at once, otherwise added to the stored entry later (only if it still exists and has none, one write per book, other entries untouched); no fix keeps the entry as saved; lastKnown never holds a save more than 300 ms; NomieLocation registered |
+| `src/domains/theme/color-schemes.spec.ts`, `apply-color-scheme.spec.ts`, `src/modules/native/android-system-colors.spec.ts` | Classic equals the previous palette (and main.css); contrast in every scheme and mode, also for extreme wallpapers; scheme and Light/Dark independent both ways; choice survives a restart and is in backups; picker stores the choice; Wallpaper falls back to Classic |
 | `src/modules/native/android-launch.spec.ts` | Launch theme has no android:background; SplashScreen API; no activity-built views before onCreate; no template graphics |
 
 The original audit probes are kept in `docs/audit/2026-11-25/APPENDIX_ledger-probes.spec.ts.txt`.
@@ -77,7 +79,8 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | 2026-11-25 | 6.8.0-android.1-preview | OPPO X8 Ultra / Android 17 | D1, D4, D6, D7, D9, D10, D13–D16, D18 | D2/D3 Timeline not updated after date edits until restart (stored data correct). D5 one-tap trackers stored extra instances. D11 header controls sometimes under the status bar. D12 "Backup not saved anywhere" after My Files saved it. Save-on-tap switch did not move. A square showed over the app on the first launch. D8, D17, D19 not run. Fixed or investigated in 6.8.0-android.2 (see §6) |
 | 2026-11-25 | 6.8.0-android.2-preview | OPPO X8 Ultra / Android 17 | Update over preview 1 kept all data; all round 2 issues resolved | Remaining: tracker saving still felt slower than wanted; Track tabs slow to switch and inconsistent when swiping; the first-start square again (screenshot: white bar with "Nomi…" and squashed blue marks). Addressed in 6.8.0-android.3 (§7) |
 | 2026-11-25 | 6.8.0-android.3-preview | OPPO X8 Ultra / Android 17 | Launch, icon, tabs, swipes fine | **Saving a tracker took 2-3 s from tap to "Saved"** (the original web app saves at once). Cause: Location Lookup (on by default) waited for the WebView's geolocation, which waits for a brand new fix every time. Fixed in 6.8.0-android.4 (§8) |
-| | 6.8.0-android.4-preview | | | |
+| 2026-11-25 | 6.8.0-android.4-preview | OPPO X8 Ultra / Android 17 | Saving is instant | — |
+| | 6.8.0-android.5-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -195,3 +198,16 @@ Install over Preview 3 (open the APK or `adb install -r`). Do not uninstall.
 | 10 rapid taps: entries / instances | 10 / 10 | 10 / 10 |
 
 Preview 3 reproduced the phone's 2-3 s exactly; the app's own step timings put it all in `locate`. Earlier rounds measured "simple" and "complex" with Location Lookup off and with Chromium's instant location, so they could not show it.
+
+## 9. Round 5 checklist (6.8.0-android.5): colour schemes
+
+Install over Preview 4. Do not uninstall.
+
+| # | Check | Pass when |
+|---|---|---|
+| C1 | Update | Installs over Preview 4; data there; the app looks exactly as before (Nomie Blue is the default) |
+| C2 | Picker | Settings → Features → Color scheme: six choices (seven with Wallpaper), each with a light and a dark preview; tapping one recolours the app at once |
+| C3 | Everywhere | With a scheme chosen, look at Track (tabs, buttons, capture box), Timeline, Dashboard, Goals, a tracker's input dialog, Settings toggles: accents and panels in the scheme, nothing left in Nomie blue except tracker colours |
+| C4 | Light/Dark | Switch Theme Light ↔ Dark ↔ Auto: the scheme stays; switch the scheme: the theme stays. Text readable in every combination |
+| C5 | Restart | Swipe Nomie away and reopen: same scheme and theme, no flash of blue while starting (the Android launch screen itself stays Nomie blue) |
+| C6 | Wallpaper | If "Wallpaper" is offered: choose it, change the phone's wallpaper, come back to Nomie: the colours follow. If ColorOS does not provide Material You colours, the choice may look like a default blue |

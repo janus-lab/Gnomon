@@ -35,6 +35,7 @@ Classify first:
 **A UI component**
 - Put reusable pieces in `src/components/<name>/<name>.svelte`, feature pieces in the feature's `src/domains/<feature>/`. Use runes (`<svelte:options runes={true} />`) for new components.
 - Style with Tailwind classes; respect dark mode (`dark:`); use `var(--nomie-safe-*)` near screen edges.
+- Colours: `primary-*` for accents, `gray-*` for surfaces and text, so the colour scheme applies; in plain CSS `rgb(var(--nomie-primary-500))`. No new hex accents or `blue-*` classes (CLAUDE.md I24). Check a new screen with `scripts/theme-shots.mjs`.
 - Buttons: `components/button/button.svelte` (has long press). Do not add gesture libraries.
 - Anything that animates repeatedly: `transform`/`opacity` only, no JS timers for animation.
 - Component tests: see `toggle-switch.spec.ts` for the `vi.mock('svelte', …index-client.js)` line that mounting needs.

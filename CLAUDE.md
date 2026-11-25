@@ -46,6 +46,7 @@ Read `docs/ARCHITECTURE.md` (which file does what), `docs/STORAGE_ARCHITECTURE.m
 | I21 | Android launch: no `android:background` in a theme; no views built with the activity before `super.onCreate()`; the page calls `notifyAppReady()` when its first screen is drawn | `res/values/styles.xml`, `MainActivity.java`, `App.svelte` | `android-launch.spec.ts` |
 | I22 | Today's values: `loadToday` results apply newest-first only; grids refresh through `refreshTodayForLedger` (one load at a time, none on remount) | `domains/usage/today/TodayStore.ts` | `today-refresh.spec.ts` |
 | I23 | Saving never waits for a location fix. A position from the last 2 minutes (cache, or Android's last known via `NomieLocation`) is added at once; otherwise the entry is stored first and the position added to the stored entry when a fix arrives (in the ledger lock, only if it still has none). Never call `navigator.geolocation` or `locate()` from the save path: the Android WebView waits for a brand new fix every time (2-3 s per tap in Preview 3) | `modules/locate/locate.ts`, `domains/ledger/ledger-add-location.ts`, `LocationPlugin.java` | `save-location.spec.ts`, `locate.spec.ts`, `android-location.spec.ts`, `profile-tap.mjs --locate on --geo-delay 2500 --geo-cold` |
+| I24 | UI colours come from the colour scheme tokens: Tailwind `primary-*` / `gray-*` or `rgb(var(--nomie-…))`, never a new hard-coded accent hex or `blue-*`/`indigo-*` class (status colours such as success green and error red stay fixed, as do tracker colours). Classic must stay value for value the previous palette. The scheme lives in inline variables on `<html>` and `data-color-scheme`, never in html's class list (Light/Dark replaces it) | `domains/theme/`, `tailwind.config.js`, `src/style/main.css` | `color-schemes.spec.ts` (Classic values, contrast per scheme and mode), `apply-color-scheme.spec.ts` (independence, persistence), `scripts/theme-shots.mjs` |
 
 ## Where things are
 
@@ -62,6 +63,7 @@ Read `docs/ARCHITECTURE.md` (which file does what), `docs/STORAGE_ARCHITECTURE.m
 | Preferences | `src/domains/preferences/Preferences.ts` (localStorage `data/localDB/preferences`) |
 | Routes | `src/routes/routes.svelte` (Analytics is lazy-loaded) |
 | Tracker taps and save feedback | `src/domains/tracker/input/TrackerInputStore.ts`, `pending-saves.ts`, `src/modules/perf/save-timings.ts` |
+| Colour schemes | `src/domains/theme/` (`color-schemes.ts` definitions and palette generator, `color-math.ts`, `apply-color-scheme.ts`, `color-scheme-picker.svelte`), tokens in `src/style/main.css`, `tailwind.config.js`; Wallpaper colours `WindowModePlugin.systemColors` |
 | Location Lookup | `src/modules/locate/locate.ts` (quick / refresh / warm), `src/domains/ledger/ledger-add-location.ts`, `LedgerStore.addLocation`, `android/.../LocationPlugin.java` (`NomieLocation`) |
 | Track tabs and gestures | `src/domains/board/Uniboard.svelte`, `board-trackables.ts`, `UniboardStore.ts`, `src/components/board-swiper/`, `src/components/board-tabs/`, `src/modules/svelte-actions/long-press.ts` |
 | Android launch screen, icons | `android/app/src/main/res/values/styles.xml`, `colors.xml`, `drawable-nodpi/splash_icon.png`, `mipmap-*`, `MainActivity.java` |
@@ -79,6 +81,7 @@ PLAYWRIGHT_BROWSERS_PATH=… node scripts/smoke-web.mjs dist        # bundle smo
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-startup.mjs dist  # start-up, memory and save timing
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/layout-check.mjs dist     # nothing under an emulated status bar
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-tap.mjs dist --kind simple|complex|location [--warm 60] [--locate on --geo-delay 2500 --geo-cold]  # save steps, feedback, rapid taps; --geo-* = Android WebView-like location
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/theme-shots.mjs dist --out /tmp/shots  # every colour scheme x Light/Dark, contact sheets
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/track-tabs-check.mjs dist # Track tabs: switching time, swipes, 12 checks
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-views.mjs dist --dataset clean|inflated  # Timeline/Track opening
 ```
