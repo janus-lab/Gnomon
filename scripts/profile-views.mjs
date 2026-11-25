@@ -89,13 +89,27 @@ const seeded = await page.evaluate(async (dataset) => {
   return Object.values(books).reduce((n, b) => n + b.length, 0)
 }, DATASET)
 
-const tab = (name) => page.locator('#nav-tabs, .nav-tabs, nav').getByText(name, { exact: true }).first()
+// Pop-ups that open by themselves (for example "New Awards!") are closed first
+const dismissOverlays = async () => {
+  for (let i = 0; i < 3; i++) {
+    const open = await page.evaluate(() => !!document.querySelector('.backdrop2 .backdrop-modal'))
+    if (!open) return
+    await page.locator('.backdrop2').getByText('Close', { exact: true }).last().click({ timeout: 3000 }).catch(() => page.keyboard.press('Escape'))
+    await page.waitForTimeout(800)
+  }
+}
 const measure = async (name, ready) => {
+  await dismissOverlays()
   const t0 = await page.evaluate(() => {
     window.__long = []
     return performance.now()
   })
-  await tab(name).click()
+  // Route change through the app's router (what a tab tap does), so a busy page cannot
+  // block the measurement start
+  await page.evaluate((route) => {
+    window.history.pushState({}, '', route)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, name === 'Timeline' ? '/timeline' : '/track')
   await page.waitForFunction(ready, null, { timeout: 120000, polling: 'raf' })
   const first = (await page.evaluate(() => performance.now())) - t0
   // busy: until no long task for 500 ms

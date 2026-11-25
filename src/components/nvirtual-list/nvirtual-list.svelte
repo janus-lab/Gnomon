@@ -7,6 +7,18 @@
 
   let { items, className, start = $bindable(), end = $bindable(), height = $bindable() } = $props()
 
+  /*
+   * @sveltejs/svelte-virtual-list is a Svelte 3 component (legacy mode). Svelte 5 deep-reads
+   * every dependency of a legacy $: statement, and its "$: visible = items.slice(start, end)"
+   * runs on every change and every scroll step: it walked the whole timeline (all logs,
+   * all usage values) and called every getter on every log (re-tokenising each note).
+   * That was the largest cost of opening the Timeline with many entries (device test D19).
+   * Each item now goes in as a shell whose `item` property is not enumerable, so the deep
+   * read stops at the shell; the slot gets the item itself.
+   */
+  const shell = (item: unknown) => Object.defineProperty({}, 'item', { value: item, enumerable: false })
+  let shells = $derived((items || []).map(shell))
+
   let wrapper: HTMLElement
   let lastDispatchedEnd: number | undefined = $state(undefined)
 
@@ -40,7 +52,7 @@
 </script>
 
 <div class="virtual-list-wrapper overflow-hidden {className}" bind:this={wrapper} style={height ? `height: ${height}` : 'height: 100vh'}>
-  <VirtualList {items} bind:start {height} let:item bind:end>
-    <slot {item} />
+  <VirtualList items={shells} bind:start {height} let:item bind:end>
+    <slot item={item.item} />
   </VirtualList>
 </div>

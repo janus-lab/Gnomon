@@ -48,6 +48,26 @@
   })
 
   let topItem: TimelineItemType | undefined = $state(undefined)
+
+  // A day shows its first DAY_NOTE_LIMIT notes and a button for the rest. Days with
+  // hundreds of entries rendered every one of them and the virtual list measured the
+  // whole day, which took seconds (device test D19). Normal days are not affected.
+  const DAY_NOTE_LIMIT = 50
+  let expandedDays: Record<string, boolean> = $state({})
+  const dayKey = (item: TimelineItemType) => item.time.format('YYYY-MM-DD')
+  const dayNotes = (item: TimelineItemType, filters: TimelineFilterProps) =>
+    item.logs
+      .filter((nlog) => {
+        if (filters.trackables) return nlog.hasNote
+        return true
+      })
+      .sort((a, b) => {
+        if (a.pinned || b.pinned) {
+          return a.pinned < b.pinned ? 1 : -1
+        } else {
+          return a.end < b.end ? 1 : -1
+        }
+      })
 </script>
 
 <NvirtualList
@@ -145,21 +165,25 @@
     {/if}
 
     {#if filters.notes}
+      {@const notes = dayNotes(item, filters)}
+      {@const shown = expandedDays[dayKey(item)] ? notes : notes.slice(0, DAY_NOTE_LIMIT)}
       <div class="notes">
-        {#each item.logs.filter((nlog) => {
-          if (filters.trackables) return nlog.hasNote
-          return true
-        }).sort((a,b)=>{
-          if(a.pinned || b.pinned) {
-            return a.pinned < b.pinned ? 1 : -1
-          } else {
-            return a.end < b.end ? 1 : -1
-          }
-        }) as log}
+        {#each shown as log}
           <div class="px-4 py-2">
             <ListItemLog {log} hideTrackables={filters.trackables} />
           </div>
         {/each}
+        {#if shown.length < notes.length}
+          <div class="px-4 py-2">
+            <button
+              type="button"
+              class="day-show-more w-full rounded-lg py-3 text-sm font-semibold text-primary-500 bg-white dark:bg-gray-900"
+              on:click={() => (expandedDays = { ...expandedDays, [dayKey(item)]: true })}
+            >
+              Show {notes.length - shown.length} more from this day
+            </button>
+          </div>
+        {/if}
       </div>
     {/if}
     <!-- {#if filters.maps}
