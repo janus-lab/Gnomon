@@ -34,6 +34,16 @@ export type NomieLogType = {
  * It's been called a record since Nomie 1, but a log is a better name
  * you'll see i've used the term both thoughout - 🤦‍♂️
  */
+/**
+ * Fields that NLog computes from the note (see getMeta) or uses for bookkeeping.
+ * They are never read back from storage and never written to storage, so a
+ * stored log can never carry stale tokens from an earlier version of its note.
+ */
+const DERIVED_KEYS = new Set(['trackers', 'people', 'context', 'pointers', 'duration', 'startDate', 'endDate', '_dirty'])
+
+/** Fields the constructor reads explicitly */
+const HANDLED_KEYS = new Set(['_id', 'note', 'notes', 'start', 'end', 'score', 'lat', 'lng', 'location', 'offset', 'modified', 'source', 'pinned'])
+
 export class NLog {
   public _dirty?: boolean
   public _id?: string
@@ -79,18 +89,53 @@ export class NLog {
     this.score = starter.score
 
     // Get location
-    this.lat = starter.lat || null
-    this.lng = starter.lng || null
+    // 0 is a valid coordinate and a valid timezone offset (UTC): only missing values get defaults
+    this.lat = starter.lat ?? null
+    this.lng = starter.lng ?? null
     this.location = starter.location || ''
     // Add current timezone offset
 
-    this.offset = starter.offset || new Date().getTimezoneOffset()
+    this.offset = typeof starter.offset === 'number' ? starter.offset : new Date().getTimezoneOffset()
 
     // Get if this has been edited
     this.modified = starter.modified || false
 
     // Get the source if provided
     this.source = starter.source || null
+
+    // Keep any other stored fields (from plugins, the API, imports or newer versions)
+    // so rewriting a book never drops data this version does not know about.
+    Object.keys(starter).forEach((key) => {
+      if (HANDLED_KEYS.has(key) || DERIVED_KEYS.has(key) || key in this) return
+      ;(this as any)[key] = starter[key]
+    })
+  }
+
+  /**
+   * A new log built only from the fields NLog knows. Used for logs created in the
+   * app (prepareLogForSave), so UI state never ends up in storage. Existing stored
+   * records are always read with the constructor, which keeps unknown fields.
+   */
+  static fromKnownFields(starter: any): NLog {
+    const known: any = {}
+    Object.keys(starter || {}).forEach((key) => {
+      if (HANDLED_KEYS.has(key)) known[key] = starter[key]
+    })
+    return new NLog(known)
+  }
+
+  /**
+   * What JSON.stringify stores for a log: every field except the derived ones.
+   * Unknown fields are included; undefined values are left out, as before.
+   */
+  toJSON(): { [key: string]: any } {
+    const out: { [key: string]: any } = {}
+    Object.keys(this).forEach((key) => {
+      const value = (this as any)[key]
+      if (DERIVED_KEYS.has(key) || value === undefined || typeof value === 'function') return
+      out[key] = value
+    })
+    return out
   }
 
   get hasNote(): boolean {

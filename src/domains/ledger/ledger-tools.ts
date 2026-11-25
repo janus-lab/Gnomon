@@ -190,7 +190,9 @@ export default class LedgerTools {
     if (allowUndefined && !bookRaw) {
       return undefined
     } else {
-      return book.map((_log) => new NLog(_log)).filter((l) => l.isValid())
+      // Every stored row is returned, including logs with an empty note and no location.
+      // Callers that rewrite the book must keep them; views filter them in query().
+      return book.map((_log) => new NLog(_log))
     }
   }
 
@@ -204,7 +206,8 @@ export default class LedgerTools {
 
   public prepareLogForSave(_log: any): NLog {
     // Create a pure log
-    let log: any = new NLog(_log)
+    // A log created in the app: keep only the fields a log has (see NLog.fromKnownFields)
+    let log: any = NLog.fromKnownFields(_log)
     log.end = log.end || new Date().getTime()
     log.start = log.start || log.end - 1000
     log.note = log.note.trim()
@@ -394,6 +397,9 @@ export default class LedgerTools {
           book.forEach((row) => {
             row = row instanceof NLog ? row : new NLog(row)
 
+            // Views never show logs with neither a note nor a location (they stay stored)
+            if (!row.isValid()) return
+
             /**
              * Remove Duplicates
              * This looks for duplicate _ids
@@ -456,8 +462,9 @@ export default class LedgerTools {
         logs: rows.sort((a, b) => (a.end < b.end ? 1 : -1)),
       }
     } catch (e) {
-      console.error('Error caught ', e)
-      return undefined
+      // Pass the real error on: callers used to get undefined and fail later with a TypeError
+      console.error('Ledger query failed', e)
+      throw e
     }
   }
 }
