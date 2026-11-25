@@ -1,9 +1,17 @@
 //@ts-ignore
 import NomieApp from './App.svelte'
 import { pwService } from './modules/pwa/PWAService'
+import { Capacitor } from '@capacitor/core'
+import { removeServiceWorkers } from './modules/native/native-sw'
 
-/* Initialize PWA service - handles service worker registration and update checks */
-pwService.initialize()
+if (Capacitor.isNativePlatform()) {
+  /* Android app: the assets are in the APK. No service worker, and any left
+     from an earlier build is removed so it cannot serve old JavaScript. */
+  removeServiceWorkers()
+} else {
+  /* Web/PWA: service worker registration and update checks */
+  pwService.initialize()
+}
 
 /**
  * Setup Day JS

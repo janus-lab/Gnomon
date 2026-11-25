@@ -16,9 +16,19 @@ if (!globalThis.structuredClone) {
   globalThis.structuredClone = (obj) => JSON.parse(JSON.stringify(obj));
 }
 
-export default defineConfig({
+/**
+ * `vite build --mode native` builds the Android (Capacitor) app:
+ * - no service worker and no Workbox files: the assets are inside the APK, and a
+ *   cache-first worker could keep serving old JavaScript after an APK update;
+ * - Netlify-only files (_headers, /system) are removed after the build (see scripts/clean-native-dist.mjs).
+ * Every other mode builds the web/PWA app exactly as before.
+ */
+export default defineConfig(({ mode }) => {
+  const native = mode === 'native'
+  return {
   define: {
-    'import.meta.env.PACKAGE_VERSION': JSON.stringify(process.env.npm_package_version)
+    'import.meta.env.PACKAGE_VERSION': JSON.stringify(process.env.npm_package_version),
+    'import.meta.env.NATIVE_BUILD': JSON.stringify(native),
   },
   optimizeDeps: {
     allowNodeBuiltins: ['pouchdb-browser', 'pouchdb-utils'],
@@ -53,6 +63,7 @@ export default defineConfig({
     }),
 
     VitePWA({
+      disable: native,
       manifest: manifest,
       maximumFileSizeToCacheInBytes: 20 * 1024 ** 2, // 20 MB (for 7.15 MB main JS bundle)
 
@@ -135,4 +146,5 @@ export default defineConfig({
       },
     }),
   ],
+}
 })
