@@ -67,7 +67,7 @@ vi.mock('../usage/today/TodayStore', () => ({ loadToday: vi.fn() }))
 vi.mock('./ledger-add-location', () => ({ logAppendLocationIfNeeded: async (l: any) => l }))
 
 import dayjs from 'dayjs'
-import { LedgerStore, saveLog } from './LedgerStore'
+import { flushPendingNoteChanges, LedgerStore, onLogNoteChange, saveLog } from './LedgerStore'
 import NLog from '../nomie-log/nomie-log'
 import { getBookIdFromDate } from './ledger-books-to-get'
 import { saveThenClear } from '../capture-log/capture-save'
@@ -335,5 +335,28 @@ describe('updateLog moving between books', () => {
     // never lost: the log is in the destination, and still in the source
     expect(stored(to).map((l) => l._id)).toEqual(['m'])
     expect(stored(from).map((l) => l._id)).toEqual(['m'])
+  })
+})
+
+describe('inline note edits (onLogNoteChange)', () => {
+  it('saves quick edits of two different logs; neither cancels the other', async () => {
+    const now = Date.now()
+    seed(now, [
+      { _id: 'one', note: 'one', end: now },
+      { _id: 'two', note: 'two', end: now },
+    ])
+    const [one, two] = await LedgerStore.getBook(getBookIdFromDate(now))
+    await Promise.all([onLogNoteChange('one edited', one), onLogNoteChange('two edited', two)])
+    expect(stored(now).map((l) => l.note).sort()).toEqual(['one edited', 'two edited'])
+  })
+
+  it('flushPendingNoteChanges saves a pending edit right away', async () => {
+    const now = Date.now()
+    seed(now, [{ _id: 'one', note: 'one', end: now }])
+    const [one] = await LedgerStore.getBook(getBookIdFromDate(now))
+    const done = onLogNoteChange('saved before backgrounding', one)
+    await flushPendingNoteChanges()
+    expect(stored(now)[0].note).toBe('saved before backgrounding')
+    await expect(done).resolves.toBeTruthy()
   })
 })

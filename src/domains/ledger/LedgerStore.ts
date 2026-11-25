@@ -684,14 +684,42 @@ export const promptForUpgrade = async () => {
  * @param {NLog} log - NLog - this is the log object that is being edited
  * @returns A promise that resolves to true
  */
-let debouncer: any
+/**
+ * Pending inline note edits, one per log. Each edit is saved 200 ms after the
+ * last keystroke for that log. Edits of different logs never cancel each
+ * other (a single shared timer used to drop the first log's edit), and
+ * flushPendingNoteChanges() saves them all right away, for example when the
+ * app goes to the background.
+ */
+const pendingNoteChanges = new Map<string, { log: NLog; timer: any; resolvers: Array<(log: NLog) => void> }>()
+
+const commitNoteChange = async (id: string): Promise<void> => {
+  const pending = pendingNoteChanges.get(id)
+  if (!pending) return
+  pendingNoteChanges.delete(id)
+  clearTimeout(pending.timer)
+  try {
+    await LedgerStore.updateLog(pending.log)
+  } catch (e) {
+    console.error('Could not save the note edit', e)
+    Interact.error(`The edit could not be saved: ${e.message}`)
+  }
+  pending.resolvers.forEach((resolve) => resolve(pending.log))
+}
+
 export const onLogNoteChange = async (note: string, log: NLog): Promise<NLog> => {
   return new Promise((resolve) => {
     log.note = note
-    clearTimeout(debouncer)
-    debouncer = setTimeout(async () => {
-      await LedgerStore.updateLog(log)
-      resolve(log)
-    }, 200)
+    const pending = pendingNoteChanges.get(log._id) || { log, timer: null, resolvers: [] }
+    pending.log = log
+    pending.resolvers.push(resolve)
+    clearTimeout(pending.timer)
+    pending.timer = setTimeout(() => commitNoteChange(log._id), 200)
+    pendingNoteChanges.set(log._id, pending)
   })
+}
+
+/** Save every pending inline note edit now */
+export const flushPendingNoteChanges = async (): Promise<void> => {
+  await Promise.all(Array.from(pendingNoteChanges.keys()).map(commitNoteChange))
 }
