@@ -8,6 +8,8 @@
 | **preview** | `com.nomie6.personal.preview` | Nomie Preview | the throwaway Android debug key | testing; installs *next to* the real app with its own empty data |
 | debug | `com.nomie6.personal.debug` | Nomie Debug | debug key | development, Chrome remote debugging |
 
+**The preview key.** The preview app accepts updates only when they are signed with the key that signed the first preview APK (certificate SHA-256 `F8:C4:B4:15:29:18:B7:74:6F:67:1B:CB:C0:AB:15:15:04:0F:60:DB:47:D2:29:83:94:BB:59:1A:2E:3B:70:F2`). That key is a standard Android debug key (passwords `android`), pinned to `~/.nomie/preview-debug.keystore` (or `NOMIE_PREVIEW_KEYSTORE`). Keep a copy of that file: without it, a new preview build cannot update the installed preview app, and the build stops with an error instead of signing with another key. It is not secret in the way your personal key is, but keep it out of the repository anyway.
+
 Each app id has its own data. **Never** install the daily app from a build signed with any key other than your personal key. Android only installs an update when it is signed with the same key as the installed app. If the key differs, the update is refused, and the only way out is to uninstall, which deletes the app's data and its on-device snapshots.
 
 Frozen forever: the app id `com.nomie6.personal`, and in `capacitor.config.ts` `server.androidScheme: 'https'` and `server.hostname: 'localhost'`. The WebView data (all Nomie data) belongs to that origin.
@@ -68,6 +70,8 @@ Before **every** APK you install over an earlier one, raise `versionCode` in `an
 1. In the installed app: Settings → Backup Data → save the file outside the phone.
 2. Raise `versionCode`, build `assembleRelease` with your key, `adb install -r`.
 3. Open the app and check your latest logs are there.
+
+Android-only settings: Settings > Full screen (hide the status bar; stored natively, applied before the page loads). Backups: Settings > Backup Data offers "Save to a folder" (document picker; the saved copy is read back and checked) or "Share with an app" (Android cannot report whether that app kept it, so Nomie asks).
 
 On the first start after an update, the app (a) clears the WebView's HTTP resource cache once (`MainActivity.clearWebCacheAfterUpdate`), so no old asset can be used with the new code, and (b) contains no service worker. Neither touches IndexedDB or localStorage. On the first start after each version, a 5-year usage rebuild also runs in the background.
 

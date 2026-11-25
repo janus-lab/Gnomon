@@ -35,6 +35,11 @@ Read `docs/STORAGE_ARCHITECTURE.md` before touching anything that reads or write
 | I10 | No service worker in native builds | `vite.config.mjs` (`--mode native`), `scripts/clean-native-dist.mjs`, `src/main.ts` | the build fails otherwise |
 | I11 | A snapshot or backup counts only after it was read back and its SHA-256 verified. An empty Nomie is never snapshotted over snapshots with logs | `modules/native/file-store.ts`, `domains/backup/snapshots.ts` | `snapshots.spec.ts`, `native-export.spec.ts` |
 | I12 | Modules imported by `storage.ts` must not statically import code that loads `LedgerStore` (circular import → blank app) | see commit `2be5096c` | `scripts/smoke-web.mjs` |
+| I13 | A save that takes text from the capture box (one-tap trackers, long press) uses `takeAndSave`: the box is emptied synchronously before the write, and restored if it fails. Never "save the box, clear it later" | `capture-log/capture-save.ts`, `CaptureLogStore.take/restore` | `tracker-tap.spec.ts` |
+| I14 | Views that show logs apply saves/edits/deletes so the list equals a fresh load of the loaded range (`applyLogChanges`); never merge a partial re-query into a list | `timeline/timeline-utils.ts`, `timeline-loader.svelte` | `timeline-refresh.spec.ts` |
+| I15 | Safe areas: use `var(--nomie-safe-top/right/bottom/left)`, never `env(safe-area-inset-*)` directly. Anything pinned to the top or bottom of the screen must clear them | `src/style/main.css` | `scripts/layout-check.mjs` |
+| I16 | Do not pass large `$state` data into legacy (Svelte 3/4) components: their `$:` statements deep-read it (every log, every getter) on each update. Shield it like `nvirtual-list.svelte` | `components/nvirtual-list` | `nvirtual-list.spec.ts` |
+| I17 | The preview APK is signed with the pinned key `~/.nomie/preview-debug.keystore` (SHA-256 `F8:C4:B4…3B:70:F2`); a different key cannot update the installed preview app | `android/app/build.gradle` | the build fails without the file |
 
 ## Where things are
 
@@ -62,6 +67,9 @@ cd android && ./gradlew assemblePreview   # test APK (installs next to the real 
 cd android && ./gradlew assembleRelease   # the real app, needs the owner's key (docs/ANDROID_BUILD.md)
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/smoke-web.mjs dist        # bundle smoke test
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-startup.mjs dist  # start-up, memory and save timing
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/layout-check.mjs dist     # nothing under an emulated status bar
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-tap.mjs dist      # tracker tap timing + rapid-tap duplicate check
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-views.mjs dist --dataset clean|inflated  # Timeline/Track opening
 ```
 
 The Vite build needs about 3 GB of heap (`build:native` sets it). Run builds one at a time on small machines.
@@ -70,6 +78,6 @@ The Vite build needs about 3 GB of heap (`build:native` sets it). Run builds one
 
 1. `npm test` passes, with no test removed or weakened.
 2. For data changes: a regression test that fails on the old code and passes on the new code.
-3. `npm run build:native` succeeds and `scripts/smoke-web.mjs dist` reports no page errors.
+3. `npm run build:native` succeeds, `scripts/smoke-web.mjs dist` reports no page errors, and for layout changes `scripts/layout-check.mjs dist` has no findings.
 4. For performance claims: before and after numbers from `npm run bench` or `scripts/profile-startup.mjs`.
 5. Say exactly what was and was not tested. Never claim device validation that did not happen.

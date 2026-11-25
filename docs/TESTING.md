@@ -4,10 +4,13 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (62 files, 326 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (70 files, 377 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
+| `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
+| `node scripts/profile-tap.mjs dist` | Taps a Save-on-tap tracker: tap-to-write and tap-to-"Saved" median/p95, and 10 rapid taps must store exactly 10 entries | Tracker, capture or save changes |
+| `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
 
 The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> npx playwright install chromium-headless-shell`, and the same variable when running them.
@@ -23,6 +26,11 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/domains/backup/snapshots.spec.ts` | Verified writes, interrupted writes, damaged snapshots, recovery, empty-state rule, retention and last known-good |
 | `src/domains/capture-log/capture-draft.spec.ts` | Capture draft kept, flushed, cleared after save |
 | `src/utils/mutex/mutex.spec.ts` | The ledger lock primitive |
+| `src/domains/tracker/input/tracker-tap.spec.ts` | D5: one tap = one entry (sequential, rapid, with capture text, included children, nested/circular includes, value modal, failed writes) |
+| `src/domains/timeline/timeline-refresh.spec.ts` | D2/D3: after edits, saves and deletes the Timeline equals a fresh load; storage holds exactly one copy |
+| `src/components/toggle-switch/toggle-switch.spec.ts` | The Save-on-tap switch moves when tapped, with nothing else touched |
+| `src/modules/native/native.spec.ts`, `file-store.spec.ts` | Save to a folder counts only a matching copy; share results; emoji at chunk boundaries |
+| `src/domains/usage/usage-utils-perf.spec.ts`, `src/components/nvirtual-list/nvirtual-list.spec.ts` | Usage tallies once per tag; the virtual list never deep-reads its items |
 
 The original audit probes are kept in `docs/audit/2026-11-25/APPENDIX_ledger-probes.spec.ts.txt`.
 
@@ -58,7 +66,44 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 
 | Date | Build (versionName) | Device / Android / WebView | Tests passed | Failures and notes |
 |---|---|---|---|---|
-| | | | | |
+| 2026-11-25 | 6.8.0-android.1-preview | OPPO X8 Ultra / Android 17 | D1, D4, D6, D7, D9, D10, D13–D16, D18 | D2/D3 Timeline not updated after date edits until restart (stored data correct). D5 one-tap trackers stored extra instances. D11 header controls sometimes under the status bar. D12 "Backup not saved anywhere" after My Files saved it. Save-on-tap switch did not move. A square showed over the app on the first launch. D8, D17, D19 not run. Fixed or investigated in 6.8.0-android.2 (see §6) |
+| | 6.8.0-android.2-preview | | | |
+
+## 6. Round 2 checklist (6.8.0-android.2)
+
+Install the new preview APK **over** the existing preview app (`adb install -r`, or open the file). Do not uninstall. Make an off-device backup first.
+
+| # | Check | Pass when |
+|---|---|---|
+| R1 | Update | The installed preview app updates without uninstalling; all imported data is there; Settings → About shows 6.8.0-android.2 |
+| R2 | D5 again | A Save-on-tap tracker tapped 10 times quickly gives exactly 10 entries, each with one instance (and its "Also include" tags once). A tracker without Save on tap still only adds to the capture box |
+| R3 | D2/D3 again | Change an entry's hour; its date within the same week; move one to another month; move a new entry to 2025; move one to tomorrow. Each time the Timeline shows it at once in the right place (or, for 2025, it disappears from the top and is at the bottom when scrolled), with no copy left behind |
+| R4 | Status bar | Normal mode: open the tracker editor, Timeline, Settings, a pop-up menu, the capture box with the keyboard open: nothing under the status bar or camera cutout, and nothing hidden behind the gesture bar |
+| R5 | Full screen | Settings → Full screen on: the status bar disappears; a swipe down from the top shows it briefly over the app; the setting survives closing and reopening Nomie; off brings the bar back |
+| R6 | Save-on-tap switch | In the tracker editor, tap only the switch: it moves at once. Save, reopen: it is in the new position |
+| R7 | Backup to a folder | Backup Data → Save to a folder → pick Downloads → "Backup saved" with the file name; the file opens. Cancel the picker: "No folder chosen" |
+| R8 | Backup by share | Backup Data → Share with an app → My Files → save → back in Nomie: asked "Did the app save the backup?" (no failure message) |
+| R9 | Responsiveness | Tap a Save-on-tap tracker 20+ times over a few minutes (normal use). Then Settings → Data → Save timings: note the median and 95th percentile of "tap to Saved on screen" |
+| R10 | Large data | With your stress data: open Timeline and Track; note roughly how long each takes. A day with more than 50 entries shows 50 and a "Show N more" button |
+| R11 | First launch square | After installing the update, watch the first launch. If the square shows, take a screenshot and note how long it stays |
+| R12 | Regression | Import, dashboard, ordinary saves with the "What's up?" box, edit, delete, offline, back button, restart: all as in round 1 |
+
+## 5b. Measured in round 2 (sandbox, not on a device)
+
+Desktop Chromium, 4x CPU throttle unless noted. "Before" is the exact code of the first preview APK (f79b8d96).
+
+| | Before | After |
+|---|---|---|
+| 10 rapid taps on a Save-on-tap tracker: instances stored | 55 | 10 |
+| Tap → "Saved" shown, median / p95 (15 taps) | 532 / 644 ms | 222 / 361 ms |
+| Tap → write done, median / p95 | 486 / 580 ms | 162 / 312 ms |
+| Open Timeline, clean 3-year data (median of 6) | 3,480 ms | 701 ms |
+| Open Track, clean data (median of 6) | 451 ms | 213 ms |
+| Open Timeline, D5-inflated data, no throttle | 55.7 s | 3.4 s |
+| Open Track, D5-inflated data, no throttle | 6.4 s | 1.5 s |
+| Layout check findings (controls under the status bar), per mode | 7 | 0 |
+
+Run-to-run variation in this sandbox is up to about 1.5x. The phone numbers come from Settings → Data → Save timings and R9/R10.
 
 ## 5. Measured so far (in the sandbox, not on a device)
 
