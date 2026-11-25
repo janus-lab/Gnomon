@@ -12,6 +12,7 @@ import { openModal } from '../../../components/backdrop/BackdropStore2'
 import { saveLog } from '../../ledger/LedgerStore'
 import { takeAndSave } from '../../capture-log/capture-save'
 import { markSaveStep, startSaveTiming } from '../../../modules/perf/save-timings'
+import { beginPendingSave } from './pending-saves'
 import { writable } from 'svelte/store'
 
 export type TrackerInputProps = {
@@ -64,10 +65,17 @@ export const onTrackerTap = async (tracker: TrackerClass, trackables: ITrackable
     if (note.action === 'save' || tracker.one_tap) {
       // One log per tap: the box is emptied before the write starts (see takeAndSave)
       markSaveStep(timing, 'build')
-      await takeAndSave(ActiveLogStore, note.raw, (log) => {
-        markSaveStep(timing, 'take')
-        return saveLog(log, { timing })
-      })
+      // Shown on the tracker button in the next frame; settled only by the real write result
+      const settle = beginPendingSave(tracker.tag)
+      let saved = false
+      try {
+        saved = await takeAndSave(ActiveLogStore, note.raw, (log) => {
+          markSaveStep(timing, 'take')
+          return saveLog(log, { timing })
+        })
+      } finally {
+        settle(saved)
+      }
       return note
     }
     ActiveLogStore.addElement(note.raw)

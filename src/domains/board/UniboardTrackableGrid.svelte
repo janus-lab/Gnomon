@@ -13,10 +13,11 @@
 
   import type { Trackable } from '../trackable/Trackable.class'
   import { Prefs } from '../preferences/Preferences'
-  import { loadToday, TodayStore } from '../usage/today/TodayStore'
+  import { refreshTodayForLedger, TodayStore } from '../usage/today/TodayStore'
   import { TrackableStore } from '../trackable/TrackableStore'
 
   import { UsageLast } from '../usage/UsageStore'
+  import { PendingSaves } from '../tracker/input/pending-saves'
   import { removePrefix } from '../../utils/text/text'
   import IonIcon from '../../components/icon/ion-icon.svelte'
   import AddIcon from '../../n-icons/AddIcon.svelte'
@@ -30,18 +31,12 @@
 
   const dispatch = createEventDispatcher()
 
-  let lastLedgerHash = $state('')
-  let isLoading = $state(false)
-
+  // After each save (ledger hash change) refresh today's values, one load at a time.
+  // Mounting the grid again (another Track tab) with nothing saved does not reload.
   $effect(() => {
-    if ($LedgerStore.hash !== lastLedgerHash && !isLoading) {
-      isLoading = true
-      lastLedgerHash = $LedgerStore.hash
-      Promise.resolve().then(() => {
-        loadToday({ knownTrackables: $TrackableStore.trackables, date: $TodayStore.date })
-        isLoading = false
-      })
-    }
+    const hash = $LedgerStore.hash
+    const props = { knownTrackables: $TrackableStore.trackables, date: $TodayStore.date }
+    Promise.resolve().then(() => refreshTodayForLedger(hash, props))
   })
 </script>
 
@@ -62,6 +57,7 @@
         avatar={trackable.avatar}
         value={$TodayStore.usage[trackable.tag] ? $TodayStore.usage[trackable.tag].displayValue : undefined}
         oneTap={trackable.tracker?.one_tap}
+        pendingSave={trackable.tracker ? $PendingSaves[trackable.tracker.tag] : undefined}
         color={trackable.color}
         on:longpress={() => {
           dispatch('longpress', trackable)

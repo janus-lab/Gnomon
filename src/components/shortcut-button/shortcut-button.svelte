@@ -10,7 +10,7 @@
 
   import { MoreVertical } from '../icon/nicons'
 
-  const { title, subtitle, value, color, emoji, avatar, style, id, hideMore, hideValue, className, compact, moreIcon = MoreVertical, oneTap, hoursUsed } = $props()
+  const { title, subtitle, value, color, emoji, avatar, style, id, hideMore, hideValue, className, compact, moreIcon = MoreVertical, oneTap, hoursUsed, pendingSave = undefined } = $props()
 
   let clickSkip = $state(undefined)
 
@@ -97,6 +97,21 @@
         {/if}
       </div>
     </div>
+    <!-- Immediate save feedback (domains/tracker/input/pending-saves.ts): +N while the
+         write runs, a check mark once stored, ! if it failed -->
+    {#if pendingSave}
+      <div
+        class="save-badge {pendingSave.status}"
+        role="status"
+        aria-label={pendingSave.status === 'failed'
+          ? 'Not saved'
+          : pendingSave.status === 'saved'
+            ? 'Saved'
+            : `Saving ${pendingSave.pending}`}
+      >
+        {#if pendingSave.status === 'failed'}!{:else if pendingSave.status === 'saved'}✓{:else}+{pendingSave.pending}{/if}
+      </div>
+    {/if}
     <!-- highlight -->
     <div class="highlight {oneTap ? 'one-tap' : ''}">
       <TimeBalls color="#FFF" hours={hoursUsed} />
@@ -105,6 +120,54 @@
 </div>
 
 <style global lang="postcss">
+  .shortcut-button .save-badge {
+    @apply absolute z-10 rounded-full px-2 text-sm font-bold leading-6 h-6 text-center;
+    min-width: 1.5rem;
+    @apply bg-white text-black shadow;
+    top: 0.75rem;
+    right: 2.75rem;
+    pointer-events: none;
+  }
+  .shortcut-button.compact .save-badge {
+    top: 50%;
+    margin-top: -0.75rem;
+    right: 2.5rem;
+  }
+  /* Only opacity and transform animate: no layout work while saving */
+  .shortcut-button .save-badge.pending {
+    animation: save-badge-in 120ms ease-out, save-badge-pulse 900ms ease-in-out 120ms infinite;
+  }
+  .shortcut-button .save-badge.saved {
+    @apply bg-green-500 text-white;
+    animation: save-badge-done 900ms ease-out forwards;
+  }
+  .shortcut-button .save-badge.failed {
+    @apply bg-red-600 text-white;
+  }
+  @keyframes save-badge-in {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes save-badge-pulse {
+    50% {
+      opacity: 0.6;
+    }
+  }
+  @keyframes save-badge-done {
+    0%,
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
   .shortcut-button {
     @apply rounded-2xl;
     @apply shadow-md;

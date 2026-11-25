@@ -83,6 +83,7 @@ import { LedgerStore } from '../../ledger/LedgerStore'
 import { showToast } from '../../../components/toast/ToastStore'
 import TrackerClass from '../../../modules/tracker/TrackerClass'
 import { getBookIdFromDate } from '../../ledger/ledger-books-to-get'
+import { PendingSaves } from './pending-saves'
 
 const bookPath = () => `data/books/${getBookIdFromDate(new Date())}`
 const storedLogs = (): Array<any> => Object.entries(Object.fromEntries(mem.files)).filter(([k]) => k.startsWith('data/books/') && !k.endsWith('_last')).flatMap(([, v]) => JSON.parse(v as string))
@@ -100,6 +101,7 @@ beforeEach(() => {
   LedgerStore.reset()
   LedgerStore.update((s) => ({ ...s, books: {} }))
   ActiveLogStore.set({ start: null, end: null })
+  PendingSaves.set({})
   ;(showToast as any).mockClear()
 })
 
@@ -224,5 +226,60 @@ describe('D5 one-tap trackers', () => {
     // Every tap is either stored or back in the capture box, exactly once
     const inBox = count(get(ActiveLogStore).note || '', 'coffee')
     expect(total('coffee') + inBox).toBe(3)
+  })
+})
+
+describe('immediate feedback on the tracker button (pending, then the real result)', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+
+  it('shows +1 before the write has finished, and a check mark only after the log is stored', async () => {
+    mem.putDelay = 50
+    const coffee = tracker({ tag: 'coffee' })
+    const tap = onTrackerTap(coffee, {})
+    await flush()
+    // The write is still running: pending, and nothing claims it is saved
+    expect(get(PendingSaves).coffee).toMatchObject({ pending: 1, status: 'pending' })
+    expect(storedLogs()).toHaveLength(0)
+    expect(savedToasts()).toBe(0)
+    await tap
+    expect(storedLogs()).toHaveLength(1)
+    expect(get(PendingSaves).coffee).toMatchObject({ pending: 0, status: 'saved' })
+  })
+
+  it('counts every rapid tap while writes queue up, and settles once all are stored', async () => {
+    mem.putDelay = 20
+    const coffee = tracker({ tag: 'coffee' })
+    const taps = Array.from({ length: 6 }, () => onTrackerTap(coffee, {}))
+    await flush()
+    expect(get(PendingSaves).coffee.pending).toBeGreaterThanOrEqual(5)
+    expect(get(PendingSaves).coffee.status).toBe('pending')
+    await Promise.all(taps)
+    expect(storedLogs()).toHaveLength(6)
+    expect(get(PendingSaves).coffee).toMatchObject({ pending: 0, status: 'saved' })
+  })
+
+  it('a failed write shows ! (never a check mark), keeps the text and stores nothing', async () => {
+    mem.failPut.add(bookPath())
+    const coffee = tracker({ tag: 'coffee' })
+    await onTrackerTap(coffee, {})
+    expect(storedLogs()).toHaveLength(0)
+    expect(get(PendingSaves).coffee).toMatchObject({ pending: 0, status: 'failed' })
+    expect(get(ActiveLogStore).note).toContain('#coffee')
+    expect(savedToasts()).toBe(0)
+  })
+
+  it('one failure among rapid taps stays visible: the badge does not end on a check mark', async () => {
+    mem.putDelay = 10
+    const coffee = tracker({ tag: 'coffee' })
+    const first = onTrackerTap(coffee, {})
+    await flush()
+    mem.failPut.add(bookPath())
+    const second = onTrackerTap(coffee, {})
+    await new Promise((r) => setTimeout(r, 5))
+    await Promise.all([first, second])
+    mem.failPut.clear()
+    expect(get(PendingSaves).coffee.status).toBe('failed')
+    // What was stored plus what is back in the capture box covers both taps exactly once
+    expect(total('coffee') + count(get(ActiveLogStore).note || '', 'coffee')).toBe(2)
   })
 })
