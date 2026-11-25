@@ -30,6 +30,7 @@
   import { Interact } from '../../store/interact'
 
   import { LedgerStore, LedgerStoreSaving, saveLog } from '../../domains/ledger/LedgerStore'
+  import { saveThenClear } from './capture-save'
   import { ActiveLogStore, clearHighlightedTrackers, setCaptureLogDate } from './CaptureLogStore'
 
   import { Lang } from '../../store/lang'
@@ -239,15 +240,14 @@
     async logSave() {
       saving = true
 
-      try {
-        await saveLog(new NLog($ActiveLogStore))
-        saving = false
-        await wait(300)
-        methods.clear()
-      } catch (e) {
-        console.error(`Error in capture-log logSave ${e.message}`)
-        saving = false
-      }
+      // The note is cleared only when it was saved; after a failed save the text stays
+      await saveThenClear(
+        () => saveLog(new NLog($ActiveLogStore)),
+        () => {
+          wait(300).then(() => methods.clear())
+        }
+      )
+      saving = false
     },
 
     /**

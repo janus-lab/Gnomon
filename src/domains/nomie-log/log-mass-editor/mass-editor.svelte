@@ -155,10 +155,13 @@
           // Prep for errors. Todo: if errors then show them
           let errors = []
           // Get the current book
-          Storage.get(path).then((book) => {
-            // Map new notes with the content replaced
-            book = book.map((row) => {
-              if (row.note.search(searchReg) > -1) {
+          // Inside the ledger lock, so a save during the replace is never overwritten
+          LedgerStore.exclusive(async () => {
+            const stored = await Storage.get(path)
+            if (!Array.isArray(stored)) throw new Error(`${path} is not a list of logs`)
+            // Map new notes with the content replaced (rows stay raw, so every field is kept)
+            const book = stored.map((row) => {
+              if (`${row.note || ''}`.search(searchReg) > -1) {
                 row.note = row.note.replace(searchReg, state.with)
                 state.replacedCount++
               }
@@ -167,15 +170,14 @@
             // Update progress bar
             state.replacingProgress = Math.round((index / bookPaths.length) * 100)
             // Save the new Book
-            Storage.put(path, book)
-              .then(() => {
-                resolve(true)
-              })
-              .catch((e) => {
-                errors.push(e.message)
-                resolve(false)
-              })
+            await Storage.put(path, book)
           })
+            .then(() => resolve(true))
+            .catch((e) => {
+              errors.push(e.message)
+              console.error('Mass edit could not update', path, e)
+              resolve(false)
+            })
         })
       }).then(() => {
         // Finish the Steps

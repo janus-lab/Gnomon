@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import { saveLog } from '../ledger/LedgerStore'
+  import { saveThenClear } from '../capture-log/capture-save'
   import { Trackable } from '../trackable/Trackable.class'
 
   import { ActiveLogStore } from '../capture-log/CaptureLogStore'
@@ -115,8 +116,7 @@
       onTrackerLongPress(trackable.tracker, $TrackerStore)
     } else {
       ActiveLogStore.addElement(trackable.tag)
-      await saveLog(new NLog($ActiveLogStore))
-      ActiveLogStore.clear()
+      await saveThenClear(() => saveLog(new NLog($ActiveLogStore)), () => ActiveLogStore.clear())
     }
   }
 
