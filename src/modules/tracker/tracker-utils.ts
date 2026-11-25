@@ -5,7 +5,7 @@ import type { ITrackers } from '../import/import'
 import { Interact } from '../../store/interact'
 import { onTrackerTap } from '../../domains/tracker/input/TrackerInputStore'
 import { saveLog } from '../../domains/ledger/LedgerStore'
-import { saveThenClear } from '../../domains/capture-log/capture-save'
+import { takeAndSave } from '../../domains/capture-log/capture-save'
 
 /**
  * Long Press a Tracker
@@ -34,10 +34,8 @@ export const onTrackerLongPress = async (tracker, trackers: ITrackers) => {
     // Add element to Capture Log
     const confirmed = await Interact.confirm('Save Note?', note)
     if (confirmed) {
-      ActiveLogStore.addElement(note)
-      // Save it
-      // Clear the active log only once it was saved
-      await saveThenClear(() => saveLog(ActiveLogStore.asLog()), () => ActiveLogStore.clear())
+      // One log per confirmation; the text returns to the capture box if the write fails
+      await takeAndSave(ActiveLogStore, note, (log) => saveLog(log))
     }
   } else if (tracker.type !== 'timer') {
     // If it's a note - just open it like normal

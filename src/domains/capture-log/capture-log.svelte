@@ -238,6 +238,8 @@
      * This is important!
      */
     async logSave() {
+      // Save button and Ctrl+Enter: one save at a time, never the same note twice
+      if (saving) return
       saving = true
 
       // The note is cleared only when it was saved; after a failed save the text stays

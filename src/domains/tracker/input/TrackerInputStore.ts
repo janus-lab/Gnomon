@@ -10,7 +10,7 @@ import is from '../../../utils/is/is'
 import { objectHash } from '../../../modules/object-hash/object-hash'
 import { openModal } from '../../../components/backdrop/BackdropStore2'
 import { saveLog } from '../../ledger/LedgerStore'
-import { saveThenClear } from '../../capture-log/capture-save'
+import { takeAndSave } from '../../capture-log/capture-save'
 import { writable } from 'svelte/store'
 
 export type TrackerInputProps = {
@@ -56,11 +56,12 @@ export const onTrackerTap = async (tracker: TrackerClass, trackables: ITrackable
      * So we need to add the note, here, then get
      * it as a log for saving.
      */
-    ActiveLogStore.addElement(note.raw)
     if (note.action === 'save' || tracker.one_tap) {
-      await saveThenClear(() => saveLog(ActiveLogStore.asLog()), () => ActiveLogStore.clear())
+      // One log per tap: the box is emptied before the write starts (see takeAndSave)
+      await takeAndSave(ActiveLogStore, note.raw, (log) => saveLog(log))
       return note
     }
+    ActiveLogStore.addElement(note.raw)
   }
   // timer.done();
   return note

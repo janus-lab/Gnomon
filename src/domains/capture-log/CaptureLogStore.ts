@@ -57,6 +57,44 @@ const activeLogInit = () => {
         return state
       })
     },
+    /**
+     * Take what is in the capture box (note, chosen date, location) plus an optional
+     * element, as one log, and empty the box in the same synchronous step.
+     *
+     * Used by one-tap saves: a second tap that arrives while the first is still being
+     * written finds an empty box, so it saves only its own element. (Before, the box was
+     * cleared after the write plus a 500 ms debounce, and every tap in between saved all
+     * earlier taps again.) If the write fails, give the result to restore().
+     */
+    take(element?: string): { log: NLog; taken: NomieLogType } {
+      let log: NLog
+      let taken: NomieLogType
+      update((state) => {
+        const note = [(state.note || '').trim(), (element || '').trim()].filter((p) => p.length).join(' ')
+        taken = { ...state, note }
+        log = new NomieLog(taken)
+        return { start: null, end: null }
+      })
+      debouncedClear.cancel()
+      clearCaptureDraft()
+      clearHighlightedTrackers()
+      return { log, taken }
+    },
+    /**
+     * Put back what take() removed, after a failed write: the taken note goes in front
+     * of anything typed since, and the chosen date returns if no other date was set.
+     */
+    restore(taken: NomieLogType) {
+      update((state) => {
+        const note = [(taken.note || '').trim(), (state.note || '').trim()].filter((p) => p.length).join(' ')
+        const next: NomieLogType = { ...taken, ...state, note: note.length ? `${note} ` : '' }
+        if (!state.end && !state.start) {
+          next.start = taken.start ?? null
+          next.end = taken.end ?? null
+        }
+        return next
+      })
+    },
     asLog() {
       let log
       update((state) => {
