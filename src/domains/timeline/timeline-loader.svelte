@@ -109,7 +109,8 @@
       }
 
       // Merge Logs together and sort / filter
-      logs = [...queryLogs, ...logs.filter((l) => !queryLogs.find((lg) => lg._id === l._id))].sort((a, b) => {
+      const newIds = new Set(queryLogs.map((lg) => lg._id)) // O(n) instead of find() per log
+      logs = [...queryLogs, ...logs.filter((l) => !newIds.has(l._id))].sort((a, b) => {
         return a.end > b.end ? -1 : 1
       })
 

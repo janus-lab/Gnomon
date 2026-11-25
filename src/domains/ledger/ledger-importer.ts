@@ -70,9 +70,12 @@ export class LedgerImporter {
 
       // Try and import the records for this book
       // Filter out logs that have a matching .hash() result
+      // Same duplicate rule as before (equal hash), with a Set instead of a search per log
+      const hashes = new Set(existingRows.map((elog) => elog.hash()))
       row.records.forEach((log) => {
-        // Does Existing Row have a log with the same has as the log provided?
-        if (existingRows.findIndex((elog) => elog.hash() == log.hash()) == -1) {
+        const hash = log.hash()
+        if (!hashes.has(hash)) {
+          hashes.add(hash)
           existingRows.push(log)
         } else {
           duplicates++

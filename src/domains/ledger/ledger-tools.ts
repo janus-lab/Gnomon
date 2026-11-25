@@ -385,6 +385,7 @@ export default class LedgerTools {
 
     const batch_all = async (): Promise<ILedgerBook> => {
       let rows = []
+      const seen = new Set<string>()
       let maxPerBatch = 10
 
       // Create chunks of books - to look up in groups
@@ -404,7 +405,9 @@ export default class LedgerTools {
              * Remove Duplicates
              * This looks for duplicate _ids
              */
-            if (!rows.find((r: NLog) => r._id == row._id)) {
+            // A Set of ids instead of rows.find for every row: the same result in O(n)
+            if (!seen.has(row._id)) {
+              seen.add(row._id)
               rows.push(row)
             }
           })

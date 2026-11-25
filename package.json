@@ -18,7 +18,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5001",
     "vbuild": "vite build",
-    "build:native": "NODE_OPTIONS=--max-old-space-size=3072 vite build --mode native && node scripts/clean-native-dist.mjs",
+    "build:native": "NODE_OPTIONS=--max-old-space-size=2800 vite build --mode native && node scripts/clean-native-dist.mjs",
     "android:sync": "npm run build:native && cap sync android",
     "vserve": "vite preview --host 0.0.0.0 --port 5000",
     "serve": "vite serve",
@@ -29,6 +29,7 @@
     "autobuild": "rollup -c -w",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "vitest bench --run",
     "todo": "node build-tools/get-todo.js",
     "release:patch": "release-it patch --no-npm.publish",
     "release:pre": "release-it pre --no-npm.publish",
