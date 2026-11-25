@@ -4,12 +4,13 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (82 files, 466 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (86 files, 526 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
 | `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
+| `node scripts/plan-check.mjs dist [--out dir] [--schemes a,b] [--many 300]` | Plan: screenshots (Light/Dark, schemes) and 31 checks read from storage: six tabs fit at 320 px, order and overlaps, free-time rows, now line (today only, ignores touches), deleted tracker, other weekdays, recording a tick and a value tracker, restart, editor create, only-this-day change, hide/show Plan, a 300-activity day | Any change in `domains/plan/` or the navigation |
 | `node scripts/theme-shots.mjs dist [--out dir] [--schemes a,b] [--modes light,dark] [--no-boards]` | Screenshots of Track, Timeline, Settings and the input dialog in every colour scheme and mode, plus contact sheets per screen | Any UI or colour change (compare Classic with the previous build: it must not change) |
 | `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press (12 checks) | Track, board, button, gesture changes |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
@@ -39,6 +40,7 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/modules/svelte-actions/long-press.spec.ts` | Long press: hold fires; tap, swipe, scroll takeover, second finger do not; touch-action untouched |
 | `src/domains/board/board-trackables.spec.ts` | Each tab's list matches the previous filter and order; cached |
 | `src/domains/ledger/save-location.spec.ts`, `src/modules/locate/locate.spec.ts`, `src/modules/native/android-location.spec.ts` | Saving never waits for a location fix; a known position (≤ 2 min) is added at once, otherwise added to the stored entry later (only if it still exists and has none, one write per book, other entries untouched); no fix keeps the entry as saved; lastKnown never holds a save more than 300 ms; NomieLocation registered |
+| `src/domains/plan/plan-schedule.spec.ts`, `plan-store.spec.ts`, `plan-record.spec.ts`, `src/domains/layout/nav-tabs.spec.ts` | Planner: recurrence, one-day vs schedule edits/removals, overlaps, midnight, DST; plan.json survives restarts, concurrent edits all kept, failed writes change nothing, unreadable file never replaced, backups contain it and restore it, older backups leave it, merges keep removals; recording each tracker type through the real input and save path, never marked done without a stored log, no duplicate on double tap; navigation sections hidden/shown, More always shown |
 | `src/domains/theme/color-schemes.spec.ts`, `apply-color-scheme.spec.ts`, `src/modules/native/android-system-colors.spec.ts` | Classic equals the previous palette (and main.css); contrast in every scheme and mode, also for extreme wallpapers; scheme and Light/Dark independent both ways; choice survives a restart and is in backups; picker stores the choice; Wallpaper falls back to Classic |
 | `src/modules/native/android-launch.spec.ts` | Launch theme has no android:background; SplashScreen API; no activity-built views before onCreate; no template graphics |
 
@@ -81,6 +83,7 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | 2026-11-25 | 6.8.0-android.3-preview | OPPO X8 Ultra / Android 17 | Launch, icon, tabs, swipes fine | **Saving a tracker took 2-3 s from tap to "Saved"** (the original web app saves at once). Cause: Location Lookup (on by default) waited for the WebView's geolocation, which waits for a brand new fix every time. Fixed in 6.8.0-android.4 (§8) |
 | 2026-11-25 | 6.8.0-android.4-preview | OPPO X8 Ultra / Android 17 | Saving is instant | — |
 | | 6.8.0-android.5-preview | | | |
+| | 6.8.0-android.6-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -211,3 +214,27 @@ Install over Preview 4. Do not uninstall.
 | C4 | Light/Dark | Switch Theme Light ↔ Dark ↔ Auto: the scheme stays; switch the scheme: the theme stays. Text readable in every combination |
 | C5 | Restart | Swipe Nomie away and reopen: same scheme and theme, no flash of blue while starting (the Android launch screen itself stays Nomie blue) |
 | C6 | Wallpaper | If "Wallpaper" is offered: choose it, change the phone's wallpaper, come back to Nomie: the colours follow. If ColorOS does not provide Material You colours, the choice may look like a default blue |
+
+## 10. Round 6 checklist (6.8.0-android.6): Plan
+
+Install over Preview 5 (or 4). Do not uninstall.
+
+| # | Check | Pass when |
+|---|---|---|
+| P1 | Update | Installs over the previous preview; trackers, logs, colour scheme there; the bottom bar shows Timeline, Dash, Track, Goals, Plan, More, all labels readable |
+| P2 | Navigation | Settings → Features → Bottom navigation: switch Plan (and one other) off and on; the tab disappears and returns; a hidden section is listed at the top of More and opens; More cannot be switched off |
+| P3 | First plan | Plan → +: choose a tracker, a time, a duration, Mon–Fri; Save. It appears on today (if a weekday) and on the other weekdays in the strip, not on Saturday/Sunday |
+| P4 | Your week | Gym Mon/Wed/Fri, Reading every day, Shopping Saturday, Work Mon–Fri: each day in the strip shows exactly its activities; dots mark days with a plan |
+| P5 | Now | On today the line with the time is visible on opening; it moves on after a few minutes; it is not on other days; cards under it can be tapped |
+| P6 | Record a tick | The round ✓ on a tick tracker's card: Nomie's usual "Saved", the card turns done; the log is in Timeline once (not twice) |
+| P7 | Record a value / range / note / picker | The tracker's own input opens; Save → done and one log; closing the input without saving → not done, nothing logged |
+| P8 | Timer | ▶ opens the timer; Start; the card shows "Timer running"; later the ■ button, Stop, Save → done with the measured time |
+| P9 | One day / schedule | On a card: Change time or days → "Only on …": move it 15 min; other days keep the old time. Then "The schedule": change days; Remove → "Only on …" removes one day; "The whole schedule" removes it everywhere (logs stay) |
+| P10 | Overlap and free time | Two overlapping activities sit side by side and keep their times; long free gaps are short rows with their length; tapping one plans there |
+| P11 | Rename / delete tracker | Rename a planned tracker: the card shows the new name. Delete one: its card says unavailable; nothing crashes |
+| P12 | Restart and backup | Swipe Nomie away and reopen: plan and done marks still there. Make a backup, look that it saves; (optional) restore it: the plan is kept |
+| P13 | Speed | Switching days and scrolling a busy day feel instant |
+
+## 10b. Measured in round 6 (sandbox, desktop Chromium, not on a device)
+
+- 300 extra activities on one day (308 cards): switching days median 96 ms, max 153 ms (two animation frames included), desktop Chromium, no CPU throttling. Layout of 400 activities x 7 days in Node: under 500 ms (test limit). Phone numbers unknown until P13.

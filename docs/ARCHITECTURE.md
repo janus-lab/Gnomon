@@ -20,6 +20,8 @@ How the app is put together and which files control what. Read this before chang
 | Track | `routes/track.svelte` | `track-header.svelte` (tab strip `components/board-tabs`), `domains/board/Uniboard.svelte` (tabs pager), `UniboardTrackableGrid.svelte` (buttons), `components/shortcut-button` (one tracker button), capture box `domains/capture-log/capture-log.svelte` |
 | Timeline | `routes/Timeline.svelte` | `domains/timeline/timeline-loader.svelte` (loading, patching after edits), `timeline-view.svelte`, `components/nvirtual-list` |
 | Dashboard, Goals, History, Stats | `routes/dashboard.svelte`, `Goals.svelte`, `history.svelte` | `domains/dashboard2`, `domains/goals`, `domains/stats2`, `domains/calendar-view` |
+| Plan ("My Day") | `routes/Plan.svelte` | `domains/plan/` (see §3b): `plan-page.svelte`, `plan-day-strip.svelte`, `plan-timeline.svelte`, `plan-card.svelte`, `plan-editor.svelte` |
+| Bottom navigation | `domains/layout/tabs.svelte` (phones), `desktop-sidebar.svelte` (≥ 900 px) | `domains/layout/nav-tabs.ts` (sections, preference `hiddenTabs`), `nav-tabs-setting.svelte` (Settings → Features), hidden sections listed at the top of More (`settings-page.svelte`) |
 | Settings | `routes/settings.svelte` | `domains/settings/settings-*-list.svelte` (one list per section) |
 | Modals, dialogs, toasts | `components/backdrop`, `components/modal`, `store/interact.ts`, `components/toast` | `Interact.alert/confirm/error`, `showToast` |
 
@@ -31,6 +33,22 @@ How the app is put together and which files control what. Read this before chang
 - **Log** (`domains/nomie-log/nomie-log.ts`, `NLog`): `{ _id, note, start, end, lat, lng, location, score, … }`. Everything (trackers, values, people, context) is parsed from `note` by `modules/tokenizer`. Unknown fields are kept.
 - **Books**: logs are stored in books of about 10 days (`data/books/YYYY-MM-D`, `getBookIdFromDate`). Never change that mapping.
 - **Usage** (`domains/usage/`): values per tag for a range (`logsToTrackableUsage`), today's values on the buttons (`today/TodayStore.ts`), last used (`UsageStore.ts`).
+
+## 3b. Plan (day planner)
+
+Plans the day with **existing trackers**; it never creates a second kind of tracker and never writes a log by itself.
+
+- **Data**: one file, `plan.json` (`NPaths.storage.plan()`), separate from logs and `trackers.json`. `{ schema: 1, activities: { [id]: activity } }`; an activity = `{ id, trackerId, trackerTag, start, duration, days, from, created, updated, deleted?, exceptions?, done? }` (`plan-schedule.ts`).
+  - `trackerId` is the tracker's stable id; `trackerTag` the fallback (`plan-trackers.ts`). Name, emoji, colour are always read from the tracker, so a rename shows at once; a deleted tracker shows the card as "unavailable".
+  - Times are **wall-clock minutes after local midnight**; days are a weekday bit mask (bit = `Date.getDay()`); dates are local `YYYY-MM-DD` keys stepped with `new Date(y, m, d + n)` (`plan-dates.ts`). A 07:00 activity stays at 07:00 on DST days and after a time-zone change. An activity may pass midnight: it is shown on its start day, ending "+1".
+  - One activity per recurring definition. One day only: `exceptions[date]` (`{ start, duration }` or `{ skip: true }`). Adding the same tracker at the same time and duration adds the days to the existing activity instead of copying it.
+  - Done: `done[date] = { at, logId }`, written only after `saveLog` stored the log.
+  - Removing a schedule leaves a tombstone (`deleted`), so merging an older backup cannot bring it back. Unknown fields and entries are kept.
+- **Store** (`PlanStore.ts`): loaded once when Plan opens (switching days only filters memory). Every change goes through one queue and is shown only after its write succeeded; a failed write changes nothing. A file that cannot be read, or is not a plan, blocks writes. Backups and snapshots include it automatically (they contain every storage file); older backups without it leave the plan alone.
+- **Recording** (`plan-record.ts`): the same input as a tap on Track (`getTrackerInputAsString`), then the normal `saveLog`: tick saves at once; value, range, note, picker, habit open their input; timer opens its timer (Start keeps it running, the card shows it; Stop + Save records). Insert behaves as on Track (adds to the note box, not recorded). Recording is offered on today's plan only.
+- **Layout** (`plan-layout.ts`, pure): the day is cut at every start and end; busy pieces grow with time but long ones are compressed; free pieces are compact rows with their length; overlapping activities get lanes side by side at their own times. One increasing time→y function places cards, labels and the current-time line (which ignores touches; refreshed every 30 s while visible).
+- **Actions** (`plan-actions.ts`): editor (create, change the schedule, change one day), "only this day / the schedule" choices, removal, record. Drag-and-drop is deliberately not used: the time scale is compressed, so a drag distance has no fixed meaning, and long-press drags compete with vertical scrolling in the WebView.
+- **Extending**: new activity fields are plain JSON (kept by older versions); new per-day state goes in a `{ [date]: … }` map like `done`; keep reducers pure (`plan-schedule.ts`) and covered by `plan-schedule.spec.ts`.
 
 ## 4. Saving an entry (the critical path)
 
@@ -96,6 +114,7 @@ Rule: Android-only code sits in `src/modules/native/` or behind `isNative()`; th
 
 - Backup file: `domains/storage/import-export.ts` (`exportStorage`, `buildStorageArchive`). Android: "Save to a folder" (verified copy) or "Share with an app" (asks the user).
 - Restore: `importStorage` → `writeStorageArchive`, per file merge (`smart-merge.ts`), safety snapshot first on Android.
+- Every file in storage is in a backup, so new data files (such as `plan.json`) need no backup code; add a round-trip test (see `plan-store.spec.ts`) and make the data merge-safe (object maps keyed by id, tombstones for deletions).
 - On-device snapshots: `domains/backup/snapshots.ts`, `snapshot-scheduler.ts` (STORAGE_ARCHITECTURE §6).
 
 ## 10. Sensitive areas

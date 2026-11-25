@@ -52,10 +52,17 @@ Classify first:
 - Never build views with the activity before `super.onCreate()` (invariant I21).
 - Do not use browser APIs that talk to hardware (location, camera, sensors) on a path the user waits for without checking how the Android WebView implements them: it can differ a lot from Chrome (location: CLAUDE.md I23). Prefer a small native plugin.
 
+**A new section in the bottom navigation**
+- Add it to `NAV_TABS` in `domains/layout/nav-tabs.ts` (id = route path), the tab in `tabs.svelte` inside `{#if shown.includes('id')}`, the route in `routes/routes.svelte`, the sidebar entry in `desktop-sidebar.svelte`. Visible by default (users hide it in Settings); the More page lists it while hidden. Check six tabs at 320 px (`plan-check.mjs`).
+
+**Using a tracker from another feature** (as Plan does)
+- Reference it by `tracker.id` with `tag` as a fallback (`domains/plan/plan-trackers.ts`); never copy its label, emoji or colour.
+- To record it, use the same input as Track (`getTrackerInputAsString`) and `saveLog`; act on success only (`domains/plan/plan-record.ts` shows how, including timers and Insert). Note: Nomie's `ListItem` reacts to touch taps, not mouse clicks; in Playwright use `.tap()` on list items.
+
 **Extending stored data**
 - New fields or new paths only; never repurpose or rename existing ones (STORAGE_ARCHITECTURE §2, §7).
 - New log fields: plain JSON values; `NLog` keeps unknown fields, so older versions keep them too.
-- New collections: `createKVStore` / `createArrayStore`, a path in `src/paths.ts`, and a backup round-trip test.
+- New collections: `createKVStore` / `createArrayStore` (or a single-file store with a write queue like `domains/plan/PlanStore.ts`), a path in `src/paths.ts`, and a backup round-trip test. Backups include every storage file automatically; make the shape merge-safe (maps keyed by id, tombstones for deletions).
 - Bulk changes to many logs: book by book inside `LedgerStore.exclusive`, a `safetySnapshot('pre-…')` first on Android, per-book error reporting.
 - No destructive migrations. If old data must be read differently, read both shapes; do not rewrite stored data.
 
