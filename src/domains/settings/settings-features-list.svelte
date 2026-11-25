@@ -29,6 +29,7 @@
   import { isNative } from '../../modules/native/native'
   import { getStatusBarMode, setStatusBarMode } from '../../modules/native/window-mode'
   import { onMount } from 'svelte'
+  import ColorSchemePicker from '../theme/color-scheme-picker.svelte'
 
   const themes: Array<ThemeTypes> = ['light', 'dark', 'auto']
   let hasPin: boolean = $state(false)
@@ -180,6 +181,11 @@
         {/each}
       </ButtonGroup> -->
     </div>
+  </ListItem>
+
+  <ListItem bottomLine={52} title="Color scheme" description="Colors for buttons, tabs, panels and highlights. Works with Light and Dark.">
+    <Avatar slot="left" className="-ml-1 mr-2" emoji="🎨" size={22} />
+    <ColorSchemePicker />
   </ListItem>
 
   {#if isNative()}

@@ -9,6 +9,7 @@ export type StatusBarMode = 'shown' | 'hidden'
 
 type NomieWindowPlugin = {
   appReady(): Promise<void>
+  systemColors(): Promise<{ available: boolean; accent?: string; neutral?: string }>
   getStatusBar(): Promise<{ mode: StatusBarMode }>
   setStatusBar(options: { mode: StatusBarMode }): Promise<{ mode: StatusBarMode }>
 }
@@ -42,5 +43,14 @@ export const notifyAppReady = async (): Promise<void> => {
     await NomieWindow.appReady()
   } catch (e) {
     console.warn('Could not end the launch screen', e)
+  }
+}
+
+/** Android 12+ Material You colours (WindowModePlugin.systemColors); unavailable elsewhere */
+export const readSystemColors = async (): Promise<{ available: boolean; accent?: string; neutral?: string }> => {
+  try {
+    return await NomieWindow.systemColors()
+  } catch (e) {
+    return { available: false }
   }
 }

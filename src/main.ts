@@ -28,6 +28,15 @@ dayjs.extend(dayOfYear)
 import isoWeek from 'dayjs/plugin/isoWeek'
 dayjs.extend(isoWeek)
 
+/* Colour scheme before the first frame (no flash of the default colours) */
+import { applyColorScheme } from './domains/theme/apply-color-scheme'
+import { getRawPrefs } from './domains/preferences/Preferences'
+try {
+  applyColorScheme(getRawPrefs()?.colorScheme)
+} catch (e) {
+  console.error('Color scheme not applied', e)
+}
+
 const app = new NomieApp({
   target: document.body,
 })

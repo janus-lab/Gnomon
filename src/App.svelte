@@ -65,7 +65,8 @@
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
   import { startLifecycle } from './modules/native/lifecycle'
   import { isNative } from './modules/native/native'
-  import { notifyAppReady } from './modules/native/window-mode'
+  import { notifyAppReady, readSystemColors } from './modules/native/window-mode'
+  import { applyColorScheme, refreshSystemColors } from './domains/theme/apply-color-scheme'
 
   
   // initiailze gestures
@@ -146,6 +147,16 @@
 
   const setDocParams = () => {
     setDocumentTheme($Prefs.theme)
+  }
+  // Colour scheme (Settings > Color scheme): independent of the theme above, which
+  // replaces <html>'s classes; the scheme lives in inline variables (theme/apply-color-scheme.ts)
+  $effect(() => {
+    applyColorScheme($Prefs.colorScheme)
+  })
+  // Wallpaper scheme: Android's Material You colours can change with the wallpaper
+  const refreshWallpaperColors = () => {
+    if (!isNative()) return
+    refreshSystemColors(readSystemColors).then(() => applyColorScheme(getRawPrefs()?.colorScheme))
   }
   // TODO: Migrate these away from the method.function name - to just function name
   window.addEventListener('load', async () => {
@@ -250,12 +261,14 @@
     startSnapshotScheduler()
 
     // Save pending edits before the app goes to the background; refresh on return; back button
+    refreshWallpaperColors()
     startLifecycle({
       onResume: () => {
         checkIfNewDay()
         setDocParams()
         // A current position for the first entry after coming back
         if (getRawPrefs().alwaysLocate) warmLocation()
+        refreshWallpaperColors()
       },
     })
 
@@ -318,7 +331,8 @@
 <style lang="postcss" global>
   .bg-primary-gradient,
   .priamry-gradient {
-    @apply bg-gradient-to-tr from-primary-400 via-primary-500 to-indigo-600;
+    @apply bg-gradient-to-tr from-primary-400 via-primary-500;
+    --tw-gradient-to: rgb(var(--nomie-gradient-end));
     text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.24);
   }
 </style>

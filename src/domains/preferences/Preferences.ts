@@ -3,6 +3,7 @@ import type { StorageTypes } from '../../domains/storage/storage'
 import { writable } from 'svelte/store'
 
 import { showToast } from '../../components/toast/ToastStore'
+import type { ColorSchemeId } from '../theme/color-schemes'
 
 export type ThemeTypes = 'dark' | 'light' | 'auto'
 export type PrefsWeekStartTypes = 'sunday' | 'monday'
@@ -33,6 +34,8 @@ export type PreferencesStateType = {
   allBoard?: boolean
   nowBoard?: boolean
   theme?: 'dark' | 'light' | 'auto'
+  /** Colour scheme (domains/theme/color-schemes.ts), independent of theme. Missing = Classic. */
+  colorScheme?: ColorSchemeId
   fontSize?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
   language?: string
   weekStarts?: PrefsWeekStartTypes
@@ -65,6 +68,7 @@ const InitialState: PreferencesStateType = sideStorage.get('state') || {
   nowBoard: false,
   startPage: 'track',
   theme: 'auto',
+  colorScheme: 'classic',
   fontSize: 'md',
   language: 'en-us',
   weekStarts: 'sunday',
