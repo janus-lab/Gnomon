@@ -22,6 +22,18 @@ let changeListeners = {}
 let syncer
 let dbKey = 'nomie6-pouch'
 
+/**
+ * The PouchDB database is opened on first use, not when this module loads.
+ * Only the optional CouchDB sync engine ('pouchdb') uses it; local-only users
+ * never open it, and nothing syncs unless that engine is selected and enabled.
+ */
+let pouchDb: any = null
+const openPouchDb = () =>
+  new PouchDB(dbKey, {
+    auto_compaction: true,
+    ajax: { cache: false },
+  })
+
 export const PouchDBEngine: IStorage = {
   name: 'PouchDB',
   syncValid: false,
@@ -32,10 +44,13 @@ export const PouchDBEngine: IStorage = {
   dbKey: dbKey, // database key
   syncing: false, // is syncing
   syncer: null, // the sync object
-  db: new PouchDB(dbKey, {
-    auto_compaction: true,
-    ajax: { cache: false },
-  }),
+  get db() {
+    if (!pouchDb) pouchDb = openPouchDb()
+    return pouchDb
+  },
+  set db(value) {
+    pouchDb = value
+  },
   basePath(src) {
     return '/'
   },

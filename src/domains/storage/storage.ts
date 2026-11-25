@@ -16,6 +16,7 @@ import { LocalForageEngine } from './engines/localforage/engine.localforage'
 import { NomieServierStorage } from './engines/nomie-server/engine.nomie-server'
 import { PouchDBEngine } from './engines/pouchdb/engine.pouchdb'
 import { SideStore } from './side-storage'
+import { Capacitor } from '@capacitor/core'
 // import { S3Engine } from "./engines/engine.s3";
 
 const STORAGE_TYPE_PATH = 'n6/storage-type'
@@ -68,6 +69,16 @@ export const StorageEngines: Array<StorageEngineType> = [
     advanced: true
   }
 ]
+
+/**
+ * The storage choices offered in setup and settings.
+ * The Android app is local-only for now: the CouchDB and Nomie Server engines
+ * stay in the code (isolated in engines/) but are not offered, so no sync runs
+ * and nobody switches to an engine that hides their local data.
+ * To bring sync back, see docs/STORAGE_ARCHITECTURE.md ("Sync").
+ */
+export const availableStorageEngines = (): Array<StorageEngineType> =>
+  Capacitor.isNativePlatform() ? StorageEngines.filter((e) => e.id === 'local') : StorageEngines
 
 export const getStorageEngineDetails = (id: string): StorageEngineType => {
   return StorageEngines.find((se) => se.id == id)

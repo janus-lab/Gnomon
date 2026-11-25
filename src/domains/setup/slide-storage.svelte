@@ -8,9 +8,9 @@
 
   import { Prefs } from '../preferences/Preferences'
 
-  import { StorageEngines, type StorageTypes } from '../storage/storage'
+  import { availableStorageEngines, type StorageTypes } from '../storage/storage'
 
-  const engines = StorageEngines
+  const engines = availableStorageEngines()
   let selected: StorageTypes = $state($Prefs.storageType)
   let showAdvanced: boolean = $state(false)
 
