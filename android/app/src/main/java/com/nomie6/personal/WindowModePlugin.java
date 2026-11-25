@@ -3,6 +3,7 @@ package com.nomie6.personal;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.view.Window;
 
 import androidx.core.view.WindowCompat;
@@ -63,6 +64,35 @@ public class WindowModePlugin extends Plugin {
     public void appReady(PluginCall call) {
         MainActivity.markWebAppReady();
         call.resolve();
+    }
+
+    /**
+     * Android 12+ system colours (Material You, derived from the wallpaper), for the
+     * Wallpaper colour scheme: { available, accent, neutral } as #rrggbb (tone 500 of
+     * the accent1 and neutral1 palettes). The page builds its own palette from them
+     * (src/domains/theme), so contrast stays under Nomie's control.
+     */
+    @PluginMethod
+    public void systemColors(PluginCall call) {
+        JSObject out = new JSObject();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            out.put("available", false);
+            call.resolve(out);
+            return;
+        }
+        try {
+            Context c = getContext();
+            out.put("accent", hex(c.getColor(android.R.color.system_accent1_500)));
+            out.put("neutral", hex(c.getColor(android.R.color.system_neutral1_500)));
+            out.put("available", true);
+        } catch (Exception e) {
+            out.put("available", false);
+        }
+        call.resolve(out);
+    }
+
+    private static String hex(int color) {
+        return String.format("#%06x", color & 0xFFFFFF);
     }
 
     @PluginMethod
