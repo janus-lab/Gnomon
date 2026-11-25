@@ -125,8 +125,19 @@ describe('Goals!', () => {
   })
 
   test('it should calculate the day scores for a DONTDOIT goal', () => {
+    // calculateScores scores only the days that have entries: the fixture has #coffee on 11 days.
+    // Since 8aa6cca9 the empty days are filled in by the callers (goal-detail/*.svelte call
+    // byDay.backfill), so the backfilled range is checked separately below.
     const scores = CoffeeGoal.calculateScores(usages['#coffee'])
+    expect(scores.length).toBe(11)
+  })
+
+  test('it should score the empty days of a DONTDOIT goal once the day range is backfilled', () => {
+    const backfilled = usages['#coffee'].byDay.backfill()
+    const scores = CoffeeGoal.calculateScores(backfilled)
+    // 2021-03-07 to 2021-04-05 is 30 days; the 19 days without coffee meet the "lte 2" goal
     expect(scores.length).toBeGreaterThan(11)
+    expect(scores.filter((s) => s.actual === 0 && s.success).length).toBeGreaterThan(0)
   })
 
   // test('it should calculate Month Long Goals', () => {
