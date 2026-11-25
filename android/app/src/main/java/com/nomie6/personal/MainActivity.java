@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
 
         registerPlugin(DocumentSaverPlugin.class); // "Save backup to..." (DocumentSaverPlugin.java)
         registerPlugin(WindowModePlugin.class); // Settings > Full screen (WindowModePlugin.java)
+        registerPlugin(LocationPlugin.class); // Location Lookup without the WebView's slow geolocation (LocationPlugin.java)
         clearWebCacheAfterUpdate();
         super.onCreate(savedInstanceState);
         WindowModePlugin.apply(this); // before the page shows: no status bar flash in full screen mode
