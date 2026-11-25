@@ -15,7 +15,8 @@
   import Track from './track.svelte'
   import Timeline from './Timeline.svelte'
   import Goals from './Goals.svelte'
-  import Analytics from './Analytics.svelte'
+  // Analytics (Plotly + pivot tables, about 4.6 MB) loads only when it is opened
+  const loadAnalytics = () => import('./Analytics.svelte')
   import AfterNomie from './AfterNomie.svelte'
   import Tests from './tests/tests.svelte'
   import Uoms from './Uoms.svelte'
@@ -54,7 +55,13 @@
     <Track />
   </Route>
   <Route path="/analytics">
-    <Analytics />
+    {#await loadAnalytics()}
+      <div class="p-6 text-center text-gray-500">Loading analytics…</div>
+    {:then module}
+      <module.default />
+    {:catch error}
+      <div class="p-6 text-center text-red-500">Analytics could not be loaded: {error.message}</div>
+    {/await}
   </Route>
   <Route path="/afternomie">
     <AfterNomie />
