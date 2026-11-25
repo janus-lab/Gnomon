@@ -27,6 +27,9 @@
   import { RunningTimers } from '../tracker/TrackerStore'
   import { GoalScoreStore } from '../../domains/goals/GoalStore'
   import MenuOutline from '../../n-icons/MenuOutline.svelte'
+  import PlanOutline from '../../n-icons/PlanOutline.svelte'
+  import PlanSolid from '../../n-icons/PlanSolid.svelte'
+  import { visibleTabs } from './nav-tabs'
 
   const { className = '' } = $props<{ className?: string }>()
 
@@ -34,8 +37,10 @@
     mounted: false,
   })
 
+  // Sections chosen in Settings → Features → Bottom navigation (More is always shown)
+  let shown = $derived(visibleTabs($Prefs))
   let path: string = $state('/')
-  let page: 'track' | 'dashboard' | 'goals' | 'timeline' | 'history' | undefined = $state(undefined)
+  let page: 'track' | 'dashboard' | 'goals' | 'timeline' | 'history' | 'plan' | undefined = $state(undefined)
 
   $effect(() => {
     state.mounted = true
@@ -50,6 +55,8 @@
         page = 'dashboard'
       } else if (path === '/' && $Prefs.startPage === 'goals') {
         page = 'goals'
+      } else if (path === '/' && $Prefs.startPage === 'plan') {
+        page = 'plan'
       } else if (path === '/' && $Prefs.startPage === 'timeline') {
         page = 'timeline'
       } else if (path === '/' && $Prefs.startPage === 'history') {
@@ -71,12 +78,13 @@
 {#if state.mounted && $Device.width < 900}
   <nav id="app-tabs" class={className}>
     <Container size="sm">
-      <div class="flex items-center w-full justify-items-stretch">
+      <div class="flex items-center w-full justify-items-stretch tabs-count-{shown.length + 1}">
         <!-- <AppTab link={NPaths.routes.history()}  label={Lang.t('tabs.history', 'History')}>
           <IonIcon className="inactive" icon={CalendarOutline} />
           <IonIcon className="active" icon={CalendarSolid} />
         </AppTab> -->
 
+        {#if shown.includes('timeline')}
         <AppTab
           id="timeline"
           className={page == 'timeline' ? 'start-page' : ''}
@@ -86,7 +94,9 @@
           <IonIcon className="inactive" icon={CalendarOutline} />
           <IonIcon className="active" icon={CalendarSolid} />
         </AppTab>
+        {/if}
 
+        {#if shown.includes('dashboard')}
         <AppTab
           id="dashboard"
           className={page == 'dashboard' ? 'start-page' : ''}
@@ -96,7 +106,9 @@
           <IonIcon className="inactive" icon={EaselOutline} />
           <IonIcon className="active" icon={EaselSolid} />
         </AppTab>
+        {/if}
 
+        {#if shown.includes('track')}
         <AppTab
           id="track"
           className={page == 'track' ? 'start-page' : ''}
@@ -109,12 +121,14 @@
             <Dot size={8} className="absolute animate-pulse top-1 bg-red-500 ml-2" />
           {/if}
         </AppTab>
+        {/if}
 
         <!-- <AppTab link={NPaths.routes.analytics()}  label={Lang.t('tabs.analytics', 'Stats')}>
           <IonIcon className="inactive" icon={BarChartOutline} />
           <IonIcon className="active" icon={BarChartSolid} />
         </AppTab> -->
 
+        {#if shown.includes('goals')}
         {#key $GoalScoreStore}
           <AppTab
             id="goals"
@@ -127,6 +141,14 @@
             <IonIcon className="active" icon={RibbonSolid} />
           </AppTab>
         {/key}
+        {/if}
+
+        {#if shown.includes('plan')}
+          <AppTab id="plan" className={page == 'plan' ? 'start-page' : ''} link="/plan" label={Lang.t('tabs.plan', 'Plan')}>
+            <IonIcon className="inactive" icon={PlanOutline} />
+            <IonIcon className="active" icon={PlanSolid} />
+          </AppTab>
+        {/if}
 
         <AppTab id="settings" link={NPaths.routes.settings()} label={Lang.t('general.more', 'More')}>
           <IonIcon className="inactive" icon={MenuOutline} />
@@ -164,6 +186,16 @@
   }
   .tab-wrap a[aria-current='page'] .inactive {
     display: none !important;
+  }
+  /* Six sections on a narrow phone: tighter tabs so labels never wrap or clip */
+  #app-tabs .tabs-count-6 .tab-wrap a {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  @media (max-width: 360px) {
+    #app-tabs .tabs-count-6 .tab-wrap a {
+      font-size: 0.62em;
+    }
   }
   #app-tabs.compact {
     --tab-height: 55px;

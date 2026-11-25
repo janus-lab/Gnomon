@@ -30,6 +30,7 @@
   import { getStatusBarMode, setStatusBarMode } from '../../modules/native/window-mode'
   import { onMount } from 'svelte'
   import ColorSchemePicker from '../theme/color-scheme-picker.svelte'
+  import NavTabsSetting from '../layout/nav-tabs-setting.svelte'
 
   const themes: Array<ThemeTypes> = ['light', 'dark', 'auto']
   let hasPin: boolean = $state(false)
@@ -93,7 +94,7 @@
         on:change={(evt) => {
           $Prefs.startPage = evt.detail.key
         }}
-        options={['track', 'dashboard', 'goals', 'timeline', 'history'].map((t) => {
+        options={['track', 'dashboard', 'goals', 'timeline', 'history', 'plan'].map((t) => {
           return { key: t, value: capitalize(t), selected: $Prefs.startPage == t }
         })}
       />
@@ -186,6 +187,11 @@
   <ListItem bottomLine={52} title="Color scheme" description="Colors for buttons, tabs, panels and highlights. Works with Light and Dark.">
     <Avatar slot="left" className="-ml-1 mr-2" emoji="🎨" size={22} />
     <ColorSchemePicker />
+  </ListItem>
+
+  <ListItem bottomLine={52} title="Bottom navigation" description="Sections shown as tabs. Hidden ones keep their data and stay reachable from More.">
+    <Avatar slot="left" className="-ml-1 mr-2" emoji="🧭" size={22} />
+    <NavTabsSetting />
   </ListItem>
 
   {#if isNative()}

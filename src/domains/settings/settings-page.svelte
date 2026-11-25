@@ -64,6 +64,7 @@
 
   import ChevronDownOutline from '../../n-icons/ChevronDownOutline.svelte'
   import { openLocationModal } from '../locations/LocationStore'
+  import { NAV_TABS, hiddenTabsOf } from '../layout/nav-tabs'
 
   const location = undefined
   const style = undefined
@@ -191,6 +192,15 @@
             <List solo outside>
               <AwardsPreviewList />
             </List>
+
+            <!-- Sections hidden from the bottom navigation stay one tap away -->
+            {#if hiddenTabsOf($Prefs).length}
+              <List solo className="mt-4">
+                {#each NAV_TABS.filter((t) => hiddenTabsOf($Prefs).includes(t.id)) as tab (tab.id)}
+                  <ListItem detail bottomLine={16} on:click={() => navigate(`/${tab.id}`)} title={Lang.t(tab.langKey, tab.label)} />
+                {/each}
+              </List>
+            {/if}
 
             <!-- Sign-in and Register Block  -->
             <List solo className="mt-4">

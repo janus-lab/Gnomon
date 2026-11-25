@@ -3,6 +3,7 @@ import type { StorageTypes } from '../../domains/storage/storage'
 import { writable } from 'svelte/store'
 
 import { showToast } from '../../components/toast/ToastStore'
+import type { NavTabId } from '../layout/nav-tabs'
 import type { ColorSchemeId } from '../theme/color-schemes'
 
 export type ThemeTypes = 'dark' | 'light' | 'auto'
@@ -51,7 +52,9 @@ export type PreferencesStateType = {
   lastBackup?: string
   alwaysLocate?: boolean
   onboarded?: boolean
-  startPage?: 'track' | 'timeline' | 'history' | 'goals' | 'dashboard'
+  startPage?: 'track' | 'timeline' | 'history' | 'goals' | 'dashboard' | 'plan'
+  /** Bottom navigation sections the user hid (layout/nav-tabs.ts). Missing = all shown. More cannot be hidden. */
+  hiddenTabs?: Array<NavTabId>
   ai?: AIConfig
 }
 

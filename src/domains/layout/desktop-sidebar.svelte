@@ -4,6 +4,8 @@
   import EaselOutline from '../../n-icons/EaselOutline.svelte'
 
   import RibbonOutline from '../../n-icons/RibbonOutline.svelte'
+  import PlanOutline from '../../n-icons/PlanOutline.svelte'
+  import PlanSolid from '../../n-icons/PlanSolid.svelte'
 
   import IonIcon from '../../components/icon/ion-icon.svelte'
   import { openUnisearch } from '../../domains/search/UnisearchStore'
@@ -117,6 +119,13 @@
       title: Lang.t('tabs.goals', 'Goals'),
       icon: RibbonOutline,
       activeIcon: RibbonSolid,
+    },
+    {
+      id: 'plan',
+      path: '/plan',
+      title: Lang.t('tabs.plan', 'Plan'),
+      icon: PlanOutline,
+      activeIcon: PlanSolid,
     },
     {
       id: 'analytics',
