@@ -80,6 +80,9 @@ const NPaths = {
     goals() {
       return `goals.json`
     },
+    plan() {
+      return `plan.json` // planner (domains/plan), separate from logs and trackers
+    },
     pivots() {
       return `pivots.json`
     },
