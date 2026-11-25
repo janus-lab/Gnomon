@@ -39,6 +39,7 @@ const KIND = sopt('kind', 'simple')
 const PROFILE = sopt('profile', null)
 const RAPID = !args.includes('--no-rapid')
 const WARM = opt('warm', 0)
+const TRACE = sopt('trace', null)
 const TAG = KIND === 'complex' ? 'meal' : 'coffee'
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }
@@ -119,13 +120,27 @@ if (WARM) {
   }
   await page.waitForTimeout(4000)
 }
-await page.evaluate(() => localStorage.removeItem('nomie-save-timings'))
+await page.evaluate(() => {
+  localStorage.removeItem('nomie-save-timings')
+  // Tap to feedback: from the click event's own time until the frame that shows the
+  // pending badge (builds without the badge report nothing)
+  window.__feedback = []
+  let clickAt = 0
+  document.addEventListener('click', (e) => (clickAt = e.timeStamp), true)
+  new MutationObserver(() => {
+    if (!clickAt || !document.querySelector('.save-badge.pending')) return
+    const from = clickAt
+    clickAt = 0
+    requestAnimationFrame(() => setTimeout(() => window.__feedback.push(performance.now() - from), 0))
+  }).observe(document.body, { childList: true, subtree: true, characterData: true })
+})
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
 if (PROFILE) {
   await cdp.send('Profiler.enable')
   await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
   await cdp.send('Profiler.start')
 }
+if (TRACE) await browser.startTracing(page, { path: TRACE, categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing'] })
 const button = page.locator(`#tracker-${TAG}`).first()
 await button.waitFor({ timeout: 20000 })
 
@@ -148,6 +163,7 @@ for (let i = 0; i < TAPS; i++) {
   saved.push(v.saved)
   await page.waitForTimeout(2600) // let the toast go
 }
+if (TRACE) await browser.stopTracing()
 if (PROFILE) {
   const { profile } = await cdp.send('Profiler.stop')
   fs.writeFileSync(PROFILE, JSON.stringify(profile))
@@ -159,6 +175,7 @@ const idleStart = await taskMs()
 await page.waitForTimeout(5000)
 const idleBusyMs = Math.round((await taskMs()) - idleStart)
 const recorded = await page.evaluate(() => JSON.parse(localStorage.getItem('nomie-save-timings') || '[]'))
+const feedback = await page.evaluate(() => window.__feedback)
 const stat = (a) => {
   const s = [...a].sort((x, y) => x - y)
   return { median: Math.round(s[Math.floor(s.length / 2)]), p95: Math.round(s[Math.min(s.length - 1, Math.ceil(0.95 * s.length) - 1)]) }
@@ -197,6 +214,7 @@ const result = {
       warm: WARM,
       idleBusyMs,
       taps: TAPS,
+      tapToFeedbackPaintedMs: feedback.length ? stat(feedback) : null,
       tapToWriteMs: stat(writes),
       tapToSavedMs: stat(saved),
       appRecordedTotalMs: recorded.length ? stat(recorded.map((r) => r.total)) : null,
