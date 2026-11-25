@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+// AUDIT PROBE — untracked, lives only in the disposable build worktree. Not part of the repo.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.hoisted(() => { (globalThis as any).window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) })
+const mem = vi.hoisted(() => ({ files: new Map<string, any>(), putDelay: 0, puts: [] as string[] }))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+vi.mock('../domains/storage/storage', () => {
+  const S: any = {
+    storageType: () => 'local',
+    list: async () => Array.from(mem.files.keys()),
+    get: async (p: string) => (mem.files.has(p) ? JSON.parse(JSON.stringify(mem.files.get(p))) : null),
+    getStrict: async (p: string) => (mem.files.has(p) ? JSON.parse(JSON.stringify(mem.files.get(p))) : null),
+    put: async (p: string, c: any) => {
+      if (mem.putDelay) await sleep(mem.putDelay)
+      mem.files.set(p, JSON.parse(JSON.stringify(c)))
+      mem.puts.push(p)
+    },
+    delete: async (p: string) => mem.files.delete(p),
+    convertPath: (p: string) => p,
+    local: { get: () => null, put: () => null, remove: () => null },
+  }
+  return { default: S }
+})
+vi.mock('../store/interact', () => ({
+  Interact: { blocker: vi.fn(), stopBlocker: vi.fn(), alert: vi.fn(), error: vi.fn(), confirm: vi.fn(async () => true), confetti: vi.fn() },
+}))
+vi.mock('../components/toast/ToastStore', () => ({ showToast: vi.fn() }))
+vi.mock('../domains/usage/UsageStore', () => ({ UsageStore: { updateSync: vi.fn() }, updateLastUsed: vi.fn(async () => ({})) }))
+vi.mock('../domains/usage/today/TodayStore', () => ({ loadToday: vi.fn() }))
+vi.mock('../domains/ledger/ledger-add-location', () => ({ logAppendLocationIfNeeded: async (l: any) => l }))
+
+import { LedgerStore, saveLog } from '../domains/ledger/LedgerStore'
+import NLog from '../domains/nomie-log/nomie-log'
+import LedgerTools from '../domains/ledger/ledger-tools'
+import Storage from '../domains/storage/storage'
+import { getBookIdFromDate } from '../domains/ledger/ledger-books-to-get'
+import dayjs from 'dayjs'
+
+const bookPath = (d: any) => `data/books/${getBookIdFromDate(d)}`
+
+beforeEach(() => {
+  mem.files.clear()
+  mem.puts = []
+  mem.putDelay = 0
+  LedgerStore.reset()
+})
+
+describe('AUDIT: ledger persistence behaviour', () => {
+  it('P1 deleteLogs resolves before the book write has happened', async () => {
+    const now = new Date()
+    const log = new NLog({ note: 'to delete', end: now.getTime() })
+    mem.files.set(bookPath(now), [log])
+    mem.putDelay = 50
+    const result = await LedgerStore.deleteLogs([log])
+    const writtenAtResolve = mem.puts.length
+    const stillInStorageAtResolve = (mem.files.get(bookPath(now)) || []).length
+    await sleep(120)
+    console.log('P1', { result, writtenAtResolve, stillInStorageAtResolve, writtenLater: mem.puts.length })
+    expect(writtenAtResolve).toBe(0) // documents the bug
+    expect(stillInStorageAtResolve).toBe(1)
+  })
+
+  it('P2 two concurrent saves into the same book: lost update', async () => {
+    const now = Date.now()
+    // the book must already exist in state for _saveLog's guard not to throw
+    mem.files.set(bookPath(now), [new NLog({ note: 'existing', end: now - 1000 })])
+    await LedgerStore.query({ start: dayjs(now).subtract(1, 'day'), end: dayjs(now) })
+    mem.putDelay = 30
+    await Promise.all([saveLog(new NLog({ note: 'A', end: now })), saveLog(new NLog({ note: 'B', end: now }))])
+    const stored = mem.files.get(bookPath(now)).map((l: any) => l.note)
+    console.log('P2 stored notes', stored)
+    expect(stored.length).toBeLessThan(3) // documents the lost update
+  })
+
+  it('P3 first save into a book that is not in state throws (TypeError guard)', async () => {
+    const now = dayjs().add(3, 'month').valueOf()
+    let err: any = null
+    try {
+      await LedgerStore._saveLog(new NLog({ note: 'first in new book', end: now }))
+    } catch (e) {
+      err = e
+    }
+    console.log('P3', err && err.message, 'stored:', mem.files.get(bookPath(now)))
+  })
+
+  it('P4 invalid (empty-note, no-location) logs are dropped when a book is rewritten', async () => {
+    const now = Date.now()
+    const raw = [
+      { _id: 'keep', note: 'ok', end: now },
+      { _id: 'empty', note: '', end: now },
+    ]
+    mem.files.set(bookPath(now), raw)
+    const keep = new NLog(raw[0])
+    keep.note = 'ok edited'
+    await LedgerStore.updateLog(keep, new Date(now))
+    const ids = mem.files.get(bookPath(now)).map((l: any) => l._id)
+    console.log('P4 ids after update', ids)
+    expect(ids).not.toContain('empty')
+  })
+
+  it('P5 unknown fields and offset 0 are not preserved through a rewrite; meta fields are', async () => {
+    const now = Date.now()
+    mem.files.set(bookPath(now), [{ _id: 'x', note: '#mood(3) @bob', end: now, offset: 0, customField: 42 }])
+    const tools = new LedgerTools(Storage, (id: string) => `data/books/${id}`)
+    const book = await tools.getBook(getBookIdFromDate(now))
+    book[0].getMeta()
+    await tools.saveBook(getBookIdFromDate(now), book)
+    const saved = mem.files.get(bookPath(now))[0]
+    console.log('P5 saved keys', Object.keys(saved), 'offset', saved.offset, 'size', JSON.stringify(saved).length)
+    expect(saved.customField).toBeUndefined()
+  })
+
+  it('P6 query cost grows quadratically with the number of logs', async () => {
+    const tools = new LedgerTools(Storage, (id: string) => `data/books/${id}`)
+    const days = 365
+    for (const perDay of [10, 20]) {
+      mem.files.clear()
+      for (let d = 0; d < days; d++) {
+        const t = dayjs().subtract(d, 'day')
+        const p = bookPath(t.valueOf())
+        const arr = mem.files.get(p) || []
+        for (let i = 0; i < perDay; i++) arr.push({ _id: `${d}-${i}`, note: `#mood(${i % 5}) @bob +home`, end: t.valueOf() - i * 60000 })
+        mem.files.set(p, arr)
+      }
+      const t0 = performance.now()
+      const res = await tools.query({ start: dayjs().subtract(days, 'day'), end: dayjs() })
+      console.log(`P6 ${res.logs.length} logs: ${(performance.now() - t0).toFixed(0)} ms`)
+    }
+  })
+})
+describe('AUDIT extra', () => {
+  it('P3b save into an empty book that is not loaded in state, while state has other books', async () => {
+    const now = Date.now()
+    mem.files.clear()
+    mem.files.set(bookPath(now), [new NLog({ note: 'today', end: now })])
+    await LedgerStore.query({ start: dayjs(now).startOf('day'), end: dayjs(now) })
+    const past = dayjs(now).subtract(400, 'day').valueOf()
+    let err: any = null
+    try { await LedgerStore._saveLog(new NLog({ note: 'backdated', end: past })) } catch (e) { err = e }
+    console.log('P3b', err && err.message, 'stored:', JSON.stringify(mem.files.get(bookPath(past)) || null))
+  })
+})
