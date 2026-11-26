@@ -3,7 +3,18 @@
 <script lang="ts">
 
 
-  const { size = 60, unit = 'px', ballTopLeft = '#0068ab', ballTopRight = '#00A4E4', ballBottomLeft = '#2cbdff', ballBottomRight = '#0083d4', style = '', duration = '1s' } = $props()
+  // Colours from the colour scheme (Classic: the same blues as before). 1.5 s per cycle is
+  // Nomie's original pace (the fork had made it 1 s, which looked hurried).
+  const {
+    size = 60,
+    unit = 'px',
+    ballTopLeft = 'rgb(var(--nomie-primary-700))',
+    ballTopRight = 'rgb(var(--nomie-primary))',
+    ballBottomLeft = 'rgb(var(--nomie-primary-400))',
+    ballBottomRight = 'rgb(var(--nomie-primary-600))',
+    style = '',
+    duration = '1.5s',
+  } = $props()
 </script>
 
 <div

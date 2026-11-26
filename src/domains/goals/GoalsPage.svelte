@@ -22,7 +22,7 @@
   } from './GoalStore'
 
   import Empty from '../../components/empty/empty.svelte'
-  import Spinner from '../../components/spinner/spinner.svelte'
+  import Spinner, { PAGE_LOADER_DELAY } from '../../components/spinner/spinner.svelte'
   import ListItem from '../../components/list-item/list-item.svelte'
   import TrackableAvatar from '../../components/avatar/trackable-avatar.svelte'
 
@@ -313,7 +313,7 @@
         </Empty>
       {:else if loading}
         <Empty>
-          <Spinner size={32} />
+          <Spinner size={32} delay={PAGE_LOADER_DELAY} />
         </Empty>
       {/if}
     </List>

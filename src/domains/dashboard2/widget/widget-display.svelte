@@ -15,7 +15,7 @@
   import type { TrackableUsage } from '../../usage/trackable-usage.class'
   import { showWidgetPopmenu, upsertWidget } from '../DashStore'
   import { IncludedTrackableStore } from './types/included-trackable-store'
-  import Spinner from '../../../components/spinner/spinner.svelte'
+  import Spinner, { PAGE_LOADER_DELAY } from '../../../components/spinner/spinner.svelte'
   import type NLog from '../../nomie-log/nomie-log'
   import { MoreVertical } from '../../../components/icon/nicons'
   import IonIcon from '../../../components/icon/ion-icon.svelte'
@@ -241,7 +241,7 @@
     <div class="widget-main">
       {#if !loaded}
         <div class="flex items-center justify-center px-4 py-6 h-28">
-          <Spinner size={32} />
+          <Spinner size={32} delay={PAGE_LOADER_DELAY} />
         </div>
       {:else if usage || logs}
         <WidgetDisplayType {widget} {trackable} {logs} {usage} />

@@ -27,7 +27,7 @@
   import { applyLogChanges, sortNewestFirst } from '../../domains/timeline/timeline-utils'
 
   import Empty from '../../components/empty/empty.svelte'
-  import Spinner from '../../components/spinner/spinner.svelte'
+  import Spinner, { PAGE_LOADER_DELAY } from '../../components/spinner/spinner.svelte'
   import type { IQueryOptions } from '../ledger/ledger-tools'
   import Button from '../../components/button/button.svelte'
 
@@ -267,7 +267,7 @@
     />
   {:else if loading}
     <div class="w-full h-screen -mt-12 flex items-center justify-center">
-      <Spinner size={32} />
+      <Spinner size={32} delay={PAGE_LOADER_DELAY} />
     </div>
   {:else if !loading}
     <Empty>
