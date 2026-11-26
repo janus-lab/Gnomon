@@ -1,6 +1,6 @@
 import { Trackable } from '../../domains/trackable/Trackable.class'
 import { uomFormat } from '../../domains/uom/uom-utils'
-import { normalizeExerciseConfig, type ExerciseConfig } from '../../domains/exercise/exercise-model'
+import { normalizeExerciseConfig, primaryUom, type ExerciseConfig } from '../../domains/exercise/exercise-model'
 import math from '../../utils/math/math'
 import { parseNumber } from '../../utils/parseNumber/parseNumber'
 import nid from '../nid/nid'
@@ -157,8 +157,13 @@ export default class TrackerClass {
     }
 
     // Exercise trackers: which measurements, units, defaults (kept if the type changes back)
-    if (this.type === 'exercise') this.exercise = normalizeExerciseConfig(starter.exercise)
-    else if (starter.exercise) this.exercise = starter.exercise
+    if (this.type === 'exercise') {
+      this.exercise = normalizeExerciseConfig(starter.exercise)
+      // The note value is the exercise's main measurement, so its unit and sum always follow
+      // the config (a Timed exercise saved with uom 'num' showed 70 instead of 1m 10s)
+      this.uom = primaryUom(this.exercise)
+      this.math = 'sum'
+    } else if (starter.exercise) this.exercise = starter.exercise
 
     this.picks = starter.picks || undefined
     this.habitChoice = starter.habitChoice || ["Done","Failed"]

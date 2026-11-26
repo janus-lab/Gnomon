@@ -2,6 +2,7 @@
  * Exercise trackers and workouts: configurations, sets, totals, note text, analytics,
  * workout time from timestamps (pure functions).
  */
+import TrackerClass from '../../modules/tracker/TrackerClass'
 import { describe, expect, it } from 'vitest'
 import {
   cleanSets,
@@ -60,6 +61,23 @@ describe('exercise configurations', () => {
     expect(primaryUom(cycling)).toBe('mile')
     expect(primaryUom(plank)).toBe('timer')
     expect(primaryUom(normalizeExerciseConfig({ measures: ['weight'], weightUnit: 'lb' }))).toBe('pound')
+  })
+})
+
+describe('the tracker shows exercise values in the right unit', () => {
+  it('a Timed exercise stored with uom num (editor bug) reads as a timer: 70 s shows as time, not "70"', () => {
+    const plank = new TrackerClass({ tag: 'plank', type: 'exercise', uom: 'num', math: 'mean', exercise: { measures: ['duration'], sets: true } } as any)
+    expect(plank.uom).toBe('timer')
+    expect(plank.math).toBe('sum')
+    expect(plank.displayValue(70)).toBe(new TrackerClass({ tag: 't', type: 'timer', uom: 'timer' } as any).displayValue(70))
+    expect(plank.displayValue(70)).not.toBe('70')
+    expect(new TrackerClass({ tag: 'run', type: 'exercise', uom: 'num', exercise: { measures: ['distance', 'duration'], sets: false, distanceUnit: 'mi' } } as any).uom).toBe('mile')
+    expect(new TrackerClass({ tag: 'curls', type: 'exercise', uom: 'kg', exercise: { measures: ['reps', 'weight'] } } as any).uom).toBe('reps')
+  })
+  it('other tracker types keep their own unit and math', () => {
+    const water = new TrackerClass({ tag: 'water', type: 'value', uom: 'cup', math: 'mean' } as any)
+    expect([water.uom, water.math]).toEqual(['cup', 'mean'])
+    expect(new TrackerClass({ tag: 'x', type: 'value', uom: 'num', exercise: { measures: ['duration'] } } as any).uom).toBe('num')
   })
 })
 
