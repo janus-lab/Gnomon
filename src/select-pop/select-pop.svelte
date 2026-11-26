@@ -23,6 +23,8 @@ import CheckmarkOutline from '../n-icons/CheckmarkOutline.svelte';
     })
     openPopMenu({
       id,
+      // the setting's name above its choices (the list had no title)
+      title: placeholder,
       buttons,
     })
   }

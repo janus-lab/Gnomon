@@ -40,7 +40,7 @@
     // onClose runs, so a waiting caller gets its answer)
     if (last?.tappable) closeModal(last.id)
   }}
-  class="backdrop2 {last?.transparent ? 'bg-transparent' : 'bg-nnormal'}"
+  class="backdrop2 {$BackdropStore2.every((m) => m.transparent) ? 'bg-transparent' : 'bg-nnormal'}"
 
   style="--zIndex: {zIndex}"
 >

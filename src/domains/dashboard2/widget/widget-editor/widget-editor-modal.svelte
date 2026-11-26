@@ -228,7 +228,8 @@
       close()
     } catch (e) {
       console.error('Save error:', e)
-      Interact.error(e)
+      // a message, not the Error object (it was rendered as an empty or [object Object] box)
+      Interact.error(e?.message || String(e))
     }
   }
 </script>

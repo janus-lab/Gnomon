@@ -7,7 +7,6 @@ import { openModal } from '../../components/backdrop/BackdropStore2'
 import { showToast } from '../../components/toast/ToastStore'
 import { Interact } from '../../store/interact'
 import { Prefs } from '../preferences/Preferences'
-import { wait } from '../../utils/tick/tick'
 import type TrackerClass from '../../modules/tracker/TrackerClass'
 import PlanEditor from './plan-editor.svelte'
 import { updatePlan, PlanStore } from './PlanStore'
@@ -106,19 +105,17 @@ const askScope = (title: string, onlyDay: string, schedule: string, day: () => a
 }
 
 export const changeOccurrence = async (occ: PlanOccurrence, label: string) => {
-  await wait(250)
   const days = describeDays(occ.recurringDays, WEEKDAY_SHORT, get(Prefs).weekStarts)
   askScope(
     `Change ${label}`,
     `Only on ${dayName(occ.date)}`,
     `The schedule (${days})`,
-    () => wait(250).then(() => editDay(occ)),
-    () => wait(250).then(() => editSchedule(occ))
+    () => editDay(occ),
+    () => editSchedule(occ)
   )
 }
 
 export const removeOccurrence = async (occ: PlanOccurrence, label: string) => {
-  await wait(250)
   const days = describeDays(occ.recurringDays, WEEKDAY_SHORT, get(Prefs).weekStarts)
   askScope(
     `Remove ${label}`,
@@ -126,7 +123,6 @@ export const removeOccurrence = async (occ: PlanOccurrence, label: string) => {
     `The whole schedule (${days})`,
     () => updatePlan((plan) => skipOccurrence(plan, occ.activityId, occ.date)).catch(report),
     async () => {
-      await wait(250)
       const ok = await Interact.confirm(
         `Remove ${label} from the plan?`,
         `It is removed from every day (${days}). Logs already recorded stay in Nomie.`,
@@ -159,7 +155,7 @@ export const openOccurrenceMenu = (occ: PlanOccurrence, tracker: TrackerClass | 
   const isToday = occ.date === todayKey()
   const buttons: Array<any> = []
   if (tracker && isToday && !occ.done) {
-    buttons.push({ title: tracker.type === 'timer' && tracker.started ? 'Stop and record' : 'Record', description: recordHint(tracker), click: () => wait(250).then(() => recordFromPlan(occ, tracker, trackables)) })
+    buttons.push({ title: tracker.type === 'timer' && tracker.started ? 'Stop and record' : 'Record', description: recordHint(tracker), click: () => recordFromPlan(occ, tracker, trackables) })
   }
   if (occ.done) {
     buttons.push({
@@ -169,7 +165,7 @@ export const openOccurrenceMenu = (occ: PlanOccurrence, tracker: TrackerClass | 
     })
   }
   if (!tracker) {
-    buttons.push({ title: 'Choose another tracker', description: 'The tracker of this activity is no longer available.', click: () => wait(250).then(() => editSchedule(occ)) })
+    buttons.push({ title: 'Choose another tracker', description: 'The tracker of this activity is no longer available.', click: () => editSchedule(occ) })
   }
   buttons.push({ title: 'Change time or days…', click: () => changeOccurrence(occ, label) })
   if (occ.changed) {

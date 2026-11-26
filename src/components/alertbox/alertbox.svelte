@@ -47,7 +47,7 @@ import Markdown from '../markdown/markdown.svelte'
     methods.onCancel()
   }}
 />
-<div class="alert-dialog-window card" role="alertdialog" aria-modal="true" aria-hidden={!showBase}>
+<div class="alert-dialog-window card" role="alertdialog" aria-modal="true">
   <div class="px-3 pt-3">
     {#if payload.title}
     <h2 role="alert" class="card-title {!hasSlot && !payload.message ? 'message-less' : 'has-message'}">

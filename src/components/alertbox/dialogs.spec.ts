@@ -203,3 +203,20 @@ describe('prompts (round 10)', () => {
     vi.useRealTimers()
   })
 })
+
+describe('the dimmed background (round 10)', () => {
+  it('stays dimmed when a transparent busy screen opens over an editor', async () => {
+    const Backdrop2 = (await import('../backdrop/backdrop2.svelte')).default
+    if (!(Element.prototype as any).animate)
+      (Element.prototype as any).animate = () => ({ cancel() {}, finished: Promise.resolve(), onfinish: null, currentTime: 0 })
+    openModal({ id: 'goal-editor', component: AlertBox, componentProps: { payload: {} } })
+    openModal({ id: 'blocker', component: AlertBox, transparent: true, componentProps: { payload: {} } })
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    const app = mount(Backdrop2, { target })
+    flushSync()
+    const root = target.querySelector('.backdrop2') as HTMLElement
+    expect(root.classList.contains('bg-transparent')).toBe(false)
+    unmount(app)
+  })
+})
