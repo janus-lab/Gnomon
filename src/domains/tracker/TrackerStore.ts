@@ -45,14 +45,19 @@ export const repairPrefixedTrackerKeys = async (trackers: KVStoreState): Promise
 const startStopTimer = async (tracker: TrackerClass, ss: 'start' | 'stop'): Promise<TrackerClass> => {
   let newTracker;
   await TrackerStore.updateSync((trackerMap) => {
-    newTracker = new TrackerClass(trackerMap[tracker.tag])
-    newTracker.timeTracked = trackerMap[tracker.tag].timeTracked || newTracker.default
+    const stored = trackerMap[tracker.tag]
+    newTracker = new TrackerClass(stored)
+    // Time already tracked, else the tracker's default, else zero. Timer trackers have no
+    // default (the editor does not offer one), so this was undefined and Stop computed
+    // undefined + seconds = NaN: the time was lost and stored as null.
+    newTracker.timeTracked = Number(stored.timeTracked) || Number(newTracker.default) || 0
     switch (ss) {
       case 'start':
         newTracker.started = new Date().getTime()
         break
       case 'stop':
-        newTracker.timeTracked += (new Date().getTime() - trackerMap[tracker.tag].started)/1000
+        // Only a running timer adds time (Stop on a stopped timer used to give NaN too)
+        if (stored.started) newTracker.timeTracked += (new Date().getTime() - stored.started) / 1000
         newTracker.started = undefined
     }
     trackerMap[tracker.tag] = newTracker
