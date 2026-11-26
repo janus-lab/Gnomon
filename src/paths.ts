@@ -83,6 +83,9 @@ const NPaths = {
     plan() {
       return `plan.json` // planner (domains/plan), separate from logs and trackers
     },
+    exercise() {
+      return `exercise.json` // workout sessions and exercise settings (domains/exercise); exercise sets live on their logs
+    },
     pivots() {
       return `pivots.json`
     },

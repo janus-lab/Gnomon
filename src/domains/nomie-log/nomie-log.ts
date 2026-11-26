@@ -42,7 +42,7 @@ export type NomieLogType = {
 const DERIVED_KEYS = new Set(['trackers', 'people', 'context', 'pointers', 'duration', 'startDate', 'endDate', '_dirty'])
 
 /** Fields the constructor reads explicitly */
-const HANDLED_KEYS = new Set(['_id', 'note', 'notes', 'start', 'end', 'score', 'lat', 'lng', 'location', 'offset', 'modified', 'source', 'pinned'])
+const HANDLED_KEYS = new Set(['_id', 'note', 'notes', 'start', 'end', 'score', 'lat', 'lng', 'location', 'offset', 'modified', 'source', 'pinned', 'exercise'])
 
 export class NLog {
   public _dirty?: boolean
@@ -58,6 +58,8 @@ export class NLog {
   public modified?: number
   public source?: string
   public pinned?: boolean
+  /** Exercise trackers: the structured sets of this entry (domains/exercise/exercise-model.ts) */
+  public exercise?: any
 
   public trackers: Array<Token>
   public people: Array<Token>
@@ -102,6 +104,9 @@ export class NLog {
 
     // Get the source if provided
     this.source = starter.source || null
+
+    // Exercise sets (plain JSON); only present on exercise entries
+    if (starter.exercise && typeof starter.exercise === 'object') this.exercise = starter.exercise
 
     // Keep any other stored fields (from plugins, the API, imports or newer versions)
     // so rewriting a book never drops data this version does not know about.

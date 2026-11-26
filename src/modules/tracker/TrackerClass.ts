@@ -1,5 +1,6 @@
 import { Trackable } from '../../domains/trackable/Trackable.class'
 import { uomFormat } from '../../domains/uom/uom-utils'
+import { normalizeExerciseConfig, type ExerciseConfig } from '../../domains/exercise/exercise-model'
 import math from '../../utils/math/math'
 import { parseNumber } from '../../utils/parseNumber/parseNumber'
 import nid from '../nid/nid'
@@ -8,7 +9,7 @@ import type { ICondition } from '../scoring/score-tracker'
 import type { Token } from '../tokenizer/lite'
 import type { IFocusUnit } from '../../domains/focus/focus-utils'
 
-export type ITrackerType = 'tick' | 'habit' | 'value' | 'range' | 'picker' | 'note' | 'timer'
+export type ITrackerType = 'tick' | 'habit' | 'value' | 'range' | 'picker' | 'note' | 'timer' | 'exercise'
 export type ITrackerMath = 'sum' | 'mean'
 
 export function toTag(str: string) {
@@ -52,6 +53,7 @@ export type ITracker = {
   started?: number // If its started (and a timer based tracker)
   timeTracked?: number
   picks?: Array<string> // Picks for a Picker type of tracker
+  exercise?: any // Exercise trackers: measurements, units, defaults (domains/exercise)
   focus?: Array<IFocusUnit>
   habitChoice?: Array<string> // i.e, yes/no or done/failed etc
 }
@@ -84,6 +86,7 @@ export default class TrackerClass {
   public started?: number // If its started (and a timer based tracker)
   public timeTracked?: number // amount of time previously tracker if paused (and a timer based tracker)
   public picks?: Array<string> // Picks for a Picker type of tracker
+  public exercise?: ExerciseConfig // Exercise trackers: measurements, units, defaults
   public habitChoice?: Array<string> // i.e, yes/no or done/failed etc
   public _dirty?: boolean
   public focus?: Array<IFocusUnit>
@@ -152,6 +155,10 @@ export default class TrackerClass {
       this.started = starter.started
       this.timeTracked = starter.timeTracked || 0
     }
+
+    // Exercise trackers: which measurements, units, defaults (kept if the type changes back)
+    if (this.type === 'exercise') this.exercise = normalizeExerciseConfig(starter.exercise)
+    else if (starter.exercise) this.exercise = starter.exercise
 
     this.picks = starter.picks || undefined
     this.habitChoice = starter.habitChoice || ["Done","Failed"]

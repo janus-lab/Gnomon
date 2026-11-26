@@ -61,6 +61,15 @@ const types: TrackerTypesConfig = {
     label: Lang.t('tracker.type.timer', 'Timer'),
     description: Lang.t('tracker.type.timer_description', 'Track how long things take.'),
   },
+  exercise: {
+    id: 'exercise',
+    emoji: '🏋️',
+    label: Lang.t('tracker.type.exercise', 'Exercise'),
+    description: Lang.t(
+      'tracker.type.exercise_description',
+      'Sets, reps, weight, time or distance, with your last session filled in. Good for: curls, push-ups, plank, running.'
+    ),
+  },
   note: {
     id: 'note',
     emoji: '🎳',
