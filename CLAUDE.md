@@ -53,6 +53,10 @@ Read `docs/ARCHITECTURE.md` (which file does what), `docs/STORAGE_ARCHITECTURE.m
 | I28 | `KVStore._write` serializes into a new object and never writes serialized copies back into the store state (that dropped every other tracker on the next write) | `store/KVStore.ts` | `store-load-guard.spec.ts` |
 | I29 | Nomie timer: the tracked time is `stored || default || 0` (never undefined) and Stop adds time only for a running timer (it was NaN: the time was lost) | `tracker/TrackerStore.ts` `startStopTimer` | `timer-start-stop.spec.ts` |
 | I30 | The dashboard reads each log's trackables once per load (`indexLogsByTag`), never per widget; `TrackableUsage.backfill` stays linear (key map, first value wins). Widgets for exercise measures use a stand-in trackable (`exercise-widgets.ts`), never a changed tracker | `dashboard-widget-grid.svelte`, `usage-utils.ts`, `trackable-usage.class.ts` | `dashboard-usage-perf.spec.ts` (same results as the old code), `exercise-widgets.spec.ts`, `scripts/profile-dash-goals.mjs` |
+| I31 | Restore "Keep this device" (add-missing) completes `plan.json` / `exercise.json` item by item (`addMissingFile`: activities, sessions, routines, recent); an item on both sides stays the device's, whole. Other files keep the top-level rule (an existing tracker is never completed field by field). Unfinished workouts in a backup are not added | `storage/smart-merge.ts`, `import-export.ts` `writeStorageArchive` | `backup-roundtrip.spec.ts` ("Keep this device": plan and workouts) |
+| I32 | Dialogs: `Interact.alert/confirm/prompt` always resolve (Android back = Cancel = `false`); a prompt's Cancel never returns the typed text. Android back (`handleBackButton`): open menu first, then the top sheet, never the `blocker`. No browser `alert/confirm/prompt` in reachable code | `alertbox/alertbox.svelte`, `store/interact.ts`, `modules/native/lifecycle.ts` | `components/alertbox/dialogs.spec.ts` |
+| I33 | A running workout ends from elsewhere only on its Timer's tag **with a value** (`#tag(seconds)`) on a log ending after its start (renamed tag included); its Timer is then reset. While a Timer runs a workout its input offers no Insert. Every entry path keeps `log.exercise` (tap, Streak/Calendar, Plan); long press on an Exercise tracker opens its logger; long press on a Timer saves its whole time and resets it | `exercise/ExerciseStore.ts` `timerLogSaved`, `tracker/input/input-modal.svelte`, `steak/StreakStore.ts`, `modules/tracker/tracker-utils.ts` | `exercise-flow.spec.ts` (routines), `modules/tracker/tracker-long-press.spec.ts` |
+| I34 | Touch UI: no tap highlight (`html`, inherited); focus rings only `focus-visible:`; `:hover` only inside `@media (hover: hover)` (`postcss.config.js` does it, never undo); every tappable thing has a pressed state (Nomie `Button`, or the shared list in `main.css`); `disabled:` does not exist here (plain CSS). Popups use Nomie's frames: tracker input = `ToolbarGrid` header (title, ⋮) + `tracker-input-footer` (Close, centred `.action-button`); editors = `ToolbarGrid` header Cancel · title · Save, no footer. Sheets are placed by `backdrop2` (never add safe-area padding inside one). Section headers: `ToolbarGrid` like Goals. Page loads: `<Spinner delay={PAGE_LOADER_DELAY}>` | `style/main.css`, `postcss.config.js`, `components/backdrop/backdrop2.svelte`, `components/spinner/spinner.svelte` | `scripts/ui-sweep.mjs` (exit 1 on native dialogs, errors, overflow, sheets in the inset, covered pill), `track-tabs-check.mjs` |
 
 ## Where things are
 
@@ -64,7 +68,9 @@ Read `docs/ARCHITECTURE.md` (which file does what), `docs/STORAGE_ARCHITECTURE.m
 | Log model | `src/domains/nomie-log/nomie-log.ts` (`NLog`) |
 | Trackers, people, context, pointers | `src/domains/trackable/TrackableStore.ts`, `src/domains/tracker/TrackerStore.ts`, `src/store/KVStore.ts`, `src/store/ArrayStore.ts` |
 | Capture box | `src/domains/capture-log/` (`capture-log.svelte`, `CaptureLogStore.ts`, `capture-save.ts`, `capture-draft.ts`) |
-| Backup, restore, import | `src/domains/storage/import-export.ts`, `smart-merge.ts`, `src/domains/backup/` |
+| Backup, restore, import | `src/domains/storage/import-export.ts`, `smart-merge.ts` (`addMissingFile` for plan/exercise), `src/domains/backup/` |
+| Dialogs, popups, back button | `src/store/interact.ts`, `src/components/alertbox/`, `src/components/backdrop/` (`backdrop2.svelte` places every sheet), `src/components/pop-menu/`, `src/components/menu/`, `src/modules/native/lifecycle.ts` (`handleBackButton`) |
+| Touch styling | `src/style/main.css` (tap highlight, shared pressed/disabled states), `postcss.config.js` (hover only where hover exists), `src/components/spinner/` (`PAGE_LOADER_DELAY`) |
 | Android only | `src/modules/native/` (files, share, lifecycle, service-worker removal), `src/domains/backup/snapshot*.ts`, `android/`, `capacitor.config.ts` |
 | Preferences | `src/domains/preferences/Preferences.ts` (localStorage `data/localDB/preferences`) |
 | Routes | `src/routes/routes.svelte` (Analytics is lazy-loaded) |
@@ -94,7 +100,8 @@ PLAYWRIGHT_BROWSERS_PATH=… node scripts/plan-check.mjs dist --out /tmp/plan  #
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/exercise-check.mjs dist --out /tmp/ex  # Exercise logger, stopwatch, workouts, routines, live Timer, Stats, editor, Dash widgets
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-dash-goals.mjs dist --runs 3 --throttle 4  # Dash (12 widgets) and Goals opening, 8,760 logs
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/theme-shots.mjs dist --out /tmp/shots  # every colour scheme x Light/Dark, contact sheets
-PLAYWRIGHT_BROWSERS_PATH=… node scripts/track-tabs-check.mjs dist # Track tabs: switching time, swipes, 12 checks
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/track-tabs-check.mjs dist # Track tabs: switching time, swipes, the title following a swipe, 16 checks
+PLAYWRIGHT_BROWSERS_PATH=… node scripts/ui-sweep.mjs dist --theme light|dark --insets 40,24 --out /tmp/ui  # every section and popup: contrast, overflow, native dialogs, sheets vs gesture bar, workout pill; screenshots
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-views.mjs dist --dataset clean|inflated  # Timeline/Track opening
 ```
 

@@ -99,4 +99,5 @@ Keep a worktree of the previous preview as the baseline (`git worktree add ../ba
 - [ ] Build, smoke test (and layout check / tabs check where relevant) green
 - [ ] Performance measured if relevant, before and after
 - [ ] versionCode raised; APK package, signer and SHA-256 checked
+- [ ] UI (CLAUDE.md I34): Nomie frames for popups and section headers; a pressed state for every new button (Nomie `Button`, or add the class to the shared list in `main.css`); no `disabled:`/`hover`-only affordances; colours from tokens; `Interact` dialogs, never the browser's; page loaders with `delay={PAGE_LOADER_DELAY}`; `ui-sweep.mjs` (both themes, `--insets 40,24`) passes and its screenshots look right
 - [ ] Docs and TESTING.md device checks updated; tested vs untested stated plainly

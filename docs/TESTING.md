@@ -4,7 +4,7 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (91 files, 603 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (93 files, 626 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
@@ -14,7 +14,8 @@
 | `node scripts/exercise-check.mjs dist [--out dir]` | Exercise trackers: 46 checks read from storage: logger from Track (defaults, per-set edits, Add set, previous session), running, normal tracker unchanged, quick workout with its Time tracker running live (start, pause, restart, finish = one log, timer reset), routine created in its editor (new Timer tracker, exercises in order), started (its button counts on Track), exercise logged from its list, stopped with the Timer's own Stop + Save (ends the workout, one log), Workout tab, Timeline sets, Stats section, tracker editor (Weights, lb; Timed stores a time unit; 1:10 timed with the stopwatch shows as time), Dash widgets (top weight, volume chart, plain value unchanged, Workouts); Light/Dark screenshots | Any change in `domains/exercise/`, tracker input, tracker editor, timers or widgets |
 | `node scripts/profile-dash-goals.mjs dist [--runs 3] [--throttle 4]` | Opening Dash (12 widgets) and Goals (8 goals) over 8,760 logs: time until every widget/goal shows, main-thread busy time. Desktop Chromium, CPU throttled: not phone numbers | Dashboard, widgets, usage, goals |
 | `node scripts/theme-shots.mjs dist [--out dir] [--schemes a,b] [--modes light,dark] [--no-boards]` | Screenshots of Track, Timeline, Settings and the input dialog in every colour scheme and mode, plus contact sheets per screen | Any UI or colour change (compare Classic with the previous build: it must not change) |
-| `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press (12 checks) | Track, board, button, gesture changes |
+| `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press, the title changes in the frame the next tab is half in view (not after the snap), a drag past halfway and back changes nothing (16 checks) | Track, board, button, gesture changes |
+| `node scripts/ui-sweep.mjs dist --theme light\|dark [--insets 40,24] [--out dir] [--only a,b]` | Seeds every tracker type, history, a dashboard, goals, a plan and a routine; opens every section and its popups (inputs, logger, menus, confirm, editors, search, a running workout): low-contrast text (reported), overflow, native browser dialogs, page errors, sheets in the gesture-bar inset, a covered workout pill (these fail); a screenshot per state | Any UI change, before every release, in both themes |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
 
@@ -46,6 +47,8 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/domains/exercise/exercise-widgets.spec.ts` | Dash measures: only what the exercise measures, top weight heaviest per day and converted from lb, volume/sets sums, pace average, typed entries ignored, tracker unchanged; Workouts widget counts, durations without pauses, routine filter, empty range |
 | `src/domains/tracker/timer-start-stop.spec.ts` | Nomie timer: Stop keeps the time of a timer without default (was NaN), resume adds, reset clears, default kept, Stop when not running changes nothing |
 | `src/domains/usage/dashboard-usage-perf.spec.ts` | Dashboard speed fixes give the old results: logs per tag = old per-widget filter, usage identical, backfill identical (days, weeks, repeated keys), a year filled quickly |
+| `src/components/alertbox/dialogs.spec.ts` | Prompt Cancel answers false (not the typed text); Interact alert/confirm/prompt resolve on Android back; OK still wins; back closes a drop-down or header menu first, never the busy blocker, else goes back |
+| `src/modules/tracker/tracker-long-press.spec.ts` | Long press: Exercise opens its logger, a running Timer saves its whole time and resets, declining keeps it; Streak/Calendar keep an exercise's sets, closing saves nothing |
 | `src/store/store-load-guard.spec.ts` | KV/Array stores: no writes after a failed load; several writes in a row keep every item (the lost-trackers bug) |
 | `src/domains/plan/plan-schedule.spec.ts`, `plan-store.spec.ts`, `plan-record.spec.ts`, `src/domains/layout/nav-tabs.spec.ts` | Planner: recurrence, one-day vs schedule edits/removals, overlaps, midnight, DST; plan.json survives restarts, concurrent edits all kept, failed writes change nothing, unreadable file never replaced, backups contain it and restore it, older backups leave it, merges keep removals; recording each tracker type through the real input and save path, never marked done without a stored log, no duplicate on double tap; navigation sections hidden/shown, More always shown |
 | `src/domains/theme/color-schemes.spec.ts`, `apply-color-scheme.spec.ts`, `src/modules/native/android-system-colors.spec.ts` | Classic equals the previous palette (and main.css); contrast in every scheme and mode, also for extreme wallpapers; scheme and Light/Dark independent both ways; choice survives a restart and is in backups; picker stores the choice; Wallpaper falls back to Classic |
@@ -93,6 +96,7 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | | 6.8.0-android.6-preview | | | |
 | | 6.8.0-android.7-preview | | | |
 | | 6.8.0-android.8-preview | | | |
+| | 6.8.0-android.9-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -303,3 +307,34 @@ Install over Preview 7 (or earlier). Do not uninstall.
 | Open Goals, 8 goals | 1,140 ms (a fixed 1 s wait) | 116 ms |
 
 Phone numbers unknown until R2/R3.
+
+## 13. Round 9 checklist (6.8.0-android.9): polish, no new features
+
+Install over Preview 8. Do not uninstall. Each check in Light and in Dark where it is about looks.
+
+| # | Check | Pass when |
+|---|---|---|
+| P1 | Track tabs | Swipe between tabs slowly and quickly: the highlighted title changes as the next tab passes the middle, not after it has landed. Drag halfway and back: nothing changes |
+| P2 | Tap feedback | Tap the round ▾ button top left on Track, tab titles, tracker buttons, Plan/Workout buttons, dialog buttons, menu rows: no blue rectangle anywhere; each gives its own press (shrinks or darkens); nothing stays grey or ringed after the finger lifts |
+| P3 | Loaders | Open Timeline, Dash, Goals, Plan, Workout: content appears without the blue loader when it is quick; when the loader shows it fades in and turns calmly (1.5 s per cycle, not hurried). In another colour scheme it has the scheme's colours |
+| P4 | Headers | Goals, Plan and Workout have the same kind of header (title centred; Plan: + left, Now/Today right) |
+| P5 | Popups | A Number tracker's input and an Exercise tracker's logger look alike (title centred with ⋮, Close left, Save centred). Plan and routine editors: Cancel · title · Save at the top, like the widget and goal editors |
+| P6 | Gesture bar | Every popup that rises from the bottom ends above the gesture bar / navigation buttons |
+| P7 | Add menu | Track → ▾: every item down to Search Nomie is visible; nothing cut in half |
+| P8 | Workout pill | Start a routine, go to Track: the running time pill sits above the note box and opens Workout when tapped |
+| P9 | Dialogs | Track → ▾ → Add New Tab → type a name → Cancel: no tab is created. Workout → Finish → Android back: the dialog closes and the buttons still work. Any confirm: Cancel grey, the action blue |
+| P10 | Back with a menu open | Open the ▾ menu (or a widget's ⋮) and press back: only the menu closes |
+| P11 | Timer and workout | During a routine, save a note "after #<timer tag>" (no value): the workout keeps running. Open the routine's Timer from its button: a line says it runs the workout and there is no Insert |
+| P12 | Exercise everywhere | Long-press an Exercise tracker: its logger opens. Log an exercise from its Streak or Calendar ("track on this day"): its sets show in Timeline and in its Stats |
+| P13 | Restore | Settings → restore a backup made before you added a routine or a plan activity, answer "Keep this device": the backup's routines, past workouts and plan activities are back; yours unchanged |
+| P14 | Emoji | Tracker editor → its look → tap the big emoji: Nomie's own dialog, not a system one |
+
+## 13b. Measured in round 9 (sandbox, desktop Chromium, not on a device)
+
+| What | Preview 8 | Now |
+|---|---|---|
+| Track swipe: next tab half in view → its title selected | 610–635 ms later (after the snap animation; the same with or without CPU throttling) | the same frame |
+| Bottom sheets with a 24 px gesture bar (905 px screen) | end at 887 px (inside the bar) | end at 863 px |
+| Running-workout pill on Track | behind the note box (not tappable) | above it |
+| Track ▾ menu | capped at 445 px: last item cut, Search hidden | all items |
+| Tab labels at 360 px wide | "Timeline" cut at the edge | fit |

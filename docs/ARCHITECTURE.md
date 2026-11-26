@@ -101,7 +101,7 @@ no position known yet? → one new fix in the background → LedgerStore.addLoca
 - **Boards** (`domains/board/UniboardStore.ts`): saved boards in `boards.json` plus built-in `_all`, `_people`, `_context`; `main` is kept in sync with all trackers and placed last. `ActiveBoard` derives from `UniboardStore.activeId`; `setActiveBoard(board, immediate)`.
 - **Pager** (`components/board-swiper/board-swiper.svelte`): native horizontal scrolling with scroll snap, one tab per swipe. The tab in view is read on `scrollend` and reported with `onIndex`; the pager follows the `index` prop (tab taps) at once and never while a finger is down.
 - **Which tabs are rendered** (`Uniboard.svelte`): the tab in view, its neighbours after it painted, and the 4 most recently visited (`KEEP_MOUNTED`). Off-screen tabs: `content-visibility: auto`, max one screen high. Lists come from `board-trackables.ts` (cached).
-- **Tab strip** (`components/board-tabs/board-tabs.svelte`): keeps the selected title in view.
+- **Tab strip** (`components/board-tabs/board-tabs.svelte`): keeps the selected title in view. While a swipe moves, the pager reports the tab more than half in view (`onPreview` → `BoardInView`) and the strip selects it at once; the active board itself still changes when scrolling ends (`onIndex`).
 - **Buttons and long press** (`components/button/button.svelte`, `modules/svelte-actions/long-press.ts`): long press = 251 ms, 9 px. Do not add gesture libraries that set `touch-action` on buttons (CLAUDE.md I18).
 
 ## 7. Styling
@@ -116,6 +116,14 @@ no position known yet? → one new fix in the background → LedgerStore.addLoca
   - Adding a scheme: one entry in `COLOR_SCHEMES` with a seed; the contrast tests cover it automatically.
 - Tracker colours come from each tracker and are not themed. Status colours (success green, error red, goal states) stay fixed.
 - Animations: only `transform` and `opacity` for anything that repeats or runs during saves (CLAUDE.md I20).
+
+### Touch and popups (round 9)
+
+- **Touch**: no browser tap highlight (`html { -webkit-tap-highlight-color: transparent }`); focus rings use `focus-visible:` (keyboard only); every `:hover` rule is wrapped in `@media (hover: hover)` by a small PostCSS step (`postcss.config.js`), so nothing sticks after a tap. Pressed states: Nomie's `Button` (`.nbtn:active`), list rows, pop menus, and one shared rule in `main.css` for the plain buttons of Plan, Workout and the exercise screens (also their `:disabled`).
+- **Popups**: one stack (`BackdropStore2` + `backdrop2.svelte`). Bottom sheets sit above the gesture bar (`.modal-bottom`), centre and full-screen ones inside both safe areas. Frames: a tracker input (Nomie's or the exercise logger) has the `ToolbarGrid` header (name, ⋮) and the `tracker-input-footer` (Close, centred Save); an editor has the header Cancel · title · Save (widget, goal, tracker, plan, routine). Dialogs are `Interact.alert/confirm/prompt` (Cancel neutral, the action in the accent colour); they resolve on Android back.
+- **Android back** (`handleBackButton`): an open menu, then the top sheet (never the busy blocker), then back in the app, then to the background.
+- **Loading**: page loads (Timeline, Dash widgets, Goals, Plan, Workout, Track at start) use `<Spinner delay={PAGE_LOADER_DELAY}>` (400 ms, then a fade): a quick load shows nothing, like the sections that are instant. Nomie's loader runs at its original 1.5 s per cycle in the scheme's colours.
+- **Workout pill**: placed 10 px above the measured bottom bar (note box + tabs).
 
 ## 8. Android and Capacitor
 
