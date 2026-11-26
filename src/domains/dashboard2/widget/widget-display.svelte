@@ -201,6 +201,9 @@
             <span style="color: {trackable.color}; font-size: 0.9rem; font-weight: bold;">|</span>
           {/if}
           <TrackablePill hideValue size={30} transparent {trackable} on:click={widgetActions} />
+          {#if usage?.metric && widget.data?.exerciseMetric}
+            <span class="text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap" data-widget-metric>{usage.trackable.label.split(' · ').pop()}</span>
+          {/if}
         </div>
         {#if includedTrackable && ['barchart', 'linechart'].includes(widget.type)}
           <div class="flex items-center gap-1">

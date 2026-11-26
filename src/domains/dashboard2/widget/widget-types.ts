@@ -1,3 +1,4 @@
+import BarbellOutline from '../../../n-icons/BarbellOutline.svelte'
 import {
   BarChartSolid,
   CalendarOutline,
@@ -46,6 +47,9 @@ export const getWidgetTypes = ($PluginStore:Array<PluginClass>):Array<IWidgetTyp
     return allWidgetTypes;
 }
 
+
+/** Widget types that can show another measure of an Exercise tracker (widget.data.exerciseMetric) */
+export const EXERCISE_METRIC_WIDGETS = ['value', 'barchart', 'linechart', 'min-max']
 
 export const widgetTypes: Array<IWidgetType> = [
   {
@@ -151,6 +155,14 @@ export const widgetTypes: Array<IWidgetType> = [
     optional: ['cond-style'],
     image: '/images/widget-types/last-used.svg',
     icon: CalendarOutline,
+  },
+  {
+    label: 'Workouts',
+    id: 'workouts',
+    requires: ['timeframe'],
+    optional: ['routine'],
+    image: '/images/widget-types/bar-chart.svg',
+    icon: BarbellOutline,
   },
   {
     label: 'Just Text',

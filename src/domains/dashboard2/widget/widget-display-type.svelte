@@ -16,6 +16,7 @@
   import WidgetTodos from './types/widget-todos.svelte';
   import WidgetPlugin from './types/widget-plugin.svelte';
   import WidgetInsight from './types/widget-insights.svelte';
+  import WidgetWorkouts from './types/widget-workouts.svelte'
 
   import type { WidgetClass } from './widget-class'
   import type { Trackable } from '../../trackable/Trackable.class'
@@ -53,16 +54,19 @@
   })
 
   $effect(() => {
-    if (trackable && usage) {
+    // An exercise measure (top weight, volume…) brings its own stand-in trackable: keep it
+    if (trackable && usage && !usage.metric) {
       usage.trackable = trackable || $TrackableStore?.trackables[usage.trackable.tag] || usage.trackable
     }
   })
+  // Values of an exercise measure are formatted with the measure's unit, not the tracker's
+  const shown = $derived(usage?.metric ? usage.trackable : trackable)
 </script>
 {#if widget}
   {#if ['barchart', 'linechart'].indexOf(widget.type) > -1 && usage}
-  <WidgetBarChart {trackable} {widget} {usage} />
+  <WidgetBarChart trackable={shown} {widget} {usage} />
   {:else if widget.type == 'value'}
-  <WidgetValue {widget} {trackable} {usage} />
+  <WidgetValue {widget} trackable={shown} {usage} />
   {:else if widget.type == 'note' && usage}
   <WidgetNote {widget} {trackable} {usage} />
   {:else if widget.type == 'what-time'}
@@ -74,7 +78,9 @@
   {:else if widget.type == 'positivity'}
   <WidgetPositivityPie {widget} {trackable} {logs} {usage} />
   {:else if widget.type == 'min-max' && usage}
-  <WidgetMinMax {widget} {trackable} {usage} />
+  <WidgetMinMax {widget} trackable={shown} {usage} />
+  {:else if widget.type == 'workouts'}
+  <WidgetWorkouts {widget} {usage} />
   {:else if widget.type == 'map' && usage}
   <WidgetMap {widget} {trackable} {usage} />
   {:else if widget.type == 'streak' && usage}

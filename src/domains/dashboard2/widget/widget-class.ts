@@ -153,6 +153,7 @@ export class WidgetClass {
       // Map of widget type IDs to display labels
       const typeLabels: Record<string, string> = {
         'insight': 'Nomie Insights',
+        'workouts': 'Workouts',
         'barchart': 'Bar Chart',
         'linechart': 'Line Chart',
         'value': 'Display Value',

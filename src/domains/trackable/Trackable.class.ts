@@ -322,6 +322,8 @@ export class Trackable {
   tallyValues(values: Array<number>): number {
     const filtered = values.filter((v: any) => !isNaN(v))
     if (this.tracker?.math === 'mean') return math.average(filtered)
+    // 'max' only exists for stand-in trackers of exercise widgets (heaviest set per day)
+    if ((this.tracker?.math as string) === 'max') return filtered.length ? Math.max(...filtered) : 0
     return math.sum(filtered)
   }
 

@@ -18,6 +18,11 @@
   import { WidgetClass } from './widget/widget-class'
   import type NLog from '../nomie-log/nomie-log'
   import WidgetDisplay from './widget/widget-display.svelte'
+  import { EXERCISE_METRIC_WIDGETS } from './widget/widget-types'
+  import { exerciseMetricUsage, workoutsSummary, workoutsTrackable } from '../exercise/exercise-widgets'
+  import { loadExercise } from '../exercise/ExerciseStore'
+  import { resolveTracker, trackerIndex } from '../plan/plan-trackers'
+  import { TrackerStore } from '../tracker/TrackerStore'
 
   const { dashboard, showDate = false } = $props<{
     dashboard: DashboardClass
@@ -82,6 +87,12 @@
     logs = queried
     // Each log's trackables are read once for the whole dashboard, not once per widget
     const logsByTag = indexLogsByTag(queried)
+    // Workouts widgets read exercise.json (loaded once, usually already in memory)
+    let exerciseFile: any
+    if (dashboardWidgets.some((w) => w.type === 'workouts')) {
+      exerciseFile = await loadExercise().catch(() => undefined)
+      if (run !== loadRun) return
+    }
 
     // Loop over dashboard widgets
     let newWidgets = dashboardWidgets.map((widget, index) => {
@@ -103,7 +114,12 @@
 
         // Generate Usage Map
         const usageMap = logsToTrackableUsage(filteredLogs, { trackables: trackables })
-        const usage = usageMap[trackable.tag] ? new TrackableUsage(usageMap[trackable.tag]) : undefined
+        let usage = usageMap[trackable.tag] ? new TrackableUsage(usageMap[trackable.tag]) : undefined
+        // An Exercise tracker can show another measure than its note value (top weight, volume…)
+        const metric = widgetInstance.data?.exerciseMetric
+        if (metric && trackable?.tracker?.type === 'exercise' && EXERCISE_METRIC_WIDGETS.includes(widgetInstance.type)) {
+          usage = exerciseMetricUsage(filteredLogs, trackable.tracker, metric)
+        }
 
         return {
           id: widget.id,
@@ -119,11 +135,22 @@
           end: widgetInstance.getEndDate($Prefs.weekStarts),
         })
 
+        let usage: TrackableUsage | undefined = undefined
+        if (widgetInstance.type === 'workouts' && exerciseFile) {
+          const routine = widgetInstance.data?.routineId ? exerciseFile.routines?.[widgetInstance.data.routineId] : undefined
+          const timer = routine ? resolveTracker({ trackerId: routine.timer.trackerId, trackerTag: routine.timer.tag }, trackerIndex($TrackerStore as any)) : undefined
+          const summary = workoutsSummary(
+            exerciseFile,
+            { start: widgetInstance.getStartDate($Prefs.weekStarts).valueOf(), end: widgetInstance.getEndDate($Prefs.weekStarts).valueOf() },
+            { routineId: routine?.id, trackable: workoutsTrackable(timer?.label || (routine ? 'Routine' : 'Workouts'), timer?.color, timer?.emoji) }
+          )
+          usage = summary.usage // undefined when there were none: the widget says so
+        }
         return {
           widget: widgetInstance,
           id: widgetInstance.id,
           trackable: undefined,
-          usage: undefined,
+          usage,
           logs: filteredLogs,
           hash,
         }

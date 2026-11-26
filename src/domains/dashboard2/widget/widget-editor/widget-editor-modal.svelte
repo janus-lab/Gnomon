@@ -22,6 +22,13 @@
   import TrackablePill from '../../../trackable/trackable-pill.svelte'
   import { TrackableStore } from '../../../trackable/TrackableStore'
   import { trackableToToken } from '../../../trackable/trackable-utils'
+  import { EXERCISE_METRIC_WIDGETS } from '../widget-types'
+  import { widgetMetricsFor } from '../../../exercise/exercise-widgets'
+  import { normalizeExerciseConfig, primaryMeasure } from '../../../exercise/exercise-model'
+  import { ExerciseStore, loadExercise } from '../../../exercise/ExerciseStore'
+  import { routineList } from '../../../exercise/workout-model'
+  import { resolveTracker, trackerIndex } from '../../../plan/plan-trackers'
+  import { TrackerStore } from '../../../tracker/TrackerStore'
   import { upsertWidget } from '../../DashStore'
   import { WidgetClass } from '../widget-class'
   import { timeFrames } from '../widget-timeframe'
@@ -44,6 +51,32 @@
   let processedWidgetId = $state<string | undefined>(undefined)
 
   const { props, id } = $props()
+
+  // Exercise trackers: what the widget shows (the note value by default, or another measure)
+  const widgetTracker = $derived(
+    editingWidget?.token?.type === 'tracker' ? (tokenToTrackable(editingWidget.token, $TrackableStore.trackables) as any)?.tracker : undefined
+  )
+  const exerciseOptions = $derived(
+    widgetTracker?.type === 'exercise' && EXERCISE_METRIC_WIDGETS.includes(editingWidget?.type || '') ? widgetMetricsFor(normalizeExerciseConfig(widgetTracker.exercise)) : []
+  )
+  const MAIN: Record<string, string> = { reps: 'total reps', distance: 'distance', duration: 'time', weight: 'weight' }
+  const exerciseMain = $derived(widgetTracker?.type === 'exercise' ? `Main value (${MAIN[primaryMeasure(normalizeExerciseConfig(widgetTracker.exercise))]})` : '')
+  const workoutRoutines = $derived(
+    routineList($ExerciseStore.file).map((r) => {
+      const t = resolveTracker({ trackerId: r.timer.trackerId, trackerTag: r.timer.tag }, trackerIndex($TrackerStore as any))
+      return { id: r.id, label: t ? `${t.emoji || ''} ${t.label}`.trim() : 'Routine' }
+    })
+  )
+  $effect(() => {
+    if (editingWidget?.type === 'workouts') loadExercise().catch(() => undefined)
+  })
+  const setWidgetData = (key: string, value: any) => {
+    if (!editingWidget) return
+    const data = { ...(editingWidget.data || {}) }
+    if (value === undefined) delete data[key]
+    else data[key] = value
+    editingWidget.data = data
+  }
 
   let conditionalStyling = $state(false)
   let canSave = $state(false)
@@ -322,6 +355,24 @@
             </div>
           </ListItem>
         {/if}
+      {#if exerciseOptions.length}
+        <Divider left={18} />
+        <Input listItem type="select" label="Show" value={editingWidget.data?.exerciseMetric || ''} on:change={(e) => setWidgetData('exerciseMetric', e.detail || undefined)}>
+          <option value="">{exerciseMain}</option>
+          {#each exerciseOptions as m (m.id)}
+            <option value={m.id}>{m.label}</option>
+          {/each}
+        </Input>
+      {/if}
+      {#if editingWidget?.type == 'workouts'}
+        <Divider left={18} />
+        <Input listItem type="select" label="Routine" value={editingWidget.data?.routineId || ''} on:change={(e) => setWidgetData('routineId', e.detail || undefined)}>
+          <option value="">All workouts</option>
+          {#each workoutRoutines as r (r.id)}
+            <option value={r.id}>{r.label}</option>
+          {/each}
+        </Input>
+      {/if}
       {#if editingWidget?.type == "pointer"}
         <Divider left={18} />
         <ListItem>
