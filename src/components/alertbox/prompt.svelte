@@ -13,6 +13,19 @@
   }
 
   const { id, payload } = $props()
+
+  /**
+   * The field is ready to type in when the prompt opens (it used to need a tap first).
+   * After the sheet's opening motion. select: a value that is there (a name to change)
+   * is selected, so typing replaces it.
+   */
+  const focusOnOpen = (node: HTMLInputElement | HTMLTextAreaElement, select = false) => {
+    const t = setTimeout(() => {
+      node.focus({ preventScroll: true })
+      if (select && node.value) node.select()
+    }, 100)
+    return { destroy: () => clearTimeout(t) }
+  }
 </script>
 
 <Alertbox {id} {payload}>
@@ -25,6 +38,7 @@
         bind:value={payload.value}
         class="mt-2 form-control"
         style="min-height:200px;"
+        use:focusOnOpen
       />
     {:else if payload.valueType == 'number'}
       <input
@@ -40,9 +54,10 @@
         }}
         placeholder={payload.placeholder}
         bind:value={payload.value}
-        on:focus={this.select}
+        on:focus={(evt) => evt.currentTarget.select()}
         type="number"
         class="h-10 mt-2 form-control stiff"
+        use:focusOnOpen
       />
     {:else if payload.valueType == 'datetime'}
       <DateTimeBar
@@ -66,6 +81,7 @@
         placeholder={payload.placeholder}
         bind:value={payload.value}
         class="h-10 mt-2 form-control"
+        use:focusOnOpen={true}
       />
     {/if}
   </div>

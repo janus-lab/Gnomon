@@ -182,3 +182,24 @@ describe('closing a sheet with a tap outside it (round 10)', () => {
     expect(await p).toBe('folder')
   })
 })
+
+describe('prompts (round 10)', () => {
+  it('a one-step prompt answers with Done, not Next', async () => {
+    Interact.prompt('Add New Tab')
+    const top = get(BackdropStore2)[get(BackdropStore2).length - 1]
+    expect(top.componentProps.payload.ok).toBe('Done')
+    closeModal(top.id)
+  })
+
+  it('the field takes focus when the prompt opens, with a name to change selected', () => {
+    vi.useFakeTimers()
+    const d = render(Prompt, { title: 'New Name', value: 'Gym', valueType: 'text', ok: 'Done', cancel: 'Cancel', onInteract: vi.fn() })
+    const input = d.target.querySelector('input') as HTMLInputElement
+    expect(document.activeElement).not.toBe(input)
+    vi.advanceTimersByTime(150)
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3])
+    d.done()
+    vi.useRealTimers()
+  })
+})

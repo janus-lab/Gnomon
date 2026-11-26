@@ -123,7 +123,7 @@ export const NomieServierStorage: IStorage = {
       apiToken = localStorage.getItem('nomie-server-token') || options?.server?.token
 
       if (!apiUrl || !apiToken) {
-        apiUrl = await Interact.prompt('Nomie Server URL', 'http://localhost:3011')
+        apiUrl = await Interact.prompt('Nomie Server URL', 'http://localhost:3011', { ok: 'Next' })
         apiToken = await Interact.prompt('Nomie Server API Key')
         localStorage.setItem('nomie-server-url', apiUrl)
         localStorage.setItem('nomie-server-token', apiToken)

@@ -78,6 +78,8 @@ type promptProps = {
   value?: any
   valueType?: 'textarea' | 'input'
   cancel?: any
+  /** The answer button (default "Done"; a prompt with a next step says "Next") */
+  ok?: string
   placeholder?: string
   onInteract?: Function
 }
@@ -510,7 +512,7 @@ const interactInit = () => {
               show: true,
               message: msg,
               title: title,
-              ok: 'Next',
+              ok: options.ok || 'Done',
               value: options.value || null,
               valueType: options.valueType || 'text',
               cancel: `${Lang.t('general.cancel', 'Cancel')}`,
