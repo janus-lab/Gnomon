@@ -50,8 +50,12 @@
     @apply overflow-hidden;
     height: calc(var(--size) * 0.73);
   }
-  .value-button-wrapper button.value-button:focus {
+  /* Keyboard focus only: after a tap the ring and the smaller size stayed */
+  .value-button-wrapper button.value-button:focus-visible {
     @apply ring-2 ring-gray-500 dark:ring-white;
+    @apply scale-95;
+  }
+  .value-button-wrapper button.value-button:active {
     @apply scale-95;
   }
   .value-button-wrapper button.value-button:hover {

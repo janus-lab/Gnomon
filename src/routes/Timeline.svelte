@@ -153,7 +153,7 @@
     <div class="ntitle w-full mt-2 px-4  justify-center items-center  grid grid-cols-1">
       <button
         type="button"
-        class="mx-auto mb-1 hover:text-gray-500 transform-gpu transition-all duration-200 items-center grid grid-cols-1"
+        class="timeline-date-title mx-auto mb-1 hover:text-gray-500 transform-gpu transition-all duration-200 items-center grid grid-cols-1"
         on:click={() => {
           openOnThisDayModal(displayDate.toDate())
         }}
