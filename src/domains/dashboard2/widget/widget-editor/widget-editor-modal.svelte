@@ -7,7 +7,6 @@
   import TinyColorPicker from '../../../../components/color-picker/tiny-color-picker.svelte'
   import Divider from '../../../../components/divider/divider.svelte'
   import IonIcon from '../../../../components/icon/ion-icon.svelte'
-  import { AddIcon } from '../../../../components/icon/nicons'
   import Input from '../../../../components/input/input.svelte'
   import ListItem from '../../../../components/list-item/list-item.svelte'
   import List from '../../../../components/list/list.svelte'
@@ -548,18 +547,7 @@
                 bind:value={editingWidget.compareValue}
               />
 
-              {#if editingWidget?.token?.type == 'tracker'}
-                <Button
-                  icon
-                  className="mr-2 text-primary-500"
-                  on:click={async () => {
-                    alert('get Conditional Value?')
-                    // getConditionalValue()
-                  }}
-                >
-                  <IonIcon icon={AddIcon} className="text-gray-500" />
-                </Button>
-              {/if}
+              <!-- A '+' button here only showed a leftover debug alert ('get Conditional Value?'); removed -->
             </div>
           </ListItem>
           <Divider center />
@@ -633,7 +621,7 @@
     border-radius: 50%;
     cursor: pointer;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-    border: 2px solid #3b82f6;
+    border: 2px solid rgb(var(--nomie-primary-500));
     margin-top: -8px;
   }
 
@@ -652,7 +640,7 @@
     border-radius: 50%;
     cursor: pointer;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-    border: 2px solid #3b82f6;
+    border: 2px solid rgb(var(--nomie-primary-500));
   }
 
   input[type="range"]::-moz-range-progress {

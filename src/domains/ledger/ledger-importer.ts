@@ -1,3 +1,4 @@
+import { Interact } from '../../store/interact'
 import type { IStorage } from '../../domains/storage/storage'
 import NLog from '../nomie-log/nomie-log'
 import { wait } from '../../utils/tick/tick'
@@ -105,7 +106,7 @@ export class LedgerImporter {
       console.error(`${duplicates} duplicates found`)
     }
     if (failures.length) {
-      alert(`Importer failed to import ${failures.length} weeks of data. ${failures.join(', ')}`)
+      Interact.alert('Import', `Importer failed to import ${failures.length} weeks of data. ${failures.join(', ')}`)
     }
 
     return existingBooks
