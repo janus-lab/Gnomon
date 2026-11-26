@@ -13,20 +13,22 @@ vi.hoisted(() => {
 import { NAV_TABS, hiddenTabsOf, isTabVisible, toggleTab, visibleTabs } from './nav-tabs'
 
 describe('nav tabs', () => {
-  it('by default every section is shown, Plan included, in the usual order', () => {
-    expect(visibleTabs({})).toEqual(['timeline', 'dashboard', 'track', 'goals', 'plan'])
-    expect(visibleTabs(undefined)).toEqual(['timeline', 'dashboard', 'track', 'goals', 'plan'])
-    expect(NAV_TABS.map((t) => t.label)).toEqual(['Timeline', 'Dash', 'Track', 'Goals', 'Plan'])
+  it('by default every section is shown, Plan and Workout included, in the usual order', () => {
+    expect(visibleTabs({})).toEqual(['timeline', 'dashboard', 'track', 'goals', 'plan', 'workout'])
+    expect(visibleTabs(undefined)).toEqual(['timeline', 'dashboard', 'track', 'goals', 'plan', 'workout'])
+    expect(NAV_TABS.map((t) => t.label)).toEqual(['Timeline', 'Dash', 'Track', 'Goals', 'Plan', 'Workout'])
+    // a choice saved before Workout existed: Workout shows, the hidden ones stay hidden
+    expect(visibleTabs({ hiddenTabs: ['plan'] })).toEqual(['timeline', 'dashboard', 'track', 'goals', 'workout'])
   })
 
   it('hide and show any section', () => {
     let prefs: any = {}
     prefs.hiddenTabs = toggleTab(prefs, 'plan', false)
-    expect(visibleTabs(prefs)).toEqual(['timeline', 'dashboard', 'track', 'goals'])
+    expect(visibleTabs(prefs)).toEqual(['timeline', 'dashboard', 'track', 'goals', 'workout'])
     prefs.hiddenTabs = toggleTab(prefs, 'timeline', false)
-    expect(visibleTabs(prefs)).toEqual(['dashboard', 'track', 'goals'])
+    expect(visibleTabs(prefs)).toEqual(['dashboard', 'track', 'goals', 'workout'])
     prefs.hiddenTabs = toggleTab(prefs, 'plan', true)
-    expect(visibleTabs(prefs)).toEqual(['dashboard', 'track', 'goals', 'plan'])
+    expect(visibleTabs(prefs)).toEqual(['dashboard', 'track', 'goals', 'plan', 'workout'])
     expect(isTabVisible(prefs, 'timeline')).toBe(false)
     // Hiding twice does not duplicate
     prefs.hiddenTabs = toggleTab(prefs, 'goals', false)
@@ -56,7 +58,7 @@ describe('nav tabs preference', () => {
     const again = await import('../preferences/Preferences')
     const { get } = await import('svelte/store')
     const p = get(again.Prefs)
-    expect(visibleTabs(p)).toEqual(['timeline', 'track', 'goals', 'plan'])
+    expect(visibleTabs(p)).toEqual(['timeline', 'track', 'goals', 'plan', 'workout'])
     expect(p.theme).toBe('dark')
     expect(p.colorScheme).toBe('plum')
     expect(p.startPage).toBe('goals')

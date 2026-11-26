@@ -2,9 +2,9 @@
  * Bottom navigation sections. The user can hide any of them except More
  * (Settings → Features → Bottom navigation). Hiding a section only hides its tab:
  * its page, data and settings stay, and it can still be opened from More/search.
- * Preference `hiddenTabs` lists the hidden ones; missing = all shown (Plan included).
+ * Preference `hiddenTabs` lists the hidden ones; missing = all shown (Plan and Workout included).
  */
-export type NavTabId = 'timeline' | 'dashboard' | 'track' | 'goals' | 'plan'
+export type NavTabId = 'timeline' | 'dashboard' | 'track' | 'goals' | 'plan' | 'workout'
 
 export const NAV_TABS: Array<{ id: NavTabId; label: string; langKey: string }> = [
   { id: 'timeline', label: 'Timeline', langKey: 'tabs.timeline' },
@@ -12,6 +12,7 @@ export const NAV_TABS: Array<{ id: NavTabId; label: string; langKey: string }> =
   { id: 'track', label: 'Track', langKey: 'tabs.track' },
   { id: 'goals', label: 'Goals', langKey: 'tabs.goals' },
   { id: 'plan', label: 'Plan', langKey: 'tabs.plan' },
+  { id: 'workout', label: 'Workout', langKey: 'tabs.workout' },
 ]
 
 const IDS = NAV_TABS.map((t) => t.id)

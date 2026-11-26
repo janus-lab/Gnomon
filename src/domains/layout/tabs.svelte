@@ -29,6 +29,8 @@
   import MenuOutline from '../../n-icons/MenuOutline.svelte'
   import PlanOutline from '../../n-icons/PlanOutline.svelte'
   import PlanSolid from '../../n-icons/PlanSolid.svelte'
+  import BarbellOutline from '../../n-icons/BarbellOutline.svelte'
+  import BarbellSolid from '../../n-icons/BarbellSolid.svelte'
   import { visibleTabs } from './nav-tabs'
 
   const { className = '' } = $props<{ className?: string }>()
@@ -147,6 +149,13 @@
           <AppTab id="plan" className={page == 'plan' ? 'start-page' : ''} link="/plan" label={Lang.t('tabs.plan', 'Plan')}>
             <IonIcon className="inactive" icon={PlanOutline} />
             <IonIcon className="active" icon={PlanSolid} />
+          </AppTab>
+        {/if}
+
+        {#if shown.includes('workout')}
+          <AppTab id="workout" link="/workout" label={Lang.t('tabs.workout', 'Workout')}>
+            <IonIcon className="inactive" icon={BarbellOutline} />
+            <IonIcon className="active" icon={BarbellSolid} />
           </AppTab>
         {/if}
 
