@@ -4,18 +4,19 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (93 files, 626 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (97 files, 651 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
-| `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
+| `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings. Wide layout (1000 px): the side navigation lists Workout and hides sections hidden in Settings | After layout or CSS changes |
 | `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
 | `node scripts/plan-check.mjs dist [--out dir] [--schemes a,b] [--many 300]` | Plan: screenshots (Light/Dark, schemes) and 31 checks read from storage: six tabs fit at 320 px, order and overlaps, free-time rows, now line (today only, ignores touches), deleted tracker, other weekdays, recording a tick and a value tracker, restart, editor create, only-this-day change, hide/show Plan, a 300-activity day | Any change in `domains/plan/` or the navigation |
-| `node scripts/exercise-check.mjs dist [--out dir]` | Exercise trackers: 46 checks read from storage: logger from Track (defaults, per-set edits, Add set, previous session), running, normal tracker unchanged, quick workout with its Time tracker running live (start, pause, restart, finish = one log, timer reset), routine created in its editor (new Timer tracker, exercises in order), started (its button counts on Track), exercise logged from its list, stopped with the Timer's own Stop + Save (ends the workout, one log), Workout tab, Timeline sets, Stats section, tracker editor (Weights, lb; Timed stores a time unit; 1:10 timed with the stopwatch shows as time), Dash widgets (top weight, volume chart, plain value unchanged, Workouts); Light/Dark screenshots | Any change in `domains/exercise/`, tracker input, tracker editor, timers or widgets |
+| `node scripts/exercise-check.mjs dist [--out dir]` | Exercise trackers: 50 checks read from storage (the log editor on an exercise entry: Change sets, round 10): logger from Track (defaults, per-set edits, Add set, previous session), running, normal tracker unchanged, quick workout with its Time tracker running live (start, pause, restart, finish = one log, timer reset), routine created in its editor (new Timer tracker, exercises in order), started (its button counts on Track), exercise logged from its list, stopped with the Timer's own Stop + Save (ends the workout, one log), Workout tab, Timeline sets, Stats section, tracker editor (Weights, lb; Timed stores a time unit; 1:10 timed with the stopwatch shows as time), Dash widgets (top weight, volume chart, plain value unchanged, Workouts); Light/Dark screenshots | Any change in `domains/exercise/`, tracker input, tracker editor, timers or widgets |
 | `node scripts/profile-dash-goals.mjs dist [--runs 3] [--throttle 4]` | Opening Dash (12 widgets) and Goals (8 goals) over 8,760 logs: time until every widget/goal shows, main-thread busy time. Desktop Chromium, CPU throttled: not phone numbers | Dashboard, widgets, usage, goals |
 | `node scripts/theme-shots.mjs dist [--out dir] [--schemes a,b] [--modes light,dark] [--no-boards]` | Screenshots of Track, Timeline, Settings and the input dialog in every colour scheme and mode, plus contact sheets per screen | Any UI or colour change (compare Classic with the previous build: it must not change) |
 | `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press, the title changes in the frame the next tab is half in view (not after the snap), a drag past halfway and back changes nothing (16 checks) | Track, board, button, gesture changes |
 | `node scripts/ui-sweep.mjs dist --theme light\|dark [--insets 40,24] [--out dir] [--only a,b]` | Seeds every tracker type, history, a dashboard, goals, a plan and a routine; opens every section and its popups (inputs, logger, menus, confirm, editors, search, a running workout): low-contrast text (reported), overflow, native browser dialogs, page errors, sheets in the gesture-bar inset, a covered workout pill (these fail); a screenshot per state | Any UI change, before every release, in both themes |
+| `node scripts/idle-energy.mjs dist --scenario quiet\|busy [--idle 20] [--hidden 60] [--check]` | What the app does untouched: per screen idle on screen, hidden (screen off / background, `visibilitychange`), and in the 5 s after coming back: timer and frame wakeups per minute by source, script ms, style recalcs and layouts per minute, endless animations on visible elements, requests that leave the device. `busy` = a Timer and a workout running, AI on. `--check`: exit 1 on any wakeup while hidden, an endless animation or a request off the device. Desktop Chromium: counts, not milliwatts; Chromium's own throttling of hidden pages is not reproduced (it measures what the app asks for) | Any timer, animation, lifecycle, plugin or network change (CLAUDE.md I35) |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
 
@@ -52,6 +53,8 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/store/store-load-guard.spec.ts` | KV/Array stores: no writes after a failed load; several writes in a row keep every item (the lost-trackers bug) |
 | `src/domains/plan/plan-schedule.spec.ts`, `plan-store.spec.ts`, `plan-record.spec.ts`, `src/domains/layout/nav-tabs.spec.ts` | Planner: recurrence, one-day vs schedule edits/removals, overlaps, midnight, DST; plan.json survives restarts, concurrent edits all kept, failed writes change nothing, unreadable file never replaced, backups contain it and restore it, older backups leave it, merges keep removals; recording each tracker type through the real input and save path, never marked done without a stored log, no duplicate on double tap; navigation sections hidden/shown, More always shown |
 | `src/domains/theme/color-schemes.spec.ts`, `apply-color-scheme.spec.ts`, `src/modules/native/android-system-colors.spec.ts` | Classic equals the previous palette (and main.css); contrast in every scheme and mode, also for extreme wallpapers; scheme and Light/Dark independent both ways; choice survives a restart and is in backups; picker stores the choice; Wallpaper falls back to Classic |
+| `src/domains/storage/backup-roundtrip.spec.ts` (round 10 block) | A deleted routine stays deleted in both restore modes (`deletedRoutines`); "Use backup version" takes a routine whole from the side saved last (a removed exercise stays removed; a newer backup routine wins) |
+| `src/modules/clock/clock.spec.ts`, `src/domains/pointers/pointer-loader.spec.ts`, `src/domains/backup/snapshot-scheduler.spec.ts`, `src/domains/plugins/plugin-autoload.spec.ts` | Energy (I35): one shared clock, none while hidden; running-timer displays right at once after the screen comes back; periodic checks sleep while hidden and catch up once; reminders' "Later" is one 2 hour snooze (no stacked timers); one snapshot check after quick returns; Blockly loads in the background only with a saved automation |
 | `src/modules/native/android-launch.spec.ts` | Launch theme has no android:background; SplashScreen API; no activity-built views before onCreate; no template graphics |
 
 The original audit probes are kept in `docs/audit/2026-11-25/APPENDIX_ledger-probes.spec.ts.txt`.
@@ -96,7 +99,8 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | | 6.8.0-android.6-preview | | | |
 | | 6.8.0-android.7-preview | | | |
 | | 6.8.0-android.8-preview | | | |
-| | 6.8.0-android.9-preview | | | |
+| 2026-11-26 | 6.8.0-android.9-preview | OPPO X8 Ultra / Android 17 | Owner: "Preview 9 looks good" | — |
+| | 6.8.0-android.10-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -338,3 +342,42 @@ Install over Preview 8. Do not uninstall. Each check in Light and in Dark where 
 | Running-workout pill on Track | behind the note box (not tappable) | above it |
 | Track ▾ menu | capped at 445 px: last item cut, Search hidden | all items |
 | Tab labels at 360 px wide | "Timeline" cut at the edge | fit |
+
+## 14. Round 10 checklist (6.8.0-android.10): screen off, background, energy; leftovers
+
+Install over Preview 9. Do not uninstall. Energy is judged over days in Android's own battery screen (Settings → Battery → app usage), not in one check.
+
+| # | Check | Pass when |
+|---|---|---|
+| E1 | Running timer, screen off | Start a Timer tracker, turn the screen off for 10 minutes, turn it on: the timer shows the right time at once (counted from its start, not from ticks) and Stop records the whole time |
+| E2 | Workout, screen off | Start a routine, lock the phone for a few minutes, unlock: the workout clock and pill are right at once; Finish records the whole time |
+| E3 | Indicators settle | With a Timer running, the red dot on Track's tab and the alarm icon pulse three times, then stay red and still. With AI on: the eye in the note bar ripples twice, then rests. A tracker in the note box: its ring pulses, then stays |
+| E4 | Reminders | An overdue reminder still asks within about 10 s with Nomie open, and at once when you come back to the app. "Later": not asked again for 2 hours |
+| E5 | Plan clock | Leave Plan open, lock for a while, unlock: the "now" line is at the right time at once |
+| E6 | Battery over days | Settings → Battery → Nomie: background use after a normal day is small (compare with Preview 9 if you noted it). Nomie is not flagged for high background activity |
+| E7 | Offline start | Airplane mode, start Nomie: everything works; no waiting. (With a Nomie Blockly automation saved, Blockly still runs when online) |
+| E8 | Location on return | With Location Lookup on: come back to the app and save an entry: it gets a position as before |
+| L1 | Prompts | Track → ▾ → Add New Tab: the field is ready to type in (keyboard up, or one tap) and the button says Done |
+| L2 | Tap outside | Open a backup ("Backup Data" on Android), when "Save to a folder / Share" shows, tap outside it: it closes; nothing else stays busy |
+| L3 | Log editor | Edit an exercise entry from Timeline (⋮ → Edit Note): its sets show with Change sets; Change sets opens the sets editor; saving there changes the entry |
+| L4 | Weight-only exercise | Log a weight-only exercise twice in a day at 80 kg: its button shows 80 kg, not 160 |
+| L5 | Deleted routine | Make a backup, delete a routine, restore the backup with "Use backup version": the routine stays deleted |
+| L6 | Landscape | Turn the phone sideways (wide layout): the side navigation has Workout, and the sections hidden in Settings are hidden there too |
+| L7 | Plan empty day | A day with nothing planned shows Nomie's empty page (Plan icon, title, "Plan an activity →") |
+
+## 14b. Measured in round 10 (sandbox, desktop Chromium, not on a device)
+
+`scripts/idle-energy.mjs`, 20 s per screen on screen, 60 s hidden; per minute. Main page only: Preview 9's hidden Blockly frame ran in its own process and is not in these numbers.
+
+| What | Preview 9 | Now |
+|---|---|---|
+| Hidden (screen off), nothing running: timer wakeups | 66 | 0 |
+| Hidden, a Timer + a workout running: wakeups / script ms / style recalcs / layouts | 308 / 50 / 638 / 241 | 0 / 0 / 17 / 1 |
+| On screen idle, nothing running (Track, Timeline, Dash, Goals, Plan) | 66 | 6 (the reminder check) |
+| On screen idle, Workout screen, nothing running | 126 | 6 |
+| On screen idle, Track, a Timer + a workout running | 306 | 66 (one shared clock) |
+| Endless animations on screen with a Timer running and AI on | 4–5 on every screen | 0 |
+| Requests off the device at start (no plugin installed) | 4 hosts (dailynomie.github.io, cdn.jsdelivr.net, plugins.nomie.app, 1.www.s81c.com): about 2 MB of Blockly plugin | none |
+| Coming back to the app (5 s): script ms | 0–5 | 0–4 |
+
+Speed unchanged (alternating builds, 4× CPU, medians): Dash first open 818 → 797 ms, reopened 791 → 790 ms, Goals 132 → 127 ms; Timeline 238–267 → 235–247 ms, Track 74–78 → 73–74 ms; tap → feedback 34 → 34 ms, tap → Saved 86 → 79 ms, 10 rapid taps = 10 entries (both).

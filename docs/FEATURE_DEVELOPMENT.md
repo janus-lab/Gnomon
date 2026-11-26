@@ -100,4 +100,5 @@ Keep a worktree of the previous preview as the baseline (`git worktree add ../ba
 - [ ] Performance measured if relevant, before and after
 - [ ] versionCode raised; APK package, signer and SHA-256 checked
 - [ ] UI (CLAUDE.md I34): Nomie frames for popups and section headers; a pressed state for every new button (Nomie `Button`, or add the class to the shared list in `main.css`); no `disabled:`/`hover`-only affordances; colours from tokens; `Interact` dialogs, never the browser's; page loaders with `delay={PAGE_LOADER_DELAY}`; `ui-sweep.mjs` (both themes, `--insets 40,24`) passes and its screenshots look right
+- [ ] Energy (CLAUDE.md I35): no bare `setInterval`/endless loop (use `secondClock` / `everyWhileVisible`); no endless CSS animation on something that can stay on screen; nothing sent off the device unless the user uses a feature that needs it; `idle-energy.mjs --scenario quiet --check` and `--scenario busy --check` pass
 - [ ] Docs and TESTING.md device checks updated; tested vs untested stated plainly

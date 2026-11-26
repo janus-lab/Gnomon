@@ -138,11 +138,22 @@ no position known yet? → one new fix in the background → LedgerStore.addLoca
 
 Rule: Android-only code sits in `src/modules/native/` or behind `isNative()`; the web build must keep working. A new native capability = a small plugin class registered in `MainActivity.onCreate` + a typed wrapper in `src/modules/native/` that fails safely on the web.
 
+### Screen off, background and energy (round 10)
+
+What runs when nobody looks at the app (CLAUDE.md I35):
+
+- **The WebView keeps running.** Capacitor leaves its timers running when the app is paused (Cordova `KeepRunning` default, no `pauseTimers`), and Android does not freeze the app that was on top when the screen turned off (it is "top sleeping", not cached). So every JavaScript timer keeps firing with the screen off until the phone sleeps or Android freezes the app. Nomie does not pause the WebView itself (`KeepRunning` stays on): saving pending edits on the way to the background (`lifecycle.ts`) must be able to finish.
+- **So the app's own timers sleep while the page is hidden.** `modules/clock/clock.ts`: `secondClock` is the one 1 s clock for every running-timer display, the workout clock and pill (only while visible and subscribed); `everyWhileVisible(fn, ms)` runs periodic checks (overdue reminders 10 s, new day 2 min, Plan's clock 30 s, backup notice hourly) only while visible and catches up once on return. Elapsed times always come from timestamps (`started`, `startedAt`), so nothing recorded depends on ticks.
+- **No endless animations on things that can stay on screen.** A running-timer dot, the alarm icon, a tracker in the note and the AI button pulse or ripple a few times, then stay still (`.attention-pulse` in `main.css`): an endless animation keeps the screen redrawing at its full refresh rate. Loaders, save badges and edit-mode shaking are temporary.
+- **Nothing leaves the device by itself.** Built-in plugins load in the background only when they have saved work (`plugins/plugin-autoload.ts`; Nomie Blockly: a saved automation). Installed plugins that listen to Nomie, the map, AI and template URLs use the network because the user uses them.
+- **Coming back** (`resume` / `visibilitychange`): the new-day check, the theme (written only if it changed), a position from Android's last known one when it is younger than a minute (else one new fix), one snapshot check 15 s after the last return (`snapshot-scheduler.ts`).
+- **Measured** with `scripts/idle-energy.mjs` (desktop Chromium: wakeups, script time, style and layout work, endless animations, requests off the device; on screen, hidden and on return). Its `--check` fails on any wakeup while hidden.
+
 ## 9. Backup and snapshots
 
 - Backup file: `domains/storage/import-export.ts` (`exportStorage`, `buildStorageArchive`). Android: "Save to a folder" (verified copy) or "Share with an app" (asks the user).
 - Restore: `importStorage` → `writeStorageArchive`, per file merge (`smart-merge.ts`), safety snapshot first on Android.
-- Every file in storage is in a backup, so new data files (such as `plan.json`, `exercise.json`) need no backup code; add a round-trip test (see `plan-store.spec.ts`) and make the data merge-safe (object maps keyed by id, tombstones for deletions).
+- Every file in storage is in a backup, so new data files (such as `plan.json`, `exercise.json`) need no backup code; add a round-trip test (see `plan-store.spec.ts`) and make the data merge-safe (object maps keyed by id, tombstones for deletions: Plan's `deleted`, `exercise.json` `deletedRoutines`).
 - On-device snapshots: `domains/backup/snapshots.ts`, `snapshot-scheduler.ts` (STORAGE_ARCHITECTURE §6).
 
 ## 10. Sensitive areas
