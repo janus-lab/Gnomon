@@ -141,10 +141,21 @@ export const refreshLocation = (options: { prompt?: boolean } = {}): Promise<Loc
   return p
 }
 
-/** Refresh in the background unless the cache is younger than a minute. Never throws. */
+/**
+ * Refresh in the background unless the cache is younger than a minute. Never throws.
+ * Android: a position Android already has from the last minute (another app, a recent fix)
+ * is used as it is: reading it costs nothing, a new fix wakes the location hardware. This
+ * runs on every return to the app (round 10, CLAUDE.md I35).
+ */
 export const warmLocation = (options: { prompt?: boolean } = {}): void => {
   if (getCachedLocation(WARM_MS)) return
-  refreshLocation(options).catch((e) => console.warn('Location refresh failed', (e as any)?.message || e))
+  const refresh = () => {
+    refreshLocation(options).catch((e) => console.warn('Location refresh failed', (e as any)?.message || e))
+  }
+  if (!native()) return refresh()
+  quickLocation(WARM_MS).then((pos) => {
+    if (!pos) refresh()
+  }, refresh)
 }
 
 /** For screens that can wait for a position: quick, else a new fix within 3 s */

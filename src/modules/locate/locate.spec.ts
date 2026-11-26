@@ -125,6 +125,26 @@ describe('warmLocation and locate()', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(getCachedLocation()).toMatchObject({ latitude: 1 })
   })
+  it('Android: warmLocation uses a position Android got in the last minute, without a new fix', async () => {
+    nat.native = true
+    cache(90_000)
+    nat.lastKnown.mockResolvedValue({ permission: true, available: true, latitude: 5, longitude: 6, ageMs: 20_000 })
+    warmLocation()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(nat.current).not.toHaveBeenCalled()
+    expect(getCachedLocation()).toMatchObject({ latitude: 5, longitude: 6 })
+  })
+  it('Android: warmLocation asks for a new fix when Android has nothing that recent', async () => {
+    nat.native = true
+    cache(90_000)
+    nat.lastKnown.mockResolvedValue({ permission: true, available: true, latitude: 5, longitude: 6, ageMs: 5 * 60_000 })
+    nat.current.mockResolvedValue({ available: true, latitude: 7, longitude: 8, ageMs: 0 })
+    warmLocation({ prompt: true })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(nat.current).toHaveBeenCalledWith(expect.objectContaining({ prompt: true }))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getCachedLocation()).toMatchObject({ latitude: 7 })
+  })
   it('locate() still gives waiting screens up to 3 s, and the late fix is cached', async () => {
     vi.useFakeTimers()
     const p = locate().then(() => 'resolved', () => 'rejected')
