@@ -56,6 +56,8 @@ Classify first:
 - A new measurement (e.g. laps): add it to `ExerciseMeasure`/`MEASURES`, `cleanSet` limits, `formatMeasure`, the logger field, `metricsFor`/`personalRecords`; old entries simply do not have it. Never rename stored keys (`reps`, `weight`, `duration`, `distance`).
 - Keep `exercise-model.ts`, `exercise-stats.ts`, `workout-model.ts` pure and covered by `exercise-model.spec.ts`; flows go in `exercise-flow.spec.ts` (real input + saveLog + stores, storage in memory).
 - Anything that records time into another tracker must follow the Time link pattern in `workout-actions.ts` (id chosen first, look up before retry).
+- A new Dash measure for exercises: add it to `widgetMetricsFor`, `valueOf`, `unitOf` and `tally` in `exercise-widgets.ts` (and a case in `exercise-widgets.spec.ts`); the widgets need no change. A new widget type: `widget-types.ts`, a component in `widget/types/`, a branch in `widget-display-type.svelte`, data in `dashboard-widget-grid.svelte` from the already-loaded logs (never a query per widget, I30).
+- Anything that runs a Nomie Timer goes through `startTimer` / `stopTimer` / `resetTimer` (TrackerStore) and treats it as best effort; the feature's own timestamps are its record.
 - A new tracker type in general: add it to `ITrackerType`, `tracker-types.ts`, the editor (hide options that do not apply), and branch in `getTrackerInputAsString`, not in each caller.
 
 **A new section in the bottom navigation**

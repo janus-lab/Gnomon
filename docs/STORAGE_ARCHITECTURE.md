@@ -26,7 +26,7 @@ On Android the WebView origin is `https://localhost`. **IndexedDB and localStora
 | `pointers.json`, `goals.json`, `templates.json`, `locations.json`, `plugins.json`, `pivots.json`, `csv-templates.json`, `writing-prompts.json` | Arrays (`createArrayStore`) |
 | `uniboards.json`, `dashboards.json`, `awards.json`, `searches.json`, `uoms.json` | Written by their own stores |
 | `plan.json` | Day planner (`domains/plan/PlanStore.ts`): `{ schema, activities: { [id]: activity } }` |
-| `exercise.json` | Workouts and exercise settings (`domains/exercise/ExerciseStore.ts`): `{ schema, sessions: { [id]: session }, recent: { [trackerId]: { logId, at, first } }, settings: { timeTrackerId? } }` |
+| `exercise.json` | Workouts and exercise settings (`domains/exercise/ExerciseStore.ts`): `{ schema, sessions: { [id]: { startedAt, pausedAt?, pausedMs, endedAt?, discardedAt?, routineId?, timer?: { trackerId, tag }, entries, time? } }, recent: { [trackerId]: { logId, at, first } }, settings: { timeTrackerId? }, routines: { [id]: { timer: { trackerId, tag }, exercises: [{ trackerId, tag }], created, updated } } }`. Files from before routines have no `routines` (read as none) |
 | `plugins/<pluginId>/<key>.json` | Plugin storage |
 
 ### A log (`NLog`, `src/domains/nomie-log/nomie-log.ts`)
