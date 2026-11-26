@@ -1,3 +1,4 @@
+import { everyWhileVisible } from '../../modules/clock/clock'
 import { get } from 'svelte/store'
 import { Prefs } from '../preferences/Preferences'
 import { Lang } from '../../store/lang'
@@ -75,5 +76,6 @@ export const startBackupNotice = () => {
   if (started) return
   started = true
   maybeShow(true)
-  setInterval(() => maybeShow(false), CHECK_EVERY_MS)
+  // hourly while Nomie is on screen, not while the screen is off (modules/clock/clock.ts)
+  everyWhileVisible(() => maybeShow(false), CHECK_EVERY_MS)
 }

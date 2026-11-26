@@ -7,6 +7,8 @@
    * routine's exercises to log (the normal exercise logger, offered for this workout),
    * pause/resume, finish (the time is recorded on the routine's Timer), history.
    */
+  import { secondClock } from '../../modules/clock/clock'
+  import { RunningTimers } from '../tracker/TrackerStore'
   import dayjs from 'dayjs'
   import { onMount } from 'svelte'
   import Layout from '../layout/layout.svelte'
@@ -78,15 +80,13 @@
     loadExercise()
       .then(() => settlePendingTimes())
       .catch(() => undefined)
-    const tick = () => (now = Date.now())
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') tick()
-    }, 1000)
-    document.addEventListener('visibilitychange', tick)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', tick)
-    }
+  })
+  // Nomie's shared clock (modules/clock/clock.ts): once a second while the screen is on and
+  // something here is running (the workout, or a routine's Timer); otherwise still
+  const needsClock = $derived(!!active || $RunningTimers.length > 0)
+  $effect(() => {
+    if (!needsClock) return
+    return secondClock.subscribe((t) => (now = t))
   })
 
   // The logs of the sessions on screen (one book read each, cached)

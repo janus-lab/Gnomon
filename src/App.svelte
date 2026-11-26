@@ -62,6 +62,7 @@
   import { autoCleanupPlugins } from './domains/plugins/PluginCleanupStore'
   import Setup from './domains/setup/setup.svelte'
   import { warmLocation } from './modules/locate/locate'
+  import { everyWhileVisible } from './modules/clock/clock'
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
   import { startLifecycle } from './modules/native/lifecycle'
   import { isNative } from './modules/native/native'
@@ -122,8 +123,9 @@
     }
   }
 
-  // Check every X minutes daychange
-  setInterval(async () => {
+  // Check every X minutes daychange (while on screen: modules/clock/clock.ts; coming back
+  // to the app checks at once, see onResume below)
+  everyWhileVisible(() => {
     checkIfNewDay()
     // Check if the theme has Changed
     setDocParams()

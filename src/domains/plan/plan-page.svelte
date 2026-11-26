@@ -5,6 +5,7 @@
    * Plan → "My Day": the selected day's planned activities on a timeline.
    * The plan is loaded once; changing days only filters what is in memory.
    */
+  import { everyWhileVisible } from '../../modules/clock/clock'
   import { onDestroy, onMount, tick } from 'svelte'
   import Layout from '../layout/layout.svelte'
   import Spinner, { PAGE_LOADER_DELAY } from '../../components/spinner/spinner.svelte'
@@ -29,7 +30,7 @@
   let selected: DateKey = $state(todayKey())
   let nowMinutes = $state(minutesOfDay(new Date()))
   let nowLine: HTMLElement | undefined = $state(undefined)
-  let timer: any
+  let timer: (() => void) | undefined
 
   const plan = $derived($PlanStore.plan)
   const index = $derived(trackerIndex($TrackerStore))
@@ -82,13 +83,12 @@
     loadPlan()
       .then(() => scrollToNow())
       .catch(() => {})
-    timer = setInterval(() => {
-      if (document.visibilityState === 'visible') refreshClock()
-    }, 30000)
+    // Every 30 s while on screen; asleep while the screen is off (modules/clock/clock.ts)
+    timer = everyWhileVisible(refreshClock, 30000)
     document.addEventListener('visibilitychange', onVisibility)
   })
   onDestroy(() => {
-    clearInterval(timer)
+    timer?.()
     document.removeEventListener('visibilitychange', onVisibility)
   })
 </script>

@@ -3,7 +3,8 @@
 <script lang="ts">
   /** While a workout runs: a small timer above the bottom navigation, everywhere but the Workout screen */
   import { onMount } from 'svelte'
-  import { navigate } from '../../vendor/svelte-navigator'
+  import { navigate, globalHistory } from '../../vendor/svelte-navigator'
+  import { secondClock } from '../../modules/clock/clock'
   import { ExerciseStore, loadExercise } from './ExerciseStore'
   import { activeSession, elapsedMs, isPaused } from './workout-model'
   import { formatClock } from './exercise-model'
@@ -35,30 +36,30 @@
     if (active) requestAnimationFrame(place)
   })
 
+  // The clock runs only while a workout runs and the screen is on (modules/clock/clock.ts).
+  // This component is always mounted: its own 1 s timer used to run all day, with no
+  // workout and with the screen off.
+  $effect(() => {
+    if (!active) return
+    return secondClock.subscribe((t) => {
+      now = t
+      place()
+    })
+  })
+
   onMount(() => {
     loadExercise().catch(() => undefined)
-    const tick = () => {
-      if (document.visibilityState !== 'visible') return
-      path = window.location.pathname
-      if (active) {
-        now = Date.now()
-        place()
-      }
-    }
-    const onNavigate = () => {
-      tick()
+    // The route, from the router's history (every navigate() and back/forward), instead
+    // of reading the address every second
+    const unlisten = globalHistory.listen(({ location }) => {
+      path = location.pathname
       requestAnimationFrame(place)
-    }
-    const t = setInterval(tick, 1000)
-    window.addEventListener('popstate', onNavigate)
+    })
     window.addEventListener('resize', place)
-    document.addEventListener('visibilitychange', tick)
     return () => {
-      clearInterval(t)
+      unlisten()
       resize?.disconnect()
-      window.removeEventListener('popstate', onNavigate)
       window.removeEventListener('resize', place)
-      document.removeEventListener('visibilitychange', tick)
     }
   })
 </script>

@@ -2,34 +2,26 @@
 
 <script lang="ts">
   import LetterTicker from '../letter-ticker/letter-ticker.svelte'
-  import { onMount } from 'svelte'
+  import { secondClock } from '../../modules/clock/clock'
 
   const { started, initialDuration, lg, className, color, filled } = $props()
 
   let value = $state('00:00:00')
 
-  // Stopped when the counter goes away (it used to keep running after every remount)
-  let tick: ReturnType<typeof setInterval> | undefined = undefined
-  onMount(() => {
-    if (started) {
-      methods.init()
-    }
-    return () => {
-      if (tick !== undefined) clearInterval(tick)
-      tick = undefined
-    }
+  // Nomie's shared one-second clock (modules/clock/clock.ts): one timer for every running
+  // timer on screen, and none while the screen is off or the app is in the background
+  // (each counter used to keep its own 1 s timer running there). The time is always
+  // computed from 'started', so a skipped tick changes nothing.
+  const show = () => {
+    let ms = initialDuration * 1000 + new Date().getTime() - started
+    value = methods.secondsToTime(methods.msToSecond(ms))
+  }
+  $effect(() => {
+    if (!started) return
+    return secondClock.subscribe(show)
   })
 
   const methods = {
-    init() {
-      if (tick !== undefined) clearInterval(tick)
-      tick = setInterval(() => {
-        let ms = initialDuration*1000 + new Date().getTime() - started
-        value = methods.secondsToTime(methods.msToSecond(ms))
-      }, 1000)
-      let ms = initialDuration*1000 + new Date().getTime() - started
-      value = methods.secondsToTime(methods.msToSecond(ms))
-    },
     normalizeTime(time) {
       return (time + '').length === 1 ? time.padStart(2, '0') : time
     },

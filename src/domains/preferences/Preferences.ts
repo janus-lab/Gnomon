@@ -120,6 +120,16 @@ export const enabledBetaFeatures = async (): Promise<void> => {
 let mediaQueryListenerCleanup: (() => void) | null = null
 
 /**
+ * <html>'s classes for a theme, written only when they change. This runs every 2 minutes
+ * and on every return to the app (App.svelte); clearing and re-adding the same classes made
+ * the WebView restyle the whole page each time for nothing.
+ */
+const applyThemeClasses = (theme: string) => {
+  const classes = `mode-${theme} ${theme}`
+  if (document.documentElement.className !== classes) document.documentElement.className = classes
+}
+
+/**
  * Sets the Theme of the Browser
  * Does this by applying .mode-dark .mode-light to the Body
  * It will also check for auto and listen for OS theme changes
@@ -137,9 +147,7 @@ export const setDocumentTheme = (theme: ThemeTypes) => {
   if (theme === 'auto') {
     themeToSet = isDarkMode ? 'dark' : 'light'
   }
-  document.documentElement.className = ''
-  document.documentElement.classList.add(`mode-${themeToSet}`)
-  document.documentElement.classList.add(`${themeToSet}`)
+  applyThemeClasses(themeToSet)
 
   // If theme is set to 'auto', listen for OS theme changes
   if (theme === 'auto') {
@@ -149,9 +157,7 @@ export const setDocumentTheme = (theme: ThemeTypes) => {
     const handleThemeChange = (e: MediaQueryListEvent | MediaQueryList) => {
       const newDarkMode = e.matches
       const newTheme = newDarkMode ? 'dark' : 'light'
-      document.documentElement.className = ''
-      document.documentElement.classList.add(`mode-${newTheme}`)
-      document.documentElement.classList.add(`${newTheme}`)
+      applyThemeClasses(newTheme)
     }
 
     // Try to use addEventListener (modern approach)

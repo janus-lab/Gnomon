@@ -7,6 +7,7 @@
    * previous session (or the tracker's defaults). It does not save by itself: it hands the
    * sets back, and the caller saves them the normal way (or, in edit mode, updates the log).
    */
+  import { everyWhileVisible, secondClock } from '../../modules/clock/clock'
   import dayjs from 'dayjs'
   import { tick } from 'svelte'
   import BackdropModal from '../../components/backdrop/backdrop-modal.svelte'
@@ -139,13 +140,11 @@
   let now = $state(Date.now())
   $effect(() => {
     if (!payload.workout && !watch) return
-    const tickNow = () => (now = Date.now())
-    const t = setInterval(tickNow, watch ? 250 : 1000)
-    document.addEventListener('visibilitychange', tickNow)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', tickNow)
-    }
+    // The workout clock: Nomie's shared one-second clock. A running stopwatch shows tenths:
+    // its own 250 ms timer, which stops while the screen is off (modules/clock/clock.ts).
+    // The times come from timestamps, so nothing is lost while it sleeps.
+    if (!watch) return secondClock.subscribe((t) => (now = t))
+    return everyWhileVisible(() => (now = Date.now()), 250)
   })
 
   const step = (m: ExerciseMeasure) => (m === 'weight' ? weightStep(units.weight || 'kg') : m === 'distance' ? (units.distance === 'mi' ? 0.1 : 0.1) : 1)

@@ -20,22 +20,12 @@
     const tag = menu.trackable?.tag
     if (!tag) return
 
-    const checkStore = () => {
-      let storeTrackable: any = undefined
-      const unsubscribe = TrackableStore.subscribe(($store) => {
-        storeTrackable = $store.trackables[tag]
-      })
-      unsubscribe()
-
-      if (storeTrackable?.label && storeTrackable.label !== displayTitle) {
-        displayTitle = storeTrackable.label
-      }
-    }
-
-    checkStore()
-    const interval = setInterval(checkStore, 500)
-
-    return () => clearInterval(interval)
+    // Follows the tracker's label (a rename while the menu is open). A subscription: the
+    // menu used to read the store every 500 ms for as long as it was open.
+    return TrackableStore.subscribe(($store) => {
+      const label = $store.trackables[tag]?.label
+      if (label) displayTitle = label
+    })
   })
 </script>
 
