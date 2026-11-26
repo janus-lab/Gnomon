@@ -79,6 +79,13 @@ describe('the tracker shows exercise values in the right unit', () => {
     expect(new TrackerClass({ tag: 'run', type: 'exercise', uom: 'num', exercise: { measures: ['distance', 'duration'], sets: false, distanceUnit: 'mi' } } as any).uom).toBe('mile')
     expect(new TrackerClass({ tag: 'curls', type: 'exercise', uom: 'kg', exercise: { measures: ['reps', 'weight'] } } as any).uom).toBe('reps')
   })
+  it('a weight-only exercise averages the day (two 80 kg entries are 80 kg, not 160)', () => {
+    const press = new TrackerClass({ tag: 'press', type: 'exercise', exercise: { measures: ['weight'], sets: true } } as any)
+    expect([press.uom, press.math]).toEqual(['kg', 'mean'])
+    // the others still add up
+    expect(new TrackerClass({ tag: 'curls', type: 'exercise', exercise: { measures: ['reps', 'weight'] } } as any).math).toBe('sum')
+    expect(new TrackerClass({ tag: 'run', type: 'exercise', exercise: { measures: ['distance', 'duration'] } } as any).math).toBe('sum')
+  })
   it('other tracker types keep their own unit and math', () => {
     const water = new TrackerClass({ tag: 'water', type: 'value', uom: 'cup', math: 'mean' } as any)
     expect([water.uom, water.math]).toEqual(['cup', 'mean'])

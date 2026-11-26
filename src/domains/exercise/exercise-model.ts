@@ -260,6 +260,16 @@ export const primaryValue = (entry: Pick<ExerciseEntry, 'measures' | 'items'>): 
   }
 }
 
+/**
+ * How Nomie combines a day's entries of this exercise (tracker math: 'sum' | 'mean').
+ * Reps, distance and time add up. A weight-only exercise's note value is the top weight
+ * of the entry: adding those made two 80 kg entries show 160 kg on the Track button, in
+ * Goals and in the default charts. The day's mean keeps a weight a weight (80 + 90 -> 85;
+ * Dash's 'top weight' measure still shows the day's best, 90).
+ */
+export const primaryMath = (config: Pick<ExerciseConfig, 'measures'>): 'sum' | 'mean' =>
+  primaryMeasure(config) === 'weight' ? 'mean' : 'sum'
+
 /** The tracker's unit of measure (uom.config keys) for its main value */
 export const primaryUom = (config: ExerciseConfig): string => {
   switch (primaryMeasure(config)) {
