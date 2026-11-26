@@ -43,7 +43,7 @@
   })
 
   const removeWidget = async (widget) => {
-    const confirmed = await Interact.confirm('Remove Widget?', 'You can always add it back later.')
+    const confirmed = await Interact.confirm('Remove Widget?', 'You can always add it back later.', 'Remove')
     if (confirmed) {
       //workingDashboard.widgets = dedupArray(workingDashboard.widgets, 'id')
      await deleteWidget(widget);

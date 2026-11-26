@@ -7,7 +7,6 @@
    */
   import WidgetBarChart from './widget-bar-chart.svelte'
   import { WidgetClass } from '../widget-class'
-  import { formatClock } from '../../../exercise/exercise-model'
 
   const { widget, usage = undefined } = $props()
 
@@ -34,7 +33,7 @@
       </div>
       {#if widget.size !== 'sm'}
         <div>
-          <div class="text-lg font-semibold leading-tight text-gray-900 dark:text-white tabular-nums">{formatClock(Math.round(total / count))}</div>
+          <div class="text-lg font-semibold leading-tight text-gray-900 dark:text-white tabular-nums">{hm(total / count)}</div>
           <div class="text-xs text-gray-500 dark:text-gray-400">average</div>
         </div>
       {/if}

@@ -95,7 +95,7 @@
   }
 
   const confirmDashboardDelete = async () => {
-    const confirmed = await Interact.confirm('Delete this dashboard?', 'This cannot be undone')
+    const confirmed = await Interact.confirm('Delete this dashboard?', 'This cannot be undone', 'Delete')
     if (confirmed) {
       try {
         const deleted = await deleteDashboard($DashStore.activeDashboard)

@@ -118,7 +118,7 @@
   }
 
   async function unfavorite(location) {
-    let confirmed = await Interact.confirm('Remove Location?', 'You can add it later')
+    let confirmed = await Interact.confirm('Remove Location?', 'You can add it later', 'Remove')
     if (confirmed) {
       state.mode = 'view'
       ready = false

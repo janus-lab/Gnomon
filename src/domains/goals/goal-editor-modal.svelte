@@ -63,7 +63,7 @@
   })
 
   const deleteGoal = async () => {
-    const confirmed = await Interact.confirm('Delete this goal?', 'You can always recreate it later.')
+    const confirmed = await Interact.confirm('Delete this goal?', 'You can always recreate it later.', 'Delete')
     if (confirmed) {
       await GoalStore.remove(workingGoal)
       closeModal(id)

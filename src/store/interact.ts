@@ -381,7 +381,7 @@ const interactInit = () => {
           title: `${Lang.t('general.delete-this-note', 'Delete this note...')}`,
           click: async () => {
             await wait(300)
-            let confirmed = await methods.confirm('Delete this note?', 'Are you sure? Deleting a log cannot be undone.')
+            let confirmed = await methods.confirm('Delete this note?', 'Are you sure? Deleting a log cannot be undone.', Lang.t('general.delete', 'Delete'))
             if (confirmed) {
               try {
                 await LedgerStore.deleteLogs([log])

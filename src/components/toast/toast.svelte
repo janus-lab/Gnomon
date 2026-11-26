@@ -70,6 +70,10 @@
   .toast-type.success {
     @apply text-green-500;
   }
+  /* A failure looked like any other message */
+  .toast-type.failure {
+    @apply text-red-500;
+  }
   .toast-countdown {
     transform-origin: left center;
     animation-name: toast-countdown;
