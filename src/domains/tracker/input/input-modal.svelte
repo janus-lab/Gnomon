@@ -46,10 +46,18 @@
   import BackdropModal from '../../../components/backdrop/backdrop-modal.svelte'
   import { closeModal } from '../../../components/backdrop/BackdropStore2'
   import type { TrackerInputResponseType } from './tracker-input-utils'
+  import { ExerciseStore } from '../../exercise/ExerciseStore'
+  import { activeSession } from '../../exercise/workout-model'
 
   // Props
 
   let tracker = $state<TrackerClass | undefined>(undefined)
+  // This Timer runs a workout (domains/exercise): Save here ends the workout with this
+  // time; Insert would put the time in the note box while the workout keeps running,
+  // and Finish would then record it a second time, so Insert is not offered.
+  const workoutTimer = $derived(
+    !!tracker && tracker.type === 'timer' && activeSession($ExerciseStore.file)?.timer?.trackerId === tracker.id
+  )
   let manual = $state(false)
   let nextLabel = $state(undefined)
   let saveLabel = $state('Save')
@@ -232,6 +240,11 @@
               }}
             />
           {:else if tracker.type === 'timer'}
+            {#if workoutTimer}
+              <p class="text-xs text-center text-gray-500 dark:text-gray-400 px-6 pt-1" data-workout-timer-note>
+                This timer runs your workout. Stop and Save here to finish it, or use the Workout screen.
+              </p>
+            {/if}
             <div
               style="min-height:{$Device.width > 500 ? '500px' : '30vh'}"
               class="filler flex items-center justify-center"
@@ -281,6 +294,7 @@
     bind:saveLabel
     bind:nextLabel
     bind:allowSave={payload.allowSave}
+    hideInsert={workoutTimer && payload.allowSave !== false}
     on:add={() => methods.onAdd()}
     on:startTimer={() => methods.startTimer()}
     on:stopTimer={() => methods.stopTimer()}

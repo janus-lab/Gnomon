@@ -127,6 +127,7 @@ const sets = (n: number, s: any) => Array.from({ length: n }, () => ({ ...s }))
 
 let clock = Date.UTC(2026, 10, 26, 16, 0)
 const MIN = 60000
+const DAY = 86400000
 
 beforeEach(async () => {
   mem.files.clear()
@@ -531,6 +532,52 @@ describe('routines: a Timer tracker with its exercises, run live', () => {
     await saveLog(new NomieLog({ note: 'a plain note' }))
     await settle()
     expect(activeSession(storedExercise())).toBeTruthy()
+  })
+
+  // Round 9 review: any saved note mentioning the Timer's tag used to end the workout
+  it('a note that only mentions the Timer, or a time back-filled for another day, leaves the workout running', async () => {
+    const { r } = await upper()
+    const w = await startActiveWorkout(r.id)
+    clock += 10 * MIN
+    const { saveLog } = await import('../ledger/LedgerStore')
+    await saveLog(new NomieLog({ note: 'felt strong after #upper_body' }))
+    await saveLog(new NomieLog({ note: '#upper_body(3600) yesterday', start: new Date(w.startedAt - DAY), end: new Date(w.startedAt - DAY + 3600000) }))
+    await settle()
+    expect(activeSession(storedExercise())?.id).toBe(w.id)
+    expect(storedTrackers().upper_body.started).toBeTruthy() // still timing
+  })
+
+  it('a time for the Timer saved elsewhere (typed in the note box) ends the workout and resets the Timer', async () => {
+    const { r } = await upper()
+    const w = await startActiveWorkout(r.id)
+    clock += 20 * MIN
+    const { saveLog } = await import('../ledger/LedgerStore')
+    await saveLog(new NomieLog({ note: '#upper_body(1200) good session', end: new Date(clock) }))
+    await settle()
+    await settle()
+    expect(storedExercise().sessions[w.id]).toMatchObject({ endedAt: clock, time: { state: 'saved', seconds: 1200 } })
+    expect(storedTrackers().upper_body.started).toBeFalsy()
+    expect(storedLogs()).toHaveLength(1)
+  })
+
+  it('after the Timer’s tag is changed: its Stop + Save ends the workout, and Finish writes the current tag', async () => {
+    const { r } = await upper()
+    const w = await startActiveWorkout(r.id)
+    clock += 5 * MIN
+    // Nomie's tag change keeps the id and writes the new key (the old key may stay)
+    const old = storedTrackers().upper_body
+    await TrackerStore.upsert(new TrackerClass({ ...old, tag: 'upper' }))
+    const { saveLog } = await import('../ledger/LedgerStore')
+    await saveLog(new NomieLog({ note: '#upper(300)', end: new Date(clock) }))
+    await settle()
+    await settle()
+    expect(storedExercise().sessions[w.id].time).toMatchObject({ state: 'saved', seconds: 300 })
+
+    const w2 = await startActiveWorkout(r.id)
+    clock += 7 * MIN
+    await finishActiveWorkout()
+    expect(storedLogs().map((l) => l.note).sort()).toEqual(['#upper(300)', '#upper(420)'])
+    expect(storedExercise().sessions[w2.id].time.state).toBe('saved')
   })
 
   it('discard: the timer is reset and nothing is recorded', async () => {

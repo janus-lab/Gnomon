@@ -105,10 +105,38 @@ export const exerciseLogSaved = async (log: { _id?: string; end?: any; exercise?
   }
 }
 
+// Trackers by id, read when needed (TrackerStore is not imported at load: see ledger())
+const currentTagOf = async (trackerId: string): Promise<string | undefined> => {
+  try {
+    const { TrackerStore } = await import('../tracker/TrackerStore')
+    const all: any = get(TrackerStore) || {}
+    return (Object.values(all) as Array<any>).filter((t) => t?.id === trackerId).pop()?.tag
+  } catch (e) {
+    return undefined
+  }
+}
+// The workout ended with a time saved elsewhere (typed in the note box, say): its Timer
+// must not keep counting. Its own Stop + Save already reset it. Best effort, like every
+// Timer write of a workout.
+const resetIfRunning = async (trackerId: string) => {
+  try {
+    const { TrackerStore, resetTimer } = await import('../tracker/TrackerStore')
+    const t = (Object.values(get(TrackerStore) || {}) as Array<any>).filter((x) => x?.id === trackerId).pop()
+    if (t?.started) await resetTimer(t)
+  } catch (e) {
+    console.error('Could not reset the workout timer', e)
+  }
+}
+const escapeTag = (tag: string) => tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /**
  * A log of the running workout's Timer tracker was stored from somewhere else (its button
  * on the board: Stop, Save). That log is the workout's time: the workout ends with it, so
  * Finish never records a second one.
+ * Only a time for this workout counts: the Timer's tag with a value (`#tag(seconds)`, as
+ * a stopped timer saves it), on a log that ends after the workout started. A note that
+ * just mentions the tag ("felt strong after #upper_body") or a time back-filled for
+ * another day leaves the workout running. The tag may have been renamed since the start.
  */
 export const timerLogSaved = async (log: { _id?: string; note?: string; end?: any }): Promise<boolean> => {
   if (!log?._id) return false
@@ -120,12 +148,18 @@ export const timerLogSaved = async (log: { _id?: string; note?: string; end?: an
   }
   const s = activeSession(file)
   if (!s?.timer) return false
-  const token = extractor.parse(log.note || '').find((t: any) => t.type === 'tracker' && t.id === s.timer.tag)
-  if (!token) return false
-  const seconds = Number(token.value) || 0
+  const note = log.note || ''
+  const tags = [s.timer.tag]
+  const renamed = await currentTagOf(s.timer.trackerId)
+  if (renamed && renamed !== s.timer.tag) tags.push(renamed)
+  const token = extractor.parse(note).find((t: any) => t.type === 'tracker' && tags.includes(t.id))
+  if (!token || !new RegExp(`#${escapeTag(token.id)}\\(`, 'i').test(note)) return false
   const end = new Date(log.end || Date.now()).getTime()
+  if (!(end >= s.startedAt - 60000)) return false
+  const seconds = Number(token.value) || 0
   try {
     await updateExercise((f) => (activeSession(f)?.id === s.id ? finishWithTimerLog(f, s.id, Date.now(), { logId: log._id, seconds, end }) : f))
+    await resetIfRunning(s.timer.trackerId)
     return true
   } catch (e) {
     console.error('The timer was saved, but the workout could not be ended with it', e)

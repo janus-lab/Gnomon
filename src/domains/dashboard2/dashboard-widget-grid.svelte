@@ -142,7 +142,11 @@
           const summary = workoutsSummary(
             exerciseFile,
             { start: widgetInstance.getStartDate($Prefs.weekStarts).valueOf(), end: widgetInstance.getEndDate($Prefs.weekStarts).valueOf() },
-            { routineId: routine?.id, trackable: workoutsTrackable(timer?.label || (routine ? 'Routine' : 'Workouts'), timer?.color, timer?.emoji) }
+            // A routine that was deleted keeps its widget on its own (past) workouts, not all of them
+            {
+              routineId: widgetInstance.data?.routineId || undefined,
+              trackable: workoutsTrackable(timer?.label || (widgetInstance.data?.routineId ? (routine ? 'Routine' : 'Deleted routine') : 'Workouts'), timer?.color, timer?.emoji),
+            }
           )
           usage = summary.usage // undefined when there were none: the widget says so
         }

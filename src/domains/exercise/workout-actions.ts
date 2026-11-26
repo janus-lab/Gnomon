@@ -216,7 +216,9 @@ export const recordWorkoutTime = async (sessionId: string): Promise<'saved' | 'f
     await updateExercise((f) => setTimeState(f, sessionId, 'saved')).catch(() => undefined)
     return 'saved'
   }
-  const found = Object.values(deps.trackers() || {}).find((t: any) => t?.id === s.time.trackerId)
+  // The Timer as it is now (id first, then tag), like the live timer: after a tag change
+  // Nomie keeps the old key for a while with the same id, and the first match was the old tag
+  const found = resolveRef({ trackerId: s.time.trackerId, tag: s.time.tag })
   // The tracker's own note format (tag, value, its "also include" text), as its Save would write
   const note = found ? new TrackerClass(found).toNoteString(s.time.seconds) : `#${s.time.tag}(${s.time.seconds})`
   const log = new NomieLog({ _id: s.time.logId, note, start: s.startedAt, end: s.endedAt })

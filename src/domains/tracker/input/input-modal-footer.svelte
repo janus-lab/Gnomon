@@ -13,7 +13,7 @@
 
   const dispatch = createEventDispatcher()
 
-  const { tracker, value = $bindable(), allowSave = $bindable(), saving = $bindable(), saveLabel = $bindable(), nextLabel = $bindable() } = $props()
+  const { tracker, value = $bindable(), allowSave = $bindable(), saving = $bindable(), saveLabel = $bindable(), nextLabel = $bindable(), hideInsert = false } = $props()
 </script>
 
 <footer class=" tracker-input-footer py-3 stiff  glass-lite z-50 w-full rounded-b-2xl">
@@ -92,7 +92,7 @@
     <!-- end main toolbar-grid-->
 
     <div slot="right">
-      {#if value !== undefined && !tracker.started}
+      {#if value !== undefined && !tracker.started && !hideInsert}
         <Button
           id="input-insert-button"
           clear
