@@ -3,6 +3,7 @@
 <script lang="ts">
   import { getDateFormats } from '../../domains/preferences/Preferences'
   import { getEmojiFromScore, selectPositivity, selectPositivityPopmenu } from '../../utils/positivity/positivity'
+  import ExerciseLogDetail from '../../domains/exercise/exercise-log-detail.svelte'
   import { getTrackerInputAsString } from '../../domains/tracker/input/TrackerInputStore'
   import { Interact } from '../../store/interact'
   import { objectHash } from '../../modules/object-hash/object-hash'
@@ -189,6 +190,10 @@
           }}
         />
       </p>
+    {/if}
+
+    {#if log.exercise}
+      <ExerciseLogDetail {log} />
     {/if}
 
     {#if !hideTrackables}

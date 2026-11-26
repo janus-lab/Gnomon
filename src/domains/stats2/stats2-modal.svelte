@@ -23,6 +23,7 @@
   import { uomSymbol } from '../uom/uom-utils'
 
   import Overview from './overview/overview.svelte'
+  import ExerciseStatsView from '../exercise/exercise-stats-view.svelte'
 
   import { Stats2TimeTypes } from './stats2-time-formats'
   import {
@@ -138,6 +139,14 @@
       {/if}
     </div> -->
     <Overview className="-mx-2" trackable={$Stats2Store.trackable} usage={$Stats2Store.usage} />
+    {#if $Stats2Store.trackable?.tracker?.type === 'exercise'}
+      <ExerciseStatsView
+        tracker={$Stats2Store.trackable.tracker}
+        logs={$Stats2Store.logs}
+        start={$Stats2DateRange.start?.toDate?.()}
+        end={$Stats2DateRange.end?.toDate?.()}
+      />
+    {/if}
     <WhenView bind:logs={$Stats2Store.logs} trackable={$Stats2Store.trackable} usage={$Stats2Store.usage} />
     <div class="map-wrap rounded-md h-60 shadow-md {$Stats2Store.loading ? 'skeleton-item' : ''}">
       {#if !$Stats2Store.loading}

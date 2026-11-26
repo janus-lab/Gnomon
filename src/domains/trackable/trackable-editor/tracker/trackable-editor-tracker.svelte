@@ -52,6 +52,8 @@
   import type TrackerClass from '../../../../modules/tracker/TrackerClass'
   import PositivityEditor from '../../positivity-editor/positivity-editor.svelte'
   import TrackableListBuilder from '../../TrackableListBuilder.svelte'
+  import ExerciseConfigEditor from '../../../exercise/exercise-config-editor.svelte'
+  import { normalizeExerciseConfig, primaryUom } from '../../../exercise/exercise-model'
 
   let { trackable = $bindable() } = $props<{ trackable: Trackable }>()
   let updateTrigger: number = $state(0)
@@ -128,7 +130,12 @@
   })
 
   $effect(() => {
-    if (tracker.type === 'timer') {
+    if (tracker.type === 'exercise') {
+      // The note value's unit follows the exercise's main measurement (reps, km, time…)
+      const uom = primaryUom(normalizeExerciseConfig(tracker.exercise))
+      if (tracker.uom !== uom) tracker.uom = uom
+      if (tracker.math !== 'sum') tracker.math = 'sum'
+    } else if (tracker.type === 'timer') {
       tracker.uom = 'timer'
       tracker.min = null
       tracker.max = null
@@ -247,6 +254,10 @@
       </div>
     </ListItem>
   </List>
+
+  {#if tracker.type == 'exercise'}
+    <ExerciseConfigEditor {tracker} onchange={() => updateTrigger++} />
+  {/if}
 
   {#if tracker.type == 'picker'}
     <List solo>
@@ -399,7 +410,7 @@
     </List>
   {/if}
 
-  {#if tracker.type !== 'timer' && tracker.type !== 'note' && tracker.type !== 'picker' && tracker.type !== 'habit'}
+  {#if tracker.type !== 'timer' && tracker.type !== 'note' && tracker.type !== 'picker' && tracker.type !== 'habit' && tracker.type !== 'exercise'}
     <List solo>
       <NInput
         listItem
@@ -499,7 +510,7 @@
           </ListItem>
         {/if} -->
 
-    {#if advanced && ['note', 'picker'].indexOf(tracker.type) === -1 && tracker.type != 'habit'}
+    {#if advanced && ['note', 'picker', 'exercise'].indexOf(tracker.type) === -1 && tracker.type != 'habit'}
       <NInput
         listItem
         className="tracker-default mb-3 error"
