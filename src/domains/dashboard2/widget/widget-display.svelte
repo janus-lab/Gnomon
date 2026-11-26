@@ -246,7 +246,7 @@
       {:else if usage || logs}
         <WidgetDisplayType {widget} {trackable} {logs} {usage} />
       {:else if loaded && !usage}
-        <div class="flex items-center justify-center px-4 py-6 h-28">No Value</div>
+        <div class="flex items-center justify-center px-4 py-6 h-28 text-sm text-gray-500 dark:text-gray-400">No Value</div>
       {/if}
     </div>
     <footer class="px-1 flex widget-footer space-x-2 justify-between">

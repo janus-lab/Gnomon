@@ -120,7 +120,9 @@ import Divider from '../divider/divider.svelte'
     @apply outline-none;
   }
   .menu-inline .n-menu {
-    max-height: 445px;
+    /* Room for the whole menu on a phone (445px cut Track's last item in half); it
+       still scrolls on a short screen */
+    max-height: max(445px, calc(100vh - var(--nomie-safe-top, 0px) - var(--nomie-safe-bottom, 0px) - 160px));
   }
   .menu-inline .n-menu.isOpen {
     @apply bg-white dark:bg-black;

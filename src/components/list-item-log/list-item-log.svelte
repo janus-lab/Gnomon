@@ -146,7 +146,7 @@
           {log.endDayjs().format(`${dateFormats.date} ${dateFormats.time}`)}
         {:else}
           {log.endDayjs().format(dateFormats.time)}
-          <span class="pl-2 text-gray-300 dark:text-gray-700">{log.endDayjs().fromNow()}</span>
+          <span class="pl-2 text-gray-500">{log.endDayjs().fromNow()}</span>
         {/if}
       </div>
       <div class="text-right flex items-center  filler text-gray-500">
