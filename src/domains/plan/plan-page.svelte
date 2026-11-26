@@ -7,6 +7,10 @@
    */
   import { onDestroy, onMount, tick } from 'svelte'
   import Layout from '../layout/layout.svelte'
+  import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
+  import Button from '../../components/button/button.svelte'
+  import IonIcon from '../../components/icon/ion-icon.svelte'
+  import { AddIcon } from '../../components/icon/nicons'
   import { Lang } from '../../store/lang'
   import { Prefs } from '../preferences/Preferences'
   import { TrackerStore } from '../tracker/TrackerStore'
@@ -89,30 +93,37 @@
 </script>
 
 <Layout pageTitle={Lang.t('tabs.plan', 'Plan')} className="plan-layout bg-gray-100 dark:bg-gray-800">
-  <div slot="header" class="plan-header">
-    <div class="flex items-center px-4 pt-2">
-      <div class="flex-grow min-w-0">
-        <h1 class="text-xl font-bold leading-tight text-gray-900 dark:text-white truncate">{title}</h1>
+  <!-- Section header like Nomie's (Goals): + on the left, title in the middle, a text button on the right -->
+  <header slot="header" class="plan-header">
+    <ToolbarGrid>
+      <div slot="left">
+        <Button
+          primary
+          clear
+          icon
+          className="plan-new-btn"
+          ariaLabel={Lang.t('plan.new-activity', 'Plan an activity')}
+          disabled={$PlanStore.status === 'error'}
+          on:click={() => createActivity(selected)}
+        >
+          <IonIcon icon={AddIcon} size={32} />
+        </Button>
+      </div>
+      <div class="min-w-0 text-center">
+        <h1 class="ntitle truncate">{title}</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{subtitle}</p>
       </div>
-      {#if !isToday}
-        <button type="button" class="plan-head-btn mr-2" onclick={goToday}>{Lang.t('general.today', 'Today')}</button>
-      {:else if occurrences.length}
-        <button type="button" class="plan-head-btn mr-2" onclick={() => scrollToNow(true)} aria-label="Show the current time">
-          {Lang.t('plan.now', 'Now')}
-        </button>
-      {/if}
-      <button
-        type="button"
-        class="plan-add-btn"
-        aria-label={Lang.t('plan.new-activity', 'Plan an activity')}
-        disabled={$PlanStore.status === 'error'}
-        onclick={() => createActivity(selected)}
-      >
-        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg>
-      </button>
-    </div>
-    <div class="pt-2 pb-2">
+      <div slot="right">
+        {#if !isToday}
+          <Button clear primary className="plan-today-btn" on:click={goToday}>{Lang.t('general.today', 'Today')}</Button>
+        {:else if occurrences.length}
+          <Button clear primary className="plan-today-btn" ariaLabel="Show the current time" on:click={() => scrollToNow(true)}>
+            {Lang.t('plan.now', 'Now')}
+          </Button>
+        {/if}
+      </div>
+    </ToolbarGrid>
+    <div class="pb-2">
       <PlanDayStrip
         {selected}
         {today}
@@ -121,7 +132,7 @@
         onselect={select}
       />
     </div>
-  </div>
+  </header>
 
   <div class="plan-body px-3 pt-3 pb-8">
     {#if $PlanStore.status === 'error'}
@@ -176,12 +187,6 @@
     @apply px-3 py-1 rounded-full text-sm font-semibold;
     @apply bg-white dark:bg-gray-900 text-primary-500 shadow-sm;
     min-height: 32px;
-  }
-  .plan-add-btn {
-    @apply w-10 h-10 rounded-full flex items-center justify-center bg-primary-500 text-white shadow-md flex-shrink-0;
-  }
-  .plan-add-btn:disabled {
-    @apply opacity-50;
   }
   .plan-primary-btn {
     @apply px-6 py-2 rounded-full bg-primary-500 text-white font-semibold shadow;

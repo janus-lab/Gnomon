@@ -181,7 +181,7 @@ const fri = await page.$$eval('.plan-card .plan-card-title', (els) => els.map((e
 check('Friday shows Gym (Mon/Wed/Fri) and Work', fri.includes('Gym') && fri.includes('Work') && !fri.includes('Shopping'), fri.join(','))
 check('no current-time line on other days', (await page.locator('.plan-now').count()) === 0)
 check('no record buttons on other days', (await page.locator('.plan-card-action').count()) === 0)
-await page.locator('.plan-head-btn', { hasText: 'Today' }).click()
+await page.locator('.plan-today-btn', { hasText: 'Today' }).click()
 await page.waitForTimeout(500)
 
 // --- Record a tick (coffee is done; record Reading) ---
@@ -252,7 +252,7 @@ if (mood) {
 }
 
 // --- Editor screenshot (new) ---
-await page.locator('.plan-add-btn').click()
+await page.locator('.plan-new-btn').click()
 await page.waitForSelector('.plan-editor')
 await page.waitForTimeout(400)
 await page.screenshot({ path: `${out}/editor-new.png` })

@@ -10,6 +10,7 @@
   import dayjs from 'dayjs'
   import { onMount } from 'svelte'
   import Layout from '../layout/layout.svelte'
+  import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
   import Avatar from '../../components/avatar/avatar.svelte'
   import { showToast } from '../../components/toast/ToastStore'
   import { Interact } from '../../store/interact'
@@ -156,10 +157,15 @@
 </script>
 
 <Layout pageTitle="Workout" className="workout-layout bg-gray-100 dark:bg-gray-800">
-  <div slot="header" class="px-4 pt-2 pb-2">
-    <h1 class="text-xl font-bold leading-tight text-gray-900 dark:text-white">Workout</h1>
-    <p class="text-xs text-gray-500 dark:text-gray-400">{active ? `Started ${dayjs(active.startedAt).format('HH:mm')}` : 'Group exercises and time them'}</p>
-  </div>
+  <!-- Section header like Nomie's (Goals): title in the middle -->
+  <header slot="header" class="workout-header">
+    <ToolbarGrid>
+      <div class="min-w-0 text-center">
+        <h1 class="ntitle truncate">Workout</h1>
+        <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{active ? `Started ${dayjs(active.startedAt).format('HH:mm')}` : 'Group exercises and time them'}</p>
+      </div>
+    </ToolbarGrid>
+  </header>
 
   <div class="workout-body px-3 pt-3 pb-10 space-y-4">
     {#if $ExerciseStore.status === 'error'}
