@@ -508,13 +508,67 @@ html {
    logger, the routine editor and the new settings (Nomie's Button has its own:
    .nbtn:active). The browser's tap highlight used to be their only feedback.
    Tailwind 2 here has no disabled: variant, so disabled is plain CSS. */
-:is(.wk-btn, .wk-play, .wk-exercise, .rt-pick, .rt-new, .rt-icon, .ex-add, .ex-watch, .ex-preset, .ex-chip, .ex-seg, .ex-metric, .ex-remove, .plan-head-btn, .plan-primary-btn, .plan-strip-day, .plan-strip-arrow, .plan-chip, .plan-daydot, .plan-segment, .nav-tab-chip, .scheme-choice) {
+/* Plain selector lists, not :is(): Chrome indexes these by class (an :is() at the end
+   of a selector is tested on every element, which made Dash's first paint slower) */
+.wk-btn,
+.wk-play,
+.wk-exercise,
+.rt-pick,
+.rt-new,
+.rt-icon,
+.ex-add,
+.ex-watch,
+.ex-preset,
+.ex-chip,
+.ex-seg,
+.ex-metric,
+.ex-remove,
+.plan-head-btn,
+.plan-primary-btn,
+.plan-strip-day,
+.plan-strip-arrow,
+.plan-chip,
+.plan-daydot,
+.plan-segment,
+.nav-tab-chip,
+.scheme-choice {
   transition: transform 120ms ease, opacity 120ms ease;
 }
-:is(.wk-btn, .wk-play, .wk-exercise, .rt-pick, .rt-new, .rt-icon, .ex-add, .ex-watch, .ex-preset, .ex-chip, .ex-seg, .ex-metric, .ex-remove, .plan-head-btn, .plan-primary-btn, .plan-strip-day, .plan-strip-arrow, .plan-chip, .plan-daydot, .plan-segment, .nav-tab-chip, .scheme-choice):active:not(:disabled) {
+.wk-btn:active:not(:disabled),
+.wk-play:active:not(:disabled),
+.wk-exercise:active:not(:disabled),
+.rt-pick:active:not(:disabled),
+.rt-new:active:not(:disabled),
+.rt-icon:active:not(:disabled),
+.ex-add:active:not(:disabled),
+.ex-watch:active:not(:disabled),
+.ex-preset:active:not(:disabled),
+.ex-chip:active:not(:disabled),
+.ex-seg:active:not(:disabled),
+.ex-metric:active:not(:disabled),
+.ex-remove:active:not(:disabled),
+.plan-head-btn:active:not(:disabled),
+.plan-primary-btn:active:not(:disabled),
+.plan-strip-day:active:not(:disabled),
+.plan-strip-arrow:active:not(:disabled),
+.plan-chip:active:not(:disabled),
+.plan-daydot:active:not(:disabled),
+.plan-segment:active:not(:disabled),
+.nav-tab-chip:active:not(:disabled),
+.scheme-choice:active:not(:disabled) {
   transform: scale(0.96);
 }
-:is(.wk-btn, .wk-play, .wk-exercise, .rt-pick, .rt-new, .ex-add, .ex-watch, .ex-save, .plan-head-btn, .plan-primary-btn, .nav-tab-chip):disabled {
+.wk-btn:disabled,
+.wk-play:disabled,
+.wk-exercise:disabled,
+.rt-pick:disabled,
+.rt-new:disabled,
+.ex-add:disabled,
+.ex-watch:disabled,
+.ex-save:disabled,
+.plan-head-btn:disabled,
+.plan-primary-btn:disabled,
+.nav-tab-chip:disabled {
   opacity: 0.5;
 }
 /* Rows of the header menus and the dialog buttons: a pressed row darkens a little */

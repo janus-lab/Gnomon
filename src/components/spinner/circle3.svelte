@@ -54,8 +54,12 @@
   .inner {
     transform: scale(calc(var(--floatSize) / 52));
   }
+  /* --delay (Spinner's delay): the balls start moving only when the loader appears. Their
+     animation moves top/left (a layout every frame); invisible loaders on a page that is
+     still loading must not cost that. */
   .ball-container {
     animation: ballTwo var(--duration) infinite;
+    animation-delay: var(--delay, 0s);
     width: 44px;
     height: 44px;
     flex-shrink: 0;
@@ -72,6 +76,7 @@
     border-radius: 50%;
     position: absolute;
     animation: ballOne var(--duration) infinite ease;
+    animation-delay: var(--delay, 0s);
   }
   .ball-top-left {
     background-color: var(--ballTopLeftColor);

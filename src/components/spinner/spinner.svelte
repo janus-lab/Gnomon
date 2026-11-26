@@ -2,10 +2,13 @@
 
 <!--
   Nomie's loading animation.
-  - delay (ms): wait this long before showing it, then fade it in. Used for page loads
-    (Timeline, Dash widgets, Goals, Track at start-up; PAGE_LOADER_DELAY): a load that
-    finishes sooner shows no loader at all, like the sections that load instantly. The
-    space it takes is kept while hidden, so nothing moves when it appears.
+  - delay (ms): stay invisible this long, then fade in. Used for page loads (Timeline,
+    Dash widgets, Goals, Plan, Workout, Track at start-up; PAGE_LOADER_DELAY): a load
+    that finishes sooner shows no loader at all, like the sections that load instantly.
+    Done in CSS: the loader is in the page from the start but invisible and still (its
+    balls start moving with the fade), so a loading page pays nothing for it. (A JS
+    timer mounting 12 loaders at 400 ms, or invisible loaders already animating their
+    top/left, made Dash's first paint slower; measured.)
   - Without delay it shows at once, as before (buttons, modals, saving).
 -->
 <script lang="ts" module>
@@ -13,26 +16,14 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy } from 'svelte'
   import Circle3 from './circle3.svelte'
 
   const { size = 60, style = '', delay = 0 } = $props<{ size?: number; style?: string; delay?: number }>()
-
-  let shown = $state(!(delay > 0))
-  const timer = delay > 0 ? setTimeout(() => (shown = true), delay) : undefined
-  onDestroy(() => clearTimeout(timer))
 </script>
 
-{#if shown}
-  <Circle3 {size} style={delay > 0 ? `animation: nomie-loader-in 240ms ease-out both; ${style}` : style} />
-{:else}
-  <div class="n-loader-space" style="width: {size}px; height: {size}px; {style}" aria-hidden="true"></div>
-{/if}
+<Circle3 {size} style={delay > 0 ? `--delay: ${delay}ms; animation: nomie-loader-in 240ms ease-out ${delay}ms both; ${style}` : style} />
 
 <style>
-  .n-loader-space {
-    flex-shrink: 0;
-  }
   @keyframes -global-nomie-loader-in {
     from {
       opacity: 0;
