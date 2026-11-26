@@ -181,13 +181,14 @@
         }
       }
 
-      // Toast the Place!
+      // close() clears workingTrackable, so keep the name for the toast
+      const savedLabel = workingTrackable.label
       close()
       await InitTrackableStore()
 
       saving = false
       if (saved) {
-        showToast({ message: `${workingTrackable.label} saved` })
+        showToast({ message: `${savedLabel} saved` })
         setTimeout(async () => {
           let awards = getAwardChain()
           if (awards && !awards.getById('award-creator')) {
