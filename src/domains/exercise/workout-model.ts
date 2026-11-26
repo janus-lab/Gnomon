@@ -7,7 +7,13 @@
  *   recent:   { [trackerId]: { logId, at, first } }   // the previous session per exercise
  *   settings: { timeTrackerId?: string }              // Time tracker of a quick workout (no routine)
  *   routines: { [id]: WorkoutRoutine }                // "Upper body": a Timer tracker + its exercises
+ *   deletedRoutines?: { [id]: number }                // when a routine was deleted (round 10)
  * }
+ *
+ * - deletedRoutines: a deleted routine is removed from `routines`, and its id is kept here
+ *   with the time, so restoring an older backup ("Use backup version" or "Keep this
+ *   device") cannot bring it back: a routine listed here is dropped when the file is read,
+ *   unless it was saved again after that time.
  *
  * - A routine is built on normal trackers: its Timer tracker (name, icon, colour, and the
  *   duration log) and its Exercise trackers, referenced by id + tag (resolved like Plan).
@@ -73,6 +79,7 @@ export type ExerciseFile = {
   recent: { [trackerId: string]: RecentExercise }
   settings: { timeTrackerId?: string; [key: string]: any }
   routines: { [id: string]: WorkoutRoutine }
+  deletedRoutines?: { [id: string]: number }
   [key: string]: any
 }
 
@@ -91,13 +98,20 @@ export const normalizeExerciseFile = (raw: any): ExerciseFile => {
     if (!isObj(s) || typeof s.startedAt !== 'number') return
     sessions[id] = { ...s, id, pausedMs: Number(s.pausedMs) || 0, entries: Array.isArray(s.entries) ? s.entries.filter((e: any) => e && e.id) : [] }
   })
+  const deletedRoutines: { [id: string]: number } = {}
+  Object.keys(isObj(raw.deletedRoutines) ? raw.deletedRoutines : {}).forEach((id) => {
+    const at = Number(raw.deletedRoutines[id])
+    if (at > 0) deletedRoutines[id] = at
+  })
   const routines: ExerciseFile['routines'] = {}
   Object.keys(isObj(raw.routines) ? raw.routines : {}).forEach((id) => {
     const r = raw.routines[id]
     if (!isObj(r) || !isRef(r.timer)) return
-    routines[id] = { ...r, id, exercises: Array.isArray(r.exercises) ? r.exercises.filter(isRef) : [], created: Number(r.created) || 0, updated: Number(r.updated) || 0 }
+    const updated = Number(r.updated) || 0
+    if (deletedRoutines[id] && deletedRoutines[id] >= updated) return // deleted after its last save
+    routines[id] = { ...r, id, exercises: Array.isArray(r.exercises) ? r.exercises.filter(isRef) : [], created: Number(r.created) || 0, updated }
   })
-  return {
+  const file: ExerciseFile = {
     ...raw,
     schema: raw.schema ?? EXERCISE_SCHEMA,
     sessions,
@@ -105,6 +119,9 @@ export const normalizeExerciseFile = (raw: any): ExerciseFile => {
     settings: isObj(raw.settings) ? raw.settings : {},
     routines,
   }
+  if (Object.keys(deletedRoutines).length) file.deletedRoutines = deletedRoutines
+  else delete file.deletedRoutines
+  return file
 }
 
 const isRef = (r: any): r is TrackerRef => isObj(r) && typeof r.tag === 'string' && !!r.tag
@@ -225,12 +242,15 @@ export const upsertRoutine = (file: ExerciseFile, routine: Omit<WorkoutRoutine, 
   return { ...file, routines: { ...file.routines, [routine.id]: next } }
 }
 
-/** Removes the routine only: its Timer and Exercise trackers, their logs and past workouts stay */
-export const removeRoutine = (file: ExerciseFile, id: string): ExerciseFile => {
+/**
+ * Removes the routine only: its Timer and Exercise trackers, their logs and past workouts
+ * stay. Its id and the time go to deletedRoutines, so a restore cannot bring it back.
+ */
+export const removeRoutine = (file: ExerciseFile, id: string, now: number = Date.now()): ExerciseFile => {
   if (!file.routines[id]) return file
   const routines = { ...file.routines }
   delete routines[id]
-  return { ...file, routines }
+  return { ...file, routines, deletedRoutines: { ...(file.deletedRoutines || {}), [id]: now } }
 }
 
 /** Routines in the order they were created */

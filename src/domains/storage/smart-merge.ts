@@ -109,11 +109,12 @@ export const addMissing = (existing: any, raw: any): any => {
  * timer must not get its `started` back). A filter can refuse items: an unfinished
  * workout from a backup would show as running now.
  */
-const ITEM_COLLECTIONS: { [file: string]: { [key: string]: (item: any) => boolean } } = {
+const ITEM_COLLECTIONS: { [file: string]: { [key: string]: (item: any, id: string, existing: any) => boolean } } = {
   'plan.json': { activities: () => true },
   'exercise.json': {
     sessions: (s) => !!s && (!!s.endedAt || !!s.discardedAt),
-    routines: () => true,
+    // a routine deleted on this device after the backup's version stays deleted
+    routines: (r, id, existing) => !(Number(existing?.deletedRoutines?.[id]) >= (Number(r?.updated) || 0)),
     recent: () => true,
   },
 }
@@ -130,10 +131,32 @@ export const addMissingFile = (path: string, existing: any, raw: any): any => {
     const theirs = incoming[key]
     if (!isPlainObject(theirs)) continue
     const base = isPlainObject(mine) ? mine : {}
-    const added = Object.keys(theirs).filter((id) => !Object.prototype.hasOwnProperty.call(base, id) && spec[key](theirs[id]))
+    const added = Object.keys(theirs).filter((id) => !Object.prototype.hasOwnProperty.call(base, id) && spec[key](theirs[id], id, existing))
     if (added.length) out[key] = { ...base, ...Object.fromEntries(added.map((id) => [id, theirs[id]])) }
   }
   return out
+}
+
+/**
+ * smartMerge for one stored file ("Use backup version"). exercise.json routines: a routine
+ * on both sides is taken whole from the side that saved it last (its `updated`), not
+ * merged field by field: merging unioned the exercise lists, so an exercise removed from
+ * a routine came back with the backup. Ties keep the backup's (incoming wins, as for
+ * every other value). Deleted routines: see deletedRoutines in workout-model.ts.
+ */
+export const mergeFile = (path: string, existing: any, raw: any): any => {
+  const merged = smartMerge(existing, raw)
+  if (`${path}`.split('/').pop() !== 'exercise.json') return merged
+  const incoming = withoutNulls(raw)
+  const mine = isPlainObject(existing) && isPlainObject(existing.routines) ? existing.routines : {}
+  const theirs = isPlainObject(incoming) && isPlainObject(incoming.routines) ? incoming.routines : {}
+  if (!isPlainObject(merged) || !isPlainObject(merged.routines)) return merged
+  const routines = { ...merged.routines }
+  for (const id of Object.keys(theirs)) {
+    if (!isPlainObject(mine[id]) || !isPlainObject(theirs[id])) continue
+    routines[id] = (Number(mine[id].updated) || 0) > (Number(theirs[id].updated) || 0) ? mine[id] : theirs[id]
+  }
+  return { ...merged, routines }
 }
 
 export const mergeArray = (v1: Array<any>, v2: Array<any>): Array<any> => {

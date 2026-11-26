@@ -35,6 +35,7 @@ vi.mock('../import-export/ImporterStore', () => ({
 vi.mock('../trackable/TrackableStore', () => ({ MasterTrackables: {}, saveTrackable: vi.fn() }))
 
 import { buildStorageArchive, importStorage, importStorageArchive, isStorageArchive, writeStorageArchive } from './import-export'
+import { normalizeExerciseFile, removeRoutine } from '../exercise/workout-model'
 import { PREFERENCES_KEY } from '../backup/local-settings'
 import Importer from '../../modules/import/import'
 import { selectFile } from '../../modules/download/download'
@@ -509,5 +510,52 @@ describe('restore "Keep this device": plan and workouts are completed item by it
     await writeStorageArchive(backupFile, undefined, 'add-missing')
 
     expect(memory.files.get('trackers.json')).toEqual({ focus: { tag: 'focus', type: 'timer' }, water: { tag: 'water', type: 'value' } })
+  })
+})
+
+describe('restoring never brings back a deleted routine, nor an exercise removed from one (round 10)', () => {
+  beforeEach(seedDevice)
+  const R = (id: string, updated: number, tags: string[]) => ({
+    id,
+    timer: { trackerId: `t-${id}`, tag: id },
+    exercises: tags.map((tag) => ({ trackerId: `t-${tag}`, tag })),
+    created: 1,
+    updated,
+  })
+  const file = (routines: any, extra: any = {}) => ({ schema: 1, sessions: {}, recent: {}, settings: {}, routines, ...extra })
+  const restore = async (backupExercise: any, mode: 'merge' | 'add-missing') => {
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    backupFile.files['exercise.json'] = backupExercise
+    await writeStorageArchive(backupFile, undefined, mode)
+    return normalizeExerciseFile(memory.files.get('exercise.json'))
+  }
+
+  it('"Use backup version": a routine deleted on this device stays deleted', async () => {
+    let device = file({ r1: R('r1', 2, ['curls']), r2: R('r2', 2, ['squat']) })
+    device = removeRoutine(device, 'r2', 50)
+    memory.files.set('exercise.json', device)
+    const stored = await restore(file({ r1: R('r1', 2, ['curls']), r2: R('r2', 2, ['squat']) }), 'merge')
+    expect(Object.keys(stored.routines)).toEqual(['r1'])
+    expect(stored.deletedRoutines).toEqual({ r2: 50 })
+  })
+
+  it('"Keep this device": a routine deleted on this device is not added back', async () => {
+    memory.files.set('exercise.json', removeRoutine(file({ r2: R('r2', 2, ['squat']) }), 'r2', 50))
+    const stored = await restore(file({ r2: R('r2', 2, ['squat']), r3: R('r3', 2, ['row']) }), 'add-missing')
+    expect(Object.keys(stored.routines)).toEqual(['r3'])
+  })
+
+  it('"Use backup version": the routine saved last is taken whole (an exercise removed on this device stays removed)', async () => {
+    memory.files.set('exercise.json', file({ r1: R('r1', 9, ['curls']) }))
+    const stored = await restore(file({ r1: R('r1', 3, ['curls', 'plank']) }), 'merge')
+    expect(stored.routines.r1.exercises.map((e: any) => e.tag)).toEqual(['curls'])
+    expect(stored.routines.r1.updated).toBe(9)
+  })
+
+  it('"Use backup version": a newer routine in the backup wins (a backup from another phone)', async () => {
+    memory.files.set('exercise.json', file({ r1: R('r1', 3, ['curls', 'plank']) }))
+    const stored = await restore(file({ r1: R('r1', 9, ['plank']) }), 'merge')
+    expect(stored.routines.r1.exercises.map((e: any) => e.tag)).toEqual(['plank'])
   })
 })

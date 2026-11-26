@@ -11,7 +11,7 @@ import { wait } from '../../utils/tick/tick'
 import TrackerClass from '../../modules/tracker/TrackerClass'
 import { MasterTrackables, saveTrackable } from '../trackable/TrackableStore'
 
-import { addMissingFile, smartMerge } from './smart-merge'
+import { addMissingFile, mergeFile, smartMerge } from './smart-merge'
 import { TemplateToImport } from './storage-export.helper'
 import { collectLocalSettings, restoreLocalSettings, type LocalSettings } from '../backup/local-settings'
 import { isNative, saveExportFileToDocument, shareExportFile, writeExportFile } from '../../modules/native/native'
@@ -333,7 +333,7 @@ export const writeStorageArchive = async (
       // Merge with existing data when there is any; otherwise write as-is
       const existing = await Storage.getStrict(path)
       if (existing && typeof existing !== 'string') {
-        await Storage.put(path, mode === 'add-missing' ? addMissingFile(path, existing, content) : smartMerge(existing, content))
+        await Storage.put(path, mode === 'add-missing' ? addMissingFile(path, existing, content) : mergeFile(path, existing, content))
       } else {
         await Storage.put(path, content)
       }
