@@ -121,8 +121,14 @@
     @apply p-0 rounded-none pb-0;
     @apply my-0;
   }
+  /* Bottom sheets sit above the gesture / navigation bar (absolute: the backdrop's
+     safe-area padding does not apply to them; they used to end inside the inset) and,
+     when tall, stop below the status bar */
   .backdrop2 .modal-bottom {
-    @apply bottom-2;
+    bottom: calc(var(--nomie-safe-bottom) + 0.5rem);
+  }
+  .backdrop2 .modal-bottom .bd-modal {
+    max-height: calc(100vh - var(--nomie-safe-top) - var(--nomie-safe-bottom) - 2rem);
   }
   .backdrop2 .modal-top {
     top: calc(var(--nomie-safe-top) + 0.5rem);

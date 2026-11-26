@@ -12,7 +12,13 @@
  *   that is not inside a horizontal scroller)
  * - browser-native dialogs (alert/confirm/prompt: "https://localhost says")
  * - page errors
- * and saves a screenshot <out>/<theme>-<state>.png. JSON summary on stdout's last line.
+ * - with --insets top,bottom (e.g. 40,24: status bar and gesture bar, emulated like
+ *   layout-check): any popup sheet that reaches into the bottom inset, and whether the
+ *   running-workout pill is really on top (not covered by the note bar)
+ * and saves a screenshot <out>/<theme>-<state>.png.
+ * Exit 1 on a native dialog, a page error, anything wider than the screen, a sheet in
+ * the bottom inset or a covered workout pill (contrast is reported, not failed: Nomie's
+ * own primary-on-white is below 4.5:1 by design).
  * Desktop Chromium, not the Android WebView: confirm the look on the phone.
  */
 import http from 'node:http'
@@ -26,6 +32,7 @@ const arg = (n, d) => (args.indexOf(`--${n}`) > -1 ? args[args.indexOf(`--${n}`)
 const THEME = arg('theme', 'light')
 const out = arg('out', '/tmp/ui-sweep')
 const only = arg('only', '') ? arg('only', '').split(',') : null
+const INSETS = arg('insets', '') ? arg('insets', '').split(',').map(Number) : null
 fs.mkdirSync(out, { recursive: true })
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }
@@ -46,7 +53,23 @@ await context.addInitScript(({ p, v }) => {
   if (!localStorage.getItem('data/localDB/preferences')) localStorage.setItem('data/localDB/preferences', JSON.stringify(p))
   localStorage.setItem('usage-rebuilt-version', v)
 }, { p: prefs, v: VERSION })
+if (INSETS)
+  await context.addInitScript((m) => {
+    const inject = () => {
+      const st = document.documentElement?.style
+      if (!st) return setTimeout(inject, 5)
+      st.setProperty('--safe-area-inset-top', `${m[0]}px`)
+      st.setProperty('--safe-area-inset-bottom', `${m[1]}px`)
+      st.setProperty('--safe-area-inset-left', '0px')
+      st.setProperty('--safe-area-inset-right', '0px')
+    }
+    inject()
+  }, INSETS)
 const page = await context.newPage()
+if (INSETS) {
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: INSETS[0], bottom: INSETS[1], left: 0, right: 0 } })
+}
 const results = { theme: THEME, states: {}, dialogs: [], errors: [], failed: [] }
 let current = 'boot'
 page.on('pageerror', (e) => results.errors.push(`${current}: ${e.message}`))
@@ -246,7 +269,20 @@ const measure = () =>
       if (wide.length > 8) break
     }
     const spinners = [...document.querySelectorAll('.ball-container')].filter((e) => e.getBoundingClientRect().width > 0).length
-    return { low, wide, spinners }
+    // Popup sheets: the lowest edge of the top-most sheet (bd-modal or pop menu)
+    const sheets = [...document.querySelectorAll('.backdrop2 .bd-modal, .backdrop2 .pop-menu2')].filter((e) => e.getBoundingClientRect().height > 0)
+    const sheet = sheets.length ? sheets[sheets.length - 1] : null
+    const sheetBottom = sheet ? Math.round(sheet.getBoundingClientRect().bottom) : null
+    // Running-workout pill: present, and on top at its centre
+    const pill = document.querySelector('.workout-pill')
+    let pillOnTop = null
+    // Only without a popup: popups are meant to cover it
+    if (pill && !document.querySelector('.backdrop2')) {
+      const r = pill.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      pillOnTop = !!hit && (hit === pill || pill.contains(hit))
+    }
+    return { low, wide, spinners, sheetBottom, viewport: H, pillOnTop }
   })
 
 const TAB_OF = { '/timeline': 'Timeline', '/dashboard': 'Dash', '/goals': 'Goals', '/plan': 'Plan', '/workout': 'Workout' }
@@ -281,9 +317,9 @@ const states = [
   ['confirm-remove', async () => { await go('/track'); await tap(page.locator('.button-wrapper .more')); await tap(page.getByText('Remove', { exact: true }).last()) }],
   ['tracker-editor', async () => { await go('/track'); await tap(page.locator('.button-wrapper .more')); await tap(page.getByText('Configure', { exact: true }).last(), 1300) }],
   ['toast-after-save', async () => { await go('/track'); await page.locator('#tracker-coffee').first().tap(); await page.waitForTimeout(500) }],
-  ['search', async () => { await go('/track'); await tap(page.locator('[title*="earch"], .search-button').first()) }],
+  ['search', async () => { await go('/timeline'); await tap(page.locator('.n-toolbar button.mr-6').first(), 1200) }],
   ['timeline', async () => go('/timeline')],
-  ['timeline-log-menu', async () => { await go('/timeline'); await tap(page.locator('.list-item-log .more, .log-more, button[title*="ore"]').first()) }],
+  ['timeline-log-menu', async () => { await go('/timeline'); await tap(page.locator('button[style*="margin-right:-10px"]').first()) }],
   ['dash', async () => { await go('/dashboard'); await page.waitForTimeout(1500) }],
   ['dash-widget-menu', async () => { await go('/dashboard'); await page.waitForTimeout(1200); await tap(page.locator('.widget .widget-header button, .dashboard-widget button').first()) }],
   ['goals', async () => go('/goals')],
@@ -291,6 +327,16 @@ const states = [
   ['workout', async () => go('/workout')],
   ['routine-editor', async () => { await go('/workout'); await tap(page.locator('[data-routine-new]'), 1200) }],
   ['more', async () => { await go('/track'); await tap(page.locator('#app-tabs .tab-wrap').last(), 1200) }],
+  ['workout-running', async () => {
+    await go('/track')
+    await page.evaluate(async () => {
+      const ex = await window.NStorage.get('exercise.json')
+      ex.sessions = { s1: { id: 's1', startedAt: Date.now() - 600000, pausedMs: 0, entries: [], routineId: 'r1', timer: { trackerId: 't-upper', tag: 'upper_body' } } }
+      await window.NStorage.put('exercise.json', ex)
+    })
+    await go('/track')
+  }],
+  ['pop-menu-sheet', async () => { await go('/track'); await tap(page.locator('.button-wrapper .more')) }],
   ['settings', async () => go('/settings')],
   ['history', async () => go('/history')],
 ]
@@ -303,7 +349,9 @@ for (const [name, open] of states) {
     const m = await measure()
     results.states[name] = m
     await page.screenshot({ path: path.join(out, `${THEME}-${name}.png`) })
-    console.log(`${name.padEnd(20)} low-contrast ${String(m.low.length).padStart(2)}  too-wide ${m.wide.length}  loaders ${m.spinners}`)
+    const extra = INSETS && m.sheetBottom !== null ? `  sheet bottom ${m.sheetBottom} (safe limit ${m.viewport - INSETS[1]})${m.sheetBottom > m.viewport - INSETS[1] ? ' IN THE INSET' : ''}` : ''
+    const pillInfo = m.pillOnTop === null ? '' : `  workout pill ${m.pillOnTop ? 'on top' : 'COVERED'}`
+    console.log(`${name.padEnd(20)} low-contrast ${String(m.low.length).padStart(2)}  too-wide ${m.wide.length}  loaders ${m.spinners}${extra}${pillInfo}`)
   } catch (e) {
     results.failed.push(`${name}: ${e.message.split('\n')[0]}`)
     await page.screenshot({ path: path.join(out, `${THEME}-${name}-FAILED.png`) }).catch(() => undefined)
@@ -318,3 +366,11 @@ console.log(`dialogs: ${results.dialogs.length}  page errors: ${results.errors.l
 for (const d of results.dialogs) console.log(`DIALOG ${d}`)
 for (const e of results.errors) console.log(`ERROR ${e}`)
 for (const f of results.failed) console.log(`FAILED ${f}`)
+const problems = []
+for (const [name, m] of Object.entries(results.states)) {
+  if (m.wide.length) problems.push(`${name}: wider than the screen ${JSON.stringify(m.wide.slice(0, 2))}`)
+  if (INSETS && m.sheetBottom !== null && m.sheetBottom > m.viewport - INSETS[1]) problems.push(`${name}: sheet ends in the bottom inset (${m.sheetBottom} > ${m.viewport - INSETS[1]})`)
+  if (m.pillOnTop === false) problems.push(`${name}: the workout pill is covered`)
+}
+for (const p of problems) console.log(`PROBLEM ${p}`)
+process.exit(results.dialogs.length || results.errors.length || problems.length ? 1 : 0)
