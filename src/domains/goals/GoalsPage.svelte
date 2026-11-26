@@ -15,7 +15,6 @@
 
   import {
     getGoalUsage,
-    GoalScoreStore,
     GoalStore,
     type GoalUsageResponseType,
     openGoalDetail,
@@ -39,7 +38,7 @@
   import RemoveCircle from '../../n-icons/RemoveCircle.svelte'
   import CreateOutline from '../../n-icons/CreateOutline.svelte'
 
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import Toolbar from '../../components/toolbar/toolbar.svelte'
   // import DateRangeController from '../../components/date-range-controller/date-range-controller.svelte'
   import dayjs from 'dayjs'
@@ -60,36 +59,32 @@
     }, 500)
   }
 
-  const initialzeGoalPage = debounce(() => {
+  // Goals are computed as soon as the page opens (this used to wait for a 1 s debounce,
+  // then ran a second time because its own score update re-triggered it). Saves while the
+  // page is open still refresh it, debounced so a burst of taps computes once.
+  let loadRun = 0
+  const loadGoalUsage = async () => {
+    const run = ++loadRun
     try {
-      if ($GoalStore.length) {
-        loading = true
-        goals = [...$GoalStore]
-        getGoalUsage(goals, $TrackableStore.trackables, activeDate).then((gu) => {
-          goalUsages = gu
-        })
+      const list = [...$GoalStore]
+      if (list.length) {
+        goals = list
+        const gu = await getGoalUsage(list, $TrackableStore.trackables, activeDate)
+        if (run === loadRun) goalUsages = gu
+      } else {
+        goals = []
+        goalUsages = []
       }
-      loading = false
     } catch (e) {
       Interact.error(e.message)
-      loading = false
     }
-    goalUsages = [...goalUsages]
-    
-  }, 1000)
-
-  let lastGoalStore = $state('')
-
-  $effect(() => {
-    if ($GoalScoreStore.join(',') !== lastGoalStore && mounted) {
-      lastGoalStore = $GoalScoreStore.join(',')
-      initialzeGoalPage()
-    }
-  })
+    if (run === loadRun) loading = false
+  }
+  const initialzeGoalPage = debounce(loadGoalUsage, 250)
 
   $effect(() => {
     if ($GoalStore) {
-      initialzeGoalPage()
+      untrack(() => loadGoalUsage()) // depends on the goals list only
     }
   })
 
@@ -123,6 +118,7 @@
   })
 
   onDestroy(() => {
+    initialzeGoalPage.cancel()
     if (newPostListener) newPostListener()
   })
 
