@@ -222,6 +222,8 @@ const interactInit = () => {
           id: `alert-${objectHash([title, message, ok])}`,
           component: AlertBox,
           position: 'center',
+          // Closed with Android back: still resolve, or the caller waits forever
+          onClose: () => resolve(undefined),
           componentProps: {
             payload: {
               show: true,
@@ -366,7 +368,7 @@ const interactInit = () => {
         valueType: 'datetime',
         value: starterDate,
       })
-      return selectedDate.getTime()
+      return selectedDate ? selectedDate.getTime() : undefined
     },
 
     logOptions(log, options: any = {}) {
@@ -444,6 +446,9 @@ const interactInit = () => {
           id: id,
           component: AlertBox,
           position: 'center',
+          // Closed with Android back = Cancel (it used to never resolve: the Workout
+          // screen's buttons stayed disabled after Back on "Finish this workout?")
+          onClose: () => resolve(false),
           componentProps: {
             payload: {
               title: title,
@@ -496,6 +501,8 @@ const interactInit = () => {
           id: `prompt-${objectHash([title, msg, options])}`,
           position: 'center',
           component: Prompt,
+          // Closed with Android back = Cancel
+          onClose: () => resolve(false),
           componentProps: {
             payload: {
               show: true,

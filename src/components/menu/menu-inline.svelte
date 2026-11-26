@@ -18,6 +18,13 @@ import Divider from '../divider/divider.svelte'
 
   let accessorySize = $derived(compact ? 18 : 24)
   let open = $state(false)
+  // Android back closes an open menu (modules/native/lifecycle.ts)
+  $effect(() => {
+    if (!open) return
+    const close = () => (open = false)
+    window.addEventListener('nomie:close-menus', close)
+    return () => window.removeEventListener('nomie:close-menus', close)
+  })
   let activeIndex = $state(-1)
 </script>
 

@@ -22,7 +22,9 @@ import Markdown from '../markdown/markdown.svelte'
     },
     onCancel() {
       if (payload.onInteract) {
-        payload.value = payload.value || false
+        // Always false: a prompt's typed text used to be kept, so Cancel acted as OK
+        // (Add New Tab: typing a name and pressing Cancel created the tab)
+        payload.value = false
         payload.onInteract(payload)
         closeModal(id)
       }
@@ -213,8 +215,9 @@ import Markdown from '../markdown/markdown.svelte'
     @apply font-semibold;
     @apply border-t dark:border-gray-700 border-gray-300;
   }
+  /* Cancel is the safe choice: neutral, not red (red next to a blue "Delete" read backwards) */
   .alert-dialog-window .footer button.cancel {
-    @apply text-red-500 dark:text-red-400
+    @apply text-gray-700 dark:text-gray-300
   }
   .alert-dialog-window .footer button.primary {
     @apply text-primary-500 dark:text-primary-400

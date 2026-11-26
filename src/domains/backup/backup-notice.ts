@@ -31,6 +31,8 @@ const showNotice = () => {
     id,
     component: AlertBox,
     position: 'center',
+    // Closed with Android back: like Later (it used to keep the notice from coming back)
+    onClose: () => (dialogOpen = false),
     componentProps: {
       payload: {
         title: Lang.t('backup-notice.title', 'Please make a backup today'),
