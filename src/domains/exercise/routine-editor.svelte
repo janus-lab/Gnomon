@@ -9,6 +9,9 @@
   import BackdropModal from '../../components/backdrop/backdrop-modal.svelte'
   import { closeModal } from '../../components/backdrop/BackdropStore2'
   import Avatar from '../../components/avatar/avatar.svelte'
+  import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
+  import Button from '../../components/button/button.svelte'
+  import { Lang } from '../../store/lang'
   import { Interact } from '../../store/interact'
   import TrackerClass from '../../modules/tracker/TrackerClass'
   import { TrackerStore } from '../tracker/TrackerStore'
@@ -87,12 +90,19 @@
 </script>
 
 <BackdropModal className="routine-editor">
-  <header slot="header" class="px-4 pt-4 pb-2">
-    <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{routine ? 'Edit routine' : 'New routine'}</h2>
-    <p class="text-xs text-gray-500 dark:text-gray-400">A routine is a Timer tracker with its exercises. Starting it times the workout live.</p>
-  </header>
+  <!-- Header like Nomie's editors (widget, goal, tracker): Cancel · title · Save -->
+  <div slot="header" class="w-full">
+    <ToolbarGrid>
+      <Button slot="left" clear primary on:click={() => close(undefined)}>{Lang.t('general.cancel', 'Cancel')}</Button>
+      <h1 class="ntitle">{routine ? 'Edit routine' : 'New routine'}</h1>
+      <div slot="right">
+        <Button id="routine-save" clear primary disabled={saving} on:click={save}>{Lang.t('general.save', 'Save')}</Button>
+      </div>
+    </ToolbarGrid>
+  </div>
 
   <div class="px-4 pb-4 space-y-4">
+    <p class="text-xs text-gray-500 dark:text-gray-400">A routine is a Timer tracker with its exercises. Starting it times the workout live.</p>
     <section class="space-y-2">
       <label class="rt-label" for="routine-timer">Timer</label>
       <select id="routine-timer" class="rt-select w-full" bind:value={timerId}>
@@ -149,12 +159,6 @@
     {/if}
   </div>
 
-  <footer slot="footer" class="flex items-center justify-between px-4 pt-3" style="padding-bottom: calc(12px + var(--nomie-safe-bottom, 0px))">
-    <button type="button" class="px-4 py-2 text-lg font-medium text-gray-800 dark:text-gray-200" onclick={() => close(undefined)}>Cancel</button>
-    <button type="button" class="px-8 py-2 rounded-full bg-primary-500 text-white text-lg font-semibold disabled:opacity-60" disabled={saving} onclick={save} data-routine-save>
-      {saving ? 'Saving…' : 'Save'}
-    </button>
-  </footer>
 </BackdropModal>
 
 <style global lang="postcss">

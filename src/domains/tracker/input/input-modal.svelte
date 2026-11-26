@@ -332,8 +332,12 @@
     @apply transition-all;
     @apply transform;
   }
-  .action-button:focus {
+  /* Pressed: a little smaller. The ring is for keyboard focus only (it used to stay on
+     the Save button after a tap, together with the smaller size) */
+  .action-button:active {
     @apply scale-95;
+  }
+  .action-button:focus-visible {
     @apply ring-2 ring-primary-600;
   }
 </style>

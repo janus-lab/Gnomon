@@ -8,6 +8,8 @@
   import BackdropModal from '../../components/backdrop/backdrop-modal.svelte'
   import { closeModal } from '../../components/backdrop/BackdropStore2'
   import Avatar from '../../components/avatar/avatar.svelte'
+  import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
+  import Button from '../../components/button/button.svelte'
   import { Lang } from '../../store/lang'
   import { Prefs } from '../preferences/Preferences'
   import { TrackerStore } from '../tracker/TrackerStore'
@@ -115,16 +117,23 @@
 </script>
 
 <BackdropModal className="plan-editor">
-  <header slot="header" class="px-4 pt-4 pb-2 text-center">
-    <h2 class="text-lg font-semibold text-gray-900 dark:text-white leading-tight">{title}</h2>
+  <!-- Header like Nomie's editors (widget, goal, tracker): Cancel · title · Save -->
+  <div slot="header" class="w-full">
+    <ToolbarGrid>
+      <Button slot="left" clear primary on:click={() => closeModal(id)}>{Lang.t('general.cancel', 'Cancel')}</Button>
+      <h1 class="ntitle line-clamp-1">{title}</h1>
+      <div slot="right">
+        <Button clear primary disabled={saving} on:click={save}>{Lang.t('general.save', 'Save')}</Button>
+      </div>
+    </ToolbarGrid>
+  </div>
+
+  <div class="px-4 pb-4 space-y-4">
     {#if payload.mode === 'day'}
-      <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+      <p class="text-xs text-center text-gray-500 dark:text-gray-400 -mt-1">
         {Lang.t('plan.day-only-hint', 'The schedule stays as it is on other days.')}
       </p>
     {/if}
-  </header>
-
-  <div class="px-4 pb-2 space-y-4">
     <!-- Tracker -->
     <section>
       <div class="plan-label">{Lang.t('plan.tracker', 'Tracker')}</div>
@@ -259,17 +268,6 @@
     {/if}
   </div>
 
-  <footer slot="footer" class="flex items-center justify-between px-4 pt-3" style="padding-bottom: calc(12px + var(--nomie-safe-bottom, 0px))">
-    <button type="button" class="px-4 py-2 text-lg font-medium text-gray-800 dark:text-gray-200" onclick={() => closeModal(id)}>
-      {Lang.t('general.cancel', 'Cancel')}
-    </button>
-    <button
-      type="button"
-      class="px-8 py-2 rounded-full bg-primary-500 text-white text-lg font-semibold disabled:opacity-60"
-      disabled={saving}
-      onclick={save}>{saving ? Lang.t('general.saving', 'Saving…') : Lang.t('general.save', 'Save')}</button
-    >
-  </footer>
 </BackdropModal>
 
 <style global lang="postcss">

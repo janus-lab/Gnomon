@@ -11,7 +11,11 @@
   import { tick } from 'svelte'
   import BackdropModal from '../../components/backdrop/backdrop-modal.svelte'
   import { closeModal } from '../../components/backdrop/BackdropStore2'
-  import Avatar from '../../components/avatar/avatar.svelte'
+  import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
+  import Button from '../../components/button/button.svelte'
+  import IonIcon from '../../components/icon/ion-icon.svelte'
+  import { MoreVertical } from '../../components/icon/nicons'
+  import { openTrackableEditor } from '../trackable/trackable-editor/TrackableEditorStore'
   import NToggle from '../../components/toggle-switch/toggle-switch.svelte'
   import { Lang } from '../../store/lang'
   import ExNumber from './exercise-number.svelte'
@@ -92,6 +96,9 @@
   const label = (m: ExerciseMeasure) =>
     m === 'reps' ? 'Reps' : m === 'weight' ? units.weight || 'kg' : m === 'distance' ? units.distance || 'km' : 'Time'
 
+  // As in Nomie's tracker input: ⋮ opens the tracker's editor above this one
+  const editTracker = () => openTrackableEditor(tracker.toTrackable())
+
   const cancel = () => {
     watch = undefined
     payload.onDone(undefined)
@@ -162,25 +169,28 @@
 {/snippet}
 
 <BackdropModal className="exercise-logger">
-  <header slot="header" class="px-4 pt-4 pb-2">
-    <div class="flex items-center space-x-3">
-      <Avatar size={40} emoji={tracker.emoji} src={tracker.avatar} label={tracker.label} color={tracker.color} />
-      <div class="min-w-0 flex-grow">
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white leading-tight truncate">{tracker.label}</h2>
-        <p class="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
-          {#if payload.mode === 'edit'}
-            {Lang.t('exercise.editing', 'Change this entry')}
-          {:else if source === 'previous' && payload.previous}
-            {Lang.t('exercise.last-time', 'Last time')}{payload.previousAt ? ` (${dayjs(payload.previousAt).format('ddd D MMM')})` : ''}: {previousText}
-          {:else}
-            {describeConfig(config)}
-          {/if}
-        </p>
+  <!-- Same header and footer as Nomie's tracker input (input-modal.svelte, input-modal-footer.svelte) -->
+  <header slot="header">
+    <ToolbarGrid>
+      <span class="line-clamp-1 text-md ntitle">{tracker.label}</span>
+      <div slot="right">
+        <Button icon ariaLabel="Edit {tracker.label}" on:click={editTracker}>
+          <IonIcon icon={MoreVertical} size={26} className="text-primary-500" />
+        </Button>
       </div>
-    </div>
+    </ToolbarGrid>
   </header>
 
   <div class="px-4 pb-2 space-y-3">
+    <p class="ex-subtitle text-xs text-center text-gray-500 dark:text-gray-400 line-clamp-2 -mt-1">
+      {#if payload.mode === 'edit'}
+        {Lang.t('exercise.editing', 'Change this entry')}
+      {:else if source === 'previous' && payload.previous}
+        {Lang.t('exercise.last-time', 'Last time')}{payload.previousAt ? ` (${dayjs(payload.previousAt).format('ddd D MMM')})` : ''}: {previousText}
+      {:else}
+        {describeConfig(config)}
+      {/if}
+    </p>
     {#if payload.workout && payload.mode !== 'edit'}
       <div class="ex-workout flex items-center justify-between rounded-xl px-3 py-2">
         <div class="text-sm">
@@ -266,13 +276,20 @@
     {/if}
   </div>
 
-  <footer slot="footer" class="flex items-center justify-between px-4 pt-3" style="padding-bottom: calc(12px + var(--nomie-safe-bottom, 0px))">
-    <button type="button" class="px-4 py-2 text-lg font-medium text-gray-800 dark:text-gray-200" onclick={cancel}>
-      {Lang.t('general.cancel', 'Cancel')}
-    </button>
-    <button type="button" class="ex-save px-8 py-2 rounded-full bg-primary-500 text-white text-lg font-semibold disabled:opacity-60" disabled={saving} onclick={save}>
-      {saving ? Lang.t('general.saving', 'Saving…') : payload.mode === 'add' ? payload.nextLabel || Lang.t('general.add', 'Add') : Lang.t('general.save', 'Save')}
-    </button>
+  <footer slot="footer" class="tracker-input-footer py-3 stiff glass-lite z-50 w-full rounded-b-2xl">
+    <ToolbarGrid>
+      <div slot="left" class="pr-2">
+        <Button type="clear" size="lg" className="px-2 -ml-2 text-lg md:text-xl text-gray-900 dark:text-white" on:click={cancel}>
+          {Lang.t('general.close', 'Close')}
+        </Button>
+      </div>
+      <div class="flex items-center justify-center w-full px-2">
+        <button type="button" aria-label="Save" class="ex-save action-button bg-primary-500 text-white" disabled={saving} onclick={save}>
+          {saving ? Lang.t('general.saving', 'Saving…') : payload.mode === 'add' ? payload.nextLabel || Lang.t('general.add', 'Add') : Lang.t('general.save', 'Save')}
+        </button>
+      </div>
+      <div slot="right" class="w-16"></div>
+    </ToolbarGrid>
   </footer>
 </BackdropModal>
 
