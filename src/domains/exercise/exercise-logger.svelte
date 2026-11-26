@@ -50,12 +50,36 @@
   const totals = $derived(entryTotals({ measures, items: clean }))
   const previousText = payload.previous ? summaryText(payload.previous) : ''
 
+  // Stopwatch for a time field (one at a time): ▶ starts from zero, ■ puts the time in the
+  // field. It is computed from its start, so it stays right while the phone is locked.
+  let watch: { index: number; startedAt: number } | undefined = $state(undefined)
+  const watchSeconds = (w: { startedAt: number }, at: number) => Math.max(0, Math.floor((at - w.startedAt) / 1000))
+  const stopWatch = () => {
+    if (!watch) return
+    const w = watch
+    watch = undefined
+    setValue(w.index, 'duration', watchSeconds(w, Date.now()))
+  }
+  const toggleWatch = (i: number) => {
+    const same = watch?.index === i
+    stopWatch()
+    if (!same) {
+      now = Date.now()
+      watch = { index: i, startedAt: now }
+    }
+  }
+  const durationOf = (i: number, v: number | undefined) => (watch?.index === i ? watchSeconds(watch, now) : v)
+
   const setValue = (i: number, m: ExerciseMeasure, v: number | undefined) => {
     items = items.map((s, idx) => (idx === i ? { ...s, [m]: v } : s))
     error = undefined
   }
   const addSet = () => (items = [...items, nextSet(config, items)])
-  const removeSet = (i: number) => (items = items.filter((_, idx) => idx !== i))
+  const removeSet = (i: number) => {
+    if (watch?.index === i) watch = undefined
+    else if (watch && watch.index > i) watch = { ...watch, index: watch.index - 1 }
+    items = items.filter((_, idx) => idx !== i)
+  }
   const useDefaults = () => {
     items = startingSets(config, undefined, true)
     source = 'defaults'
@@ -69,11 +93,13 @@
     m === 'reps' ? 'Reps' : m === 'weight' ? units.weight || 'kg' : m === 'distance' ? units.distance || 'km' : 'Time'
 
   const cancel = () => {
+    watch = undefined
     payload.onDone(undefined)
     closeModal(id)
   }
 
   const save = async () => {
+    stopWatch()
     // A number still being typed is committed on blur (its change event)
     const active = document.activeElement as HTMLElement | null
     if (active && active.tagName === 'INPUT') {
@@ -105,14 +131,35 @@
 
   let now = $state(Date.now())
   $effect(() => {
-    if (!payload.workout) return
-    const t = setInterval(() => (now = Date.now()), 1000)
-    return () => clearInterval(t)
+    if (!payload.workout && !watch) return
+    const tickNow = () => (now = Date.now())
+    const t = setInterval(tickNow, watch ? 250 : 1000)
+    document.addEventListener('visibilitychange', tickNow)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', tickNow)
+    }
   })
 
   const step = (m: ExerciseMeasure) => (m === 'weight' ? weightStep(units.weight || 'kg') : m === 'distance' ? (units.distance === 'mi' ? 0.1 : 0.1) : 1)
   const decimals = (m: ExerciseMeasure) => (m === 'weight' ? 2 : m === 'distance' ? 2 : 0)
 </script>
+
+{#snippet watchButton(i: number, what: string)}
+  <button
+    type="button"
+    class="ex-watch {watch?.index === i ? 'running' : ''}"
+    aria-label={watch?.index === i ? `Stop the stopwatch (${what})` : `Start a stopwatch (${what})`}
+    aria-pressed={watch?.index === i}
+    onclick={() => toggleWatch(i)}
+  >
+    {#if watch?.index === i}
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
+    {:else}
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor" /></svg>
+    {/if}
+  </button>
+{/snippet}
 
 <BackdropModal className="exercise-logger">
   <header slot="header" class="px-4 pt-4 pb-2">
@@ -152,7 +199,10 @@
             <div class="ex-set-fields flex-grow min-w-0 measures-{measures.length}">
               {#each measures as m (m)}
                 {#if m === 'duration'}
-                  <ExDuration value={set.duration} label="Set {i + 1} time" onchange={(v) => setValue(i, 'duration', v)} />
+                  <div class="flex items-center min-w-0">
+                    <div class="flex-grow min-w-0"><ExDuration value={durationOf(i, set.duration)} label="Set {i + 1} time" onchange={(v) => setValue(i, 'duration', v)} /></div>
+                    {@render watchButton(i, `Set ${i + 1}`)}
+                  </div>
                 {:else}
                   <ExNumber
                     value={set[m]}
@@ -176,7 +226,10 @@
           <div class="flex items-center justify-between">
             <div class="ex-label">{m === 'duration' ? Lang.t('exercise.time', 'Time') : m === 'reps' ? 'Reps' : m === 'weight' ? 'Weight' : 'Distance'}</div>
             {#if m === 'duration'}
-              <ExDuration value={items[0]?.duration} step={60} label="Time" onchange={(v) => setValue(0, 'duration', v)} />
+              <div class="flex items-center">
+                {@render watchButton(0, 'Time')}
+                <ExDuration value={durationOf(0, items[0]?.duration)} step={60} label="Time" onchange={(v) => setValue(0, 'duration', v)} />
+              </div>
             {:else}
               <ExNumber value={items[0]?.[m]} step={step(m)} decimals={decimals(m)} unit={m === 'reps' ? 'reps' : label(m)} label={m} wide onchange={(v) => setValue(0, m, v)} />
             {/if}
@@ -236,6 +289,13 @@
   }
   .exercise-logger .ex-remove {
     @apply w-7 h-8 ml-1 flex-shrink-0 rounded-full text-gray-400 dark:text-gray-500;
+  }
+  .exercise-logger .ex-watch {
+    @apply w-9 h-9 mx-1 flex-shrink-0 rounded-full inline-flex items-center justify-center;
+    @apply bg-primary-50 text-primary-600 dark:bg-gray-800 dark:text-primary-300;
+  }
+  .exercise-logger .ex-watch.running {
+    @apply bg-primary-500 text-white;
   }
   .exercise-logger .ex-add {
     @apply rounded-xl py-2 font-semibold text-primary-500 border border-dashed border-primary-300 dark:border-gray-600;
