@@ -437,3 +437,77 @@ describe('legacy importer fallback', () => {
     expect(Object.keys(importer.normalized.trackers || {})).toEqual(['mood'])
   })
 })
+
+// Round 9 review: with "Keep this device" (add-missing) a device that already had
+// plan.json / exercise.json kept its whole activities / sessions / routines, so the
+// backup's other items were silently not restored.
+describe('restore "Keep this device": plan and workouts are completed item by item', () => {
+  beforeEach(seedDevice)
+
+  const day = 86400000
+  const plan = (activities: any) => ({ schema: 1, activities })
+  const act = (id: string, extra: any = {}) => ({ id, trackerId: `t-${id}`, trackerTag: id, start: 420, duration: 30, days: 127, from: '2026-01-01', created: 1, updated: 1, ...extra })
+
+  it('adds the backup’s plan activities the device does not have; the device’s own stay exactly as they are', async () => {
+    memory.files.set('plan.json', plan({ a1: act('a1', { duration: 45 }), a2: act('a2', { deleted: 5 }) }))
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    backupFile.files['plan.json'] = plan({ a1: act('a1', { duration: 10, note: 'old' }), a2: act('a2'), a3: act('a3') })
+
+    await writeStorageArchive(backupFile, undefined, 'add-missing')
+
+    const stored = memory.files.get('plan.json')
+    expect(Object.keys(stored.activities).sort()).toEqual(['a1', 'a2', 'a3'])
+    expect(stored.activities.a1).toEqual(act('a1', { duration: 45 })) // device version, not merged field by field
+    expect(stored.activities.a2.deleted).toBe(5) // deleted on the device: stays deleted
+    expect(stored.activities.a3).toEqual(act('a3'))
+  })
+
+  it('adds the backup’s routines, past workouts and previous-session pointers; settings and the device’s items stay', async () => {
+    const T = Date.parse('2026-11-20T10:00:00Z')
+    memory.files.set('exercise.json', {
+      schema: 1,
+      sessions: { s1: { id: 's1', startedAt: T, endedAt: T + 3600000, pausedMs: 0, entries: [] } },
+      recent: { 't-curls': { logId: 'L2', at: T, first: T - day } },
+      settings: { timeTrackerId: 't-device' },
+      routines: { r1: { id: 'r1', timer: { trackerId: 't-up', tag: 'upper' }, exercises: [], created: 1, updated: 2 } },
+    })
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    backupFile.files['exercise.json'] = {
+      schema: 1,
+      sessions: {
+        s1: { id: 's1', startedAt: T, endedAt: T + 60000, pausedMs: 0, entries: [] },
+        s0: { id: 's0', startedAt: T - day, endedAt: T - day + 1800000, pausedMs: 0, entries: [] },
+        sx: { id: 'sx', startedAt: T - 2 * day, discardedAt: T - 2 * day + 60000, pausedMs: 0, entries: [] },
+        run: { id: 'run', startedAt: T - 3 * day, pausedMs: 0, entries: [] },
+      },
+      recent: { 't-curls': { logId: 'L1', at: T - day, first: T - day }, 't-run': { logId: 'L9', at: T - day, first: T - day } },
+      settings: { timeTrackerId: 't-backup' },
+      routines: { r1: { id: 'r1', timer: { trackerId: 't-old', tag: 'old' }, exercises: [], created: 1, updated: 1 }, r2: { id: 'r2', timer: { trackerId: 't-legs', tag: 'legs' }, exercises: [], created: 1, updated: 1 } },
+    }
+
+    await writeStorageArchive(backupFile, undefined, 'add-missing')
+
+    const stored = memory.files.get('exercise.json')
+    expect(Object.keys(stored.sessions).sort()).toEqual(['s0', 's1', 'sx'])
+    expect(stored.sessions.s1.endedAt).toBe(T + 3600000) // device version
+    expect(stored.sessions.run).toBeUndefined() // an unfinished workout from the backup is not brought back as running
+    expect(Object.keys(stored.routines).sort()).toEqual(['r1', 'r2'])
+    expect(stored.routines.r1.timer.tag).toBe('upper')
+    expect(stored.recent['t-curls'].logId).toBe('L2')
+    expect(stored.recent['t-run'].logId).toBe('L9')
+    expect(stored.settings).toEqual({ timeTrackerId: 't-device' })
+  })
+
+  it('other files keep the top-level rule: an existing tracker is never completed field by field', async () => {
+    memory.files.set('trackers.json', { focus: { tag: 'focus', type: 'timer' } })
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    backupFile.files['trackers.json'] = { focus: { tag: 'focus', type: 'timer', started: 123, timeTracked: 50 }, water: { tag: 'water', type: 'value' } }
+
+    await writeStorageArchive(backupFile, undefined, 'add-missing')
+
+    expect(memory.files.get('trackers.json')).toEqual({ focus: { tag: 'focus', type: 'timer' }, water: { tag: 'water', type: 'value' } })
+  })
+})

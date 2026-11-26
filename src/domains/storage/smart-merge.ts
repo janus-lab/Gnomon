@@ -99,6 +99,43 @@ export const addMissing = (existing: any, raw: any): any => {
   return existing
 }
 
+/**
+ * Files whose top level holds collections of items keyed by id. addMissing alone
+ * merges only the top level, so a device that already had plan.json or exercise.json
+ * kept its whole `activities` / `sessions` / `routines` and the backup's other items
+ * were silently left out ("Keep this device" restore). Here each listed collection
+ * gains the backup's items that the device does not have; an item on both sides
+ * stays exactly as it is on the device (never merged field by field: a stopped
+ * timer must not get its `started` back). A filter can refuse items: an unfinished
+ * workout from a backup would show as running now.
+ */
+const ITEM_COLLECTIONS: { [file: string]: { [key: string]: (item: any) => boolean } } = {
+  'plan.json': { activities: () => true },
+  'exercise.json': {
+    sessions: (s) => !!s && (!!s.endedAt || !!s.discardedAt),
+    routines: () => true,
+    recent: () => true,
+  },
+}
+
+/** addMissing for one stored file (see ITEM_COLLECTIONS) */
+export const addMissingFile = (path: string, existing: any, raw: any): any => {
+  const merged = addMissing(existing, raw)
+  const spec = ITEM_COLLECTIONS[`${path}`.split('/').pop() || '']
+  const incoming = withoutNulls(raw)
+  if (!spec || !isPlainObject(merged) || !isPlainObject(existing) || !isPlainObject(incoming)) return merged
+  const out = { ...merged }
+  for (const key of Object.keys(spec)) {
+    const mine = existing[key]
+    const theirs = incoming[key]
+    if (!isPlainObject(theirs)) continue
+    const base = isPlainObject(mine) ? mine : {}
+    const added = Object.keys(theirs).filter((id) => !Object.prototype.hasOwnProperty.call(base, id) && spec[key](theirs[id]))
+    if (added.length) out[key] = { ...base, ...Object.fromEntries(added.map((id) => [id, theirs[id]])) }
+  }
+  return out
+}
+
 export const mergeArray = (v1: Array<any>, v2: Array<any>): Array<any> => {
   const existing = Array.isArray(v1) ? v1 : []
   const incoming = Array.isArray(v2) ? v2 : []
