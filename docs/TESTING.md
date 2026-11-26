@@ -4,14 +4,15 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (88 files, 572 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (91 files, 603 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings | After layout or CSS changes |
 | `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
 | `node scripts/plan-check.mjs dist [--out dir] [--schemes a,b] [--many 300]` | Plan: screenshots (Light/Dark, schemes) and 31 checks read from storage: six tabs fit at 320 px, order and overlaps, free-time rows, now line (today only, ignores touches), deleted tracker, other weekdays, recording a tick and a value tracker, restart, editor create, only-this-day change, hide/show Plan, a 300-activity day | Any change in `domains/plan/` or the navigation |
-| `node scripts/exercise-check.mjs dist [--out dir]` | Exercise trackers: 27 checks read from storage: logger from Track (defaults, per-set edits, Add set, previous session), running, normal tracker unchanged, workout start/add/pause/resume, restart with the timer right, Time tracker link (one log, tracker unchanged), Timeline sets, Stats section, tracker editor (Weights, lb; other trackers kept); Light/Dark screenshots | Any change in `domains/exercise/`, tracker input or tracker editor |
+| `node scripts/exercise-check.mjs dist [--out dir]` | Exercise trackers: 46 checks read from storage: logger from Track (defaults, per-set edits, Add set, previous session), running, normal tracker unchanged, quick workout with its Time tracker running live (start, pause, restart, finish = one log, timer reset), routine created in its editor (new Timer tracker, exercises in order), started (its button counts on Track), exercise logged from its list, stopped with the Timer's own Stop + Save (ends the workout, one log), Workout tab, Timeline sets, Stats section, tracker editor (Weights, lb; Timed stores a time unit; 1:10 timed with the stopwatch shows as time), Dash widgets (top weight, volume chart, plain value unchanged, Workouts); Light/Dark screenshots | Any change in `domains/exercise/`, tracker input, tracker editor, timers or widgets |
+| `node scripts/profile-dash-goals.mjs dist [--runs 3] [--throttle 4]` | Opening Dash (12 widgets) and Goals (8 goals) over 8,760 logs: time until every widget/goal shows, main-thread busy time. Desktop Chromium, CPU throttled: not phone numbers | Dashboard, widgets, usage, goals |
 | `node scripts/theme-shots.mjs dist [--out dir] [--schemes a,b] [--modes light,dark] [--no-boards]` | Screenshots of Track, Timeline, Settings and the input dialog in every colour scheme and mode, plus contact sheets per screen | Any UI or colour change (compare Classic with the previous build: it must not change) |
 | `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press (12 checks) | Track, board, button, gesture changes |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
@@ -42,6 +43,9 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/domains/board/board-trackables.spec.ts` | Each tab's list matches the previous filter and order; cached |
 | `src/domains/ledger/save-location.spec.ts`, `src/modules/locate/locate.spec.ts`, `src/modules/native/android-location.spec.ts` | Saving never waits for a location fix; a known position (≤ 2 min) is added at once, otherwise added to the stored entry later (only if it still exists and has none, one write per book, other entries untouched); no fix keeps the entry as saved; lastKnown never holds a save more than 300 ms; NomieLocation registered |
 | `src/domains/exercise/exercise-model.spec.ts`, `exercise-flow.spec.ts` | Exercise: configs (curls, push-ups, plank, running, cycling), defaults vs previous session (unit conversion), cleaning, totals and volume only when weighted, note text safe for the parser, analytics and records, 650 sessions quickly; through the real tap + saveLog: logged sets on the log, previous session, timed/distance, dismiss, failed write, include text, normal trackers unchanged, editing sets, Plan recording; workouts: pause/resume, restart, discard; Time tracker: one log, not linked, killed between log and state (no duplicate), failed and retried, deleted tracker; backups, older backups, unreadable file |
+| `src/domains/exercise/exercise-widgets.spec.ts` | Dash measures: only what the exercise measures, top weight heaviest per day and converted from lb, volume/sets sums, pace average, typed entries ignored, tracker unchanged; Workouts widget counts, durations without pauses, routine filter, empty range |
+| `src/domains/tracker/timer-start-stop.spec.ts` | Nomie timer: Stop keeps the time of a timer without default (was NaN), resume adds, reset clears, default kept, Stop when not running changes nothing |
+| `src/domains/usage/dashboard-usage-perf.spec.ts` | Dashboard speed fixes give the old results: logs per tag = old per-widget filter, usage identical, backfill identical (days, weeks, repeated keys), a year filled quickly |
 | `src/store/store-load-guard.spec.ts` | KV/Array stores: no writes after a failed load; several writes in a row keep every item (the lost-trackers bug) |
 | `src/domains/plan/plan-schedule.spec.ts`, `plan-store.spec.ts`, `plan-record.spec.ts`, `src/domains/layout/nav-tabs.spec.ts` | Planner: recurrence, one-day vs schedule edits/removals, overlaps, midnight, DST; plan.json survives restarts, concurrent edits all kept, failed writes change nothing, unreadable file never replaced, backups contain it and restore it, older backups leave it, merges keep removals; recording each tracker type through the real input and save path, never marked done without a stored log, no duplicate on double tap; navigation sections hidden/shown, More always shown |
 | `src/domains/theme/color-schemes.spec.ts`, `apply-color-scheme.spec.ts`, `src/modules/native/android-system-colors.spec.ts` | Classic equals the previous palette (and main.css); contrast in every scheme and mode, also for extreme wallpapers; scheme and Light/Dark independent both ways; choice survives a restart and is in backups; picker stores the choice; Wallpaper falls back to Classic |
@@ -88,6 +92,7 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | | 6.8.0-android.5-preview | | | |
 | | 6.8.0-android.6-preview | | | |
 | | 6.8.0-android.7-preview | | | |
+| | 6.8.0-android.8-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -267,3 +272,34 @@ Install over Preview 6 (or earlier). Do not uninstall.
 ## 11b. Measured in round 7 (sandbox, not on a device)
 
 - Analytics for 650 sessions × 5 sets: under 250 ms in Node (test limit). Phone numbers unknown until E11/E14.
+
+## 12. Round 8 checklist (6.8.0-android.8): speed, routines, live timer, widgets
+
+Install over Preview 7 (or earlier). Do not uninstall.
+
+| # | Check | Pass when |
+|---|---|---|
+| R1 | Update | Installs over the previous preview; trackers, logs, plan, workouts still there. The bottom bar has Workout after Plan (Settings → Features → Bottom navigation can hide it) |
+| R2 | Dash | Open Dash: every widget shows its content almost at once (no long row of spinners). Switch away and back: same |
+| R3 | Goals | Open Goals: the goals show at once (no 1 s wait) |
+| R4 | Plank | A Timed exercise (old or new): log 1:10 → its button shows 1m 10s, not 70 |
+| R5 | Stopwatch | Plank → ▶ next to a set's time, hold the plank, ■: the time is in the set. Same for Running's time |
+| R6 | Nomie timer | Any normal Timer tracker: tap, Start, wait a minute, tap, Stop: it shows the time (it used to show 00:00:00) → Save records it |
+| R7 | Routine | Workout → + New routine → name "Upper body", pick curls and push-ups → Save (Nomie may ask to add the new tracker to your board). It appears under Routines; a Timer tracker "Upper body" exists |
+| R8 | Start | ▶ on Upper body: the timer runs; its exercises are listed in order. On Track, the Upper body button counts |
+| R9 | Log | Tap Curls in the list: the logger (last session filled in, "Add to the current workout" on), Save → ticked with what you did |
+| R10 | Lock / kill | Lock the phone a few minutes; swipe Nomie away and reopen: the workout and the Upper body button still show the right time |
+| R11 | Pause | Pause 2 min: the Upper body button stops; Resume: it continues; the workout time leaves the pause out |
+| R12 | Finish | Finish: one "Upper body" entry with the workout's time in Timeline; the button is back to zero |
+| R13 | Stop from the board | Start the routine again, then on Track tap the Upper body button → Stop → Save: the Workout screen shows nothing running, the past workout has that time, and there is only one entry |
+| R14 | Widgets | Dash → Add widget → Display Value on Curls → Show: Top weight. Also a Bar Chart → Volume, and a Workouts widget (all, or Upper body) |
+| R15 | Backup | Make a backup; it saves (routines are in it) |
+
+## 12b. Measured in round 8 (sandbox, desktop Chromium with CPU 4× slower, not on a device)
+
+| What | Before (android.7 build) | After |
+|---|---|---|
+| Open Dash, 12 widgets, 8,760 logs: every widget drawn | 4,986 ms (reopened: 10,521 ms), main thread busy almost all of it | 806 ms (reopened: 979 ms) |
+| Open Goals, 8 goals | 1,140 ms (a fixed 1 s wait) | 116 ms |
+
+Phone numbers unknown until R2/R3.
