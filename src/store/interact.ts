@@ -101,6 +101,8 @@ export type IPopMenuOptions = {
   headerRightIcon?: any
   headerRightIconClick?: Function
   buttonView?: 'list' | 'grid'
+  /** Called whenever the menu closes: after a button, by Back or by a tap outside it */
+  onClose?: () => void
 }
 
 const PopMenuInitialState = {

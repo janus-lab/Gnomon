@@ -142,3 +142,43 @@ describe('Android back with menus and the busy blocker', () => {
     back.mockRestore()
   })
 })
+
+let unmountOnEmpty = () => undefined as any
+describe('closing a sheet with a tap outside it (round 10)', () => {
+  it('runs its onClose, like Android back (it used to drop the sheet silently)', async () => {
+    const Backdrop2 = (await import('../backdrop/backdrop2.svelte')).default
+    // jsdom has no Web Animations (the sheets' fly transition)
+    if (!(Element.prototype as any).animate)
+      (Element.prototype as any).animate = () => ({ cancel() {}, finished: Promise.resolve(), onfinish: null, currentTime: 0 })
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    const onClose = vi.fn()
+    // App.svelte mounts the backdrop while a sheet is open
+    openModal({ id: 'popmenu-x', component: AlertBox, tappable: true, onClose, componentProps: { payload: {} }, position: 'bottom' })
+    const app = mount(Backdrop2, { target })
+    flushSync()
+    unmountOnEmpty = () => unmount(app)
+    ;(target.querySelector('.backdrop2') as HTMLElement).click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(get(BackdropStore2)).toEqual([])
+    unmountOnEmpty()
+  })
+
+  it('the backup destination menu answers "cancel" when closed without a choice', async () => {
+    const { chooseBackupDestination } = await import('../../domains/storage/import-export')
+    const p = chooseBackupDestination(10, 2048)
+    await vi.waitFor(() => expect(get(BackdropStore2).length).toBe(1))
+    closeModal(get(BackdropStore2)[0].id)
+    expect(await p).toBe('cancel')
+  })
+
+  it('a choice in the backup destination menu wins over its closing', async () => {
+    const { chooseBackupDestination } = await import('../../domains/storage/import-export')
+    const p = chooseBackupDestination(10, 2048)
+    await vi.waitFor(() => expect(get(BackdropStore2).length).toBe(1))
+    const top = get(BackdropStore2)[0]
+    top.componentProps.menu.buttons[0].click()
+    closeModal(top.id)
+    expect(await p).toBe('folder')
+  })
+})

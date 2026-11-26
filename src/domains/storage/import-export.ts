@@ -165,7 +165,7 @@ export const exportStorage = async (): Promise<boolean> => {
 const sizeLabel = (bytes: number) => (bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
 /** Android: let the user choose where the verified backup file goes */
-export const chooseBackupDestination = async (logs: number, bytes: number): Promise<'folder' | 'share'> => {
+export const chooseBackupDestination = async (logs: number, bytes: number): Promise<'folder' | 'share' | 'cancel'> => {
   // Loaded when needed: the pop menu brings UI modules that the storage layer should not load
   const { openPopMenu } = await import('../../components/pop-menu/usePopmenu')
   return new Promise((resolve) => {
@@ -185,6 +185,8 @@ export const chooseBackupDestination = async (logs: number, bytes: number): Prom
           click: () => resolve('share'),
         },
       ],
+      // Back or a tap outside: no choice (a button's choice comes first and wins)
+      onClose: () => resolve('cancel'),
     })
   })
 }
@@ -201,9 +203,11 @@ export const deliverNativeBackup = async (
   file: { path?: string; sha256?: string; bytes?: number },
   filename: string,
   logs: number,
-  choose: (logs: number, bytes: number) => Promise<'folder' | 'share'> = chooseBackupDestination
+  choose: (logs: number, bytes: number) => Promise<'folder' | 'share' | 'cancel'> = chooseBackupDestination
 ): Promise<boolean> => {
   const how = await choose(logs, file.bytes)
+  // The menu was closed without a choice: nothing was saved, and the reminder stays
+  if (how === 'cancel') return false
   if (how === 'folder') {
     Interact.blocker('Saving backup...')
     const res = await saveExportFileToDocument(file, filename)

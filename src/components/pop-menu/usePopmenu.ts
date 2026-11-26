@@ -54,6 +54,7 @@ export const openPopMenu = (options: IPopMenuOptions) => {
     id: `popmenu-${options.id}`,
     component: PopMenu2,
     tappable: true,
+    onClose: options.onClose,
     componentProps: {
       menu: options,
     },

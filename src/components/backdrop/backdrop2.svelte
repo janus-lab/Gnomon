@@ -4,7 +4,7 @@
   import { quadInOut } from 'svelte/easing'
   import { fade, fly } from 'svelte/transition'
 
-  import { BackdropStore2 } from './BackdropStore2'
+  import { BackdropStore2, closeModal } from './BackdropStore2'
   import ScrollStopper from './scroll-stopper.svelte'
 
   const zIndex: number = 5000
@@ -36,11 +36,11 @@
 <div
   on:click|self={() => {
     
-    if (last.tappable) {
-      $BackdropStore2 = $BackdropStore2.slice(0, -1)
-    }
+    // A tap outside closes the top sheet the same way as Android back (closeModal: its
+    // onClose runs, so a waiting caller gets its answer)
+    if (last?.tappable) closeModal(last.id)
   }}
-  class="backdrop2 {last.transparent ? 'bg-transparent' : 'bg-nnormal'}"
+  class="backdrop2 {last?.transparent ? 'bg-transparent' : 'bg-nnormal'}"
 
   style="--zIndex: {zIndex}"
 >
