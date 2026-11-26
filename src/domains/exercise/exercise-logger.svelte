@@ -1,0 +1,290 @@
+<svelte:options runes={true} />
+
+<script lang="ts">
+  /**
+   * The exercise logging screen. Shows only the measurements the tracker uses; sets for
+   * set-based exercises, one activity for continuous ones (running). Starts from the
+   * previous session (or the tracker's defaults). It does not save by itself: it hands the
+   * sets back, and the caller saves them the normal way (or, in edit mode, updates the log).
+   */
+  import dayjs from 'dayjs'
+  import { tick } from 'svelte'
+  import BackdropModal from '../../components/backdrop/backdrop-modal.svelte'
+  import { closeModal } from '../../components/backdrop/BackdropStore2'
+  import Avatar from '../../components/avatar/avatar.svelte'
+  import NToggle from '../../components/toggle-switch/toggle-switch.svelte'
+  import { Lang } from '../../store/lang'
+  import ExNumber from './exercise-number.svelte'
+  import ExDuration from './exercise-duration.svelte'
+  import {
+    cleanSets,
+    describeConfig,
+    entryTotals,
+    formatClock,
+    formatNumber,
+    nextSet,
+    startingSets,
+    summaryText,
+    weightStep,
+    type ExerciseMeasure,
+    type ExerciseSet,
+  } from './exercise-model'
+  import { elapsedMs } from './workout-model'
+  import type { ExerciseLoggerPayload } from './exercise-input'
+
+  const { id, payload } = $props<{ id: string; payload: ExerciseLoggerPayload }>()
+
+  const config = payload.config
+  const tracker = payload.tracker
+  const measures: Array<ExerciseMeasure> = payload.entry?.measures || config.measures
+  const units = payload.entry?.units || { weight: config.weightUnit, distance: config.distanceUnit }
+  const setsMode: boolean = payload.entry ? payload.entry.sets : config.sets
+
+  let items: Array<ExerciseSet> = $state(payload.entry ? payload.entry.items.map((s) => ({ ...s })) : startingSets(config, payload.previous))
+  let source: 'previous' | 'defaults' | 'entry' = $state(payload.entry ? 'entry' : payload.previous ? 'previous' : 'defaults')
+  let inWorkout = $state(!!payload.workout && payload.mode !== 'edit')
+  let saving = $state(false)
+  let error: string | undefined = $state(undefined)
+
+  const clean = $derived(cleanSets(items, { measures, sets: setsMode }))
+  const totals = $derived(entryTotals({ measures, items: clean }))
+  const previousText = payload.previous ? summaryText(payload.previous) : ''
+
+  const setValue = (i: number, m: ExerciseMeasure, v: number | undefined) => {
+    items = items.map((s, idx) => (idx === i ? { ...s, [m]: v } : s))
+    error = undefined
+  }
+  const addSet = () => (items = [...items, nextSet(config, items)])
+  const removeSet = (i: number) => (items = items.filter((_, idx) => idx !== i))
+  const useDefaults = () => {
+    items = startingSets(config, undefined, true)
+    source = 'defaults'
+  }
+  const usePrevious = () => {
+    items = startingSets(config, payload.previous)
+    source = 'previous'
+  }
+
+  const label = (m: ExerciseMeasure) =>
+    m === 'reps' ? 'Reps' : m === 'weight' ? units.weight || 'kg' : m === 'distance' ? units.distance || 'km' : 'Time'
+
+  const cancel = () => {
+    payload.onDone(undefined)
+    closeModal(id)
+  }
+
+  const save = async () => {
+    // A number still being typed is committed on blur (its change event)
+    const active = document.activeElement as HTMLElement | null
+    if (active && active.tagName === 'INPUT') {
+      active.blur()
+      await tick()
+    }
+    if (!clean.length) {
+      error = setsMode
+        ? Lang.t('exercise.need-set', 'Enter at least one set.')
+        : Lang.t('exercise.need-value', 'Enter a distance or a time.')
+      return
+    }
+    if (payload.mode === 'edit' && payload.onSave) {
+      saving = true
+      try {
+        await payload.onSave(clean)
+        payload.onDone({ items: clean })
+        closeModal(id)
+      } catch (e: any) {
+        error = e?.message || 'Not saved'
+      } finally {
+        saving = false
+      }
+      return
+    }
+    payload.onDone({ items: clean, workout: inWorkout && payload.workout ? payload.workout.id : undefined })
+    closeModal(id)
+  }
+
+  let now = $state(Date.now())
+  $effect(() => {
+    if (!payload.workout) return
+    const t = setInterval(() => (now = Date.now()), 1000)
+    return () => clearInterval(t)
+  })
+
+  const step = (m: ExerciseMeasure) => (m === 'weight' ? weightStep(units.weight || 'kg') : m === 'distance' ? (units.distance === 'mi' ? 0.1 : 0.1) : 1)
+  const decimals = (m: ExerciseMeasure) => (m === 'weight' ? 2 : m === 'distance' ? 2 : 0)
+</script>
+
+<BackdropModal className="exercise-logger">
+  <header slot="header" class="px-4 pt-4 pb-2">
+    <div class="flex items-center space-x-3">
+      <Avatar size={40} emoji={tracker.emoji} src={tracker.avatar} label={tracker.label} color={tracker.color} />
+      <div class="min-w-0 flex-grow">
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white leading-tight truncate">{tracker.label}</h2>
+        <p class="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
+          {#if payload.mode === 'edit'}
+            {Lang.t('exercise.editing', 'Change this entry')}
+          {:else if source === 'previous' && payload.previous}
+            {Lang.t('exercise.last-time', 'Last time')}{payload.previousAt ? ` (${dayjs(payload.previousAt).format('ddd D MMM')})` : ''}: {previousText}
+          {:else}
+            {describeConfig(config)}
+          {/if}
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <div class="px-4 pb-2 space-y-3">
+    {#if payload.workout && payload.mode !== 'edit'}
+      <div class="ex-workout flex items-center justify-between rounded-xl px-3 py-2">
+        <div class="text-sm">
+          <div class="font-semibold text-gray-900 dark:text-white">{Lang.t('exercise.in-workout', 'Add to the current workout')}</div>
+          <div class="text-gray-500 dark:text-gray-400 tabular-nums">{formatClock(elapsedMs(payload.workout, now) / 1000)}</div>
+        </div>
+        <NToggle value={inWorkout} on:change={(e) => (inWorkout = e.detail)} />
+      </div>
+    {/if}
+
+    {#if setsMode}
+      <div class="ex-sets space-y-2">
+        {#each items as set, i (i)}
+          <div class="ex-set-row flex items-center">
+            <div class="ex-set-no" aria-label="Set {i + 1}">{i + 1}</div>
+            <div class="ex-set-fields flex-grow min-w-0 measures-{measures.length}">
+              {#each measures as m (m)}
+                {#if m === 'duration'}
+                  <ExDuration value={set.duration} label="Set {i + 1} time" onchange={(v) => setValue(i, 'duration', v)} />
+                {:else}
+                  <ExNumber
+                    value={set[m]}
+                    step={step(m)}
+                    decimals={decimals(m)}
+                    unit={m === 'reps' ? 'reps' : label(m)}
+                    label="Set {i + 1} {m}"
+                    onchange={(v) => setValue(i, m, v)}
+                  />
+                {/if}
+              {/each}
+            </div>
+            <button type="button" class="ex-remove" aria-label="Remove set {i + 1}" onclick={() => removeSet(i)}>✕</button>
+          </div>
+        {/each}
+      </div>
+      <button type="button" class="ex-add w-full" onclick={addSet}>+ {Lang.t('exercise.add-set', 'Add set')}</button>
+    {:else}
+      <div class="space-y-3">
+        {#each measures as m (m)}
+          <div class="flex items-center justify-between">
+            <div class="ex-label">{m === 'duration' ? Lang.t('exercise.time', 'Time') : m === 'reps' ? 'Reps' : m === 'weight' ? 'Weight' : 'Distance'}</div>
+            {#if m === 'duration'}
+              <ExDuration value={items[0]?.duration} step={60} label="Time" onchange={(v) => setValue(0, 'duration', v)} />
+            {:else}
+              <ExNumber value={items[0]?.[m]} step={step(m)} decimals={decimals(m)} unit={m === 'reps' ? 'reps' : label(m)} label={m} wide onchange={(v) => setValue(0, m, v)} />
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <div class="ex-totals text-sm text-gray-600 dark:text-gray-300 flex flex-wrap gap-x-3">
+      {#if setsMode}<span>{totals.sets} {totals.sets === 1 ? 'set' : 'sets'}</span>{/if}
+      {#if totals.reps !== undefined}<span>{totals.reps} reps</span>{/if}
+      {#if totals.volume}<span>{formatNumber(totals.volume, 1)} {units.weight} {Lang.t('exercise.volume', 'volume')}</span>{/if}
+      {#if totals.distance && setsMode}<span>{formatNumber(totals.distance)} {units.distance}</span>{/if}
+      {#if totals.duration && setsMode}<span>{formatClock(totals.duration)}</span>{/if}
+      {#if totals.pace}<span>{formatClock(totals.pace)} /{units.distance}</span>{/if}
+    </div>
+
+    {#if payload.mode !== 'edit'}
+      <div class="flex justify-end text-sm">
+        {#if source === 'previous'}
+          <button type="button" class="text-primary-500 font-medium" onclick={useDefaults}>{Lang.t('exercise.use-defaults', 'Start from my defaults')}</button>
+        {:else if payload.previous}
+          <button type="button" class="text-primary-500 font-medium" onclick={usePrevious}>{Lang.t('exercise.use-previous', 'Same as last time')}</button>
+        {/if}
+      </div>
+    {/if}
+    {#if payload.mode === 'add'}
+      <p class="text-xs text-gray-500 dark:text-gray-400">
+        {Lang.t('exercise.add-hint', 'Adds the summary to the note. Sets are kept as sets when you record from Track, Plan or a workout.')}
+      </p>
+    {/if}
+    {#if error}
+      <p class="text-sm text-red-500 font-medium" role="alert">{error}</p>
+    {/if}
+  </div>
+
+  <footer slot="footer" class="flex items-center justify-between px-4 pt-3" style="padding-bottom: calc(12px + var(--nomie-safe-bottom, 0px))">
+    <button type="button" class="px-4 py-2 text-lg font-medium text-gray-800 dark:text-gray-200" onclick={cancel}>
+      {Lang.t('general.cancel', 'Cancel')}
+    </button>
+    <button type="button" class="ex-save px-8 py-2 rounded-full bg-primary-500 text-white text-lg font-semibold disabled:opacity-60" disabled={saving} onclick={save}>
+      {saving ? Lang.t('general.saving', 'Saving…') : payload.mode === 'add' ? payload.nextLabel || Lang.t('general.add', 'Add') : Lang.t('general.save', 'Save')}
+    </button>
+  </footer>
+</BackdropModal>
+
+<style global lang="postcss">
+  .exercise-logger .ex-label {
+    @apply text-sm font-semibold text-gray-700 dark:text-gray-300;
+  }
+  .exercise-logger .ex-workout {
+    @apply bg-primary-50 dark:bg-gray-900 border border-primary-200 dark:border-gray-700;
+  }
+  .exercise-logger .ex-set-no {
+    @apply w-6 h-6 mr-2 rounded-full flex-shrink-0 flex items-center justify-center text-sm font-bold;
+    @apply bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
+  }
+  .exercise-logger .ex-remove {
+    @apply w-7 h-8 ml-1 flex-shrink-0 rounded-full text-gray-400 dark:text-gray-500;
+  }
+  .exercise-logger .ex-add {
+    @apply rounded-xl py-2 font-semibold text-primary-500 border border-dashed border-primary-300 dark:border-gray-600;
+    min-height: 44px;
+  }
+  /* One row per set: the fields share the width (two fit side by side on a phone; more wrap) */
+  .exercise-logger .ex-set-fields {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exercise-logger .ex-set-fields.measures-1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exercise-logger .ex-num {
+    @apply flex items-center rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700;
+    height: 44px;
+    min-width: 0;
+  }
+  .exercise-logger .ex-step {
+    @apply w-8 h-full flex-shrink-0 text-xl font-semibold text-primary-500;
+  }
+  .exercise-logger .ex-num-field {
+    @apply flex flex-grow items-baseline justify-center;
+    min-width: 0;
+  }
+  .exercise-logger .ex-num-field input {
+    @apply bg-transparent text-center text-lg font-semibold text-gray-900 dark:text-white tabular-nums;
+    width: 100%;
+    min-width: 1.5rem;
+    max-width: 4.5rem;
+    outline: none;
+  }
+  .exercise-logger .ex-num-wide .ex-num-field input {
+    width: 5rem;
+  }
+  .exercise-logger .ex-dur .ex-num-field input {
+    max-width: 2.4rem;
+  }
+  .exercise-logger .ex-dur .ex-min {
+    text-align: right;
+  }
+  .exercise-logger .ex-dur .ex-sec {
+    text-align: left;
+  }
+  .exercise-logger .ex-colon {
+    @apply font-semibold text-gray-500;
+  }
+  .exercise-logger .ex-unit {
+    @apply text-xs text-gray-500 dark:text-gray-400 pr-1;
+  }
+</style>

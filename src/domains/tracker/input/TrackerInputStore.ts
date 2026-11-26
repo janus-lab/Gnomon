@@ -14,6 +14,7 @@ import { takeAndSave } from '../../capture-log/capture-save'
 import { markSaveStep, startSaveTiming } from '../../../modules/perf/save-timings'
 import { beginPendingSave } from './pending-saves'
 import { writable } from 'svelte/store'
+import { isExerciseTracker, openExerciseLogger } from '../../exercise/exercise-input'
 
 export type TrackerInputProps = {
   tracker?: TrackerClass
@@ -29,6 +30,8 @@ export type TrackerInputProps = {
   suffix?: string
   action?: string
   retrospective?: boolean
+  /** Exercise trackers: the structured entry for the log (domains/exercise) */
+  exercise?: any
 }
 
 const initialState = {
@@ -71,6 +74,8 @@ export const onTrackerTap = async (tracker: TrackerClass, trackables: ITrackable
       try {
         saved = await takeAndSave(ActiveLogStore, note.raw, (log) => {
           markSaveStep(timing, 'take')
+          // Exercise trackers: the structured sets go on the same log (domains/exercise)
+          if (note.exercise) log.exercise = note.exercise
           return saveLog(log, { timing })
         })
       } finally {
@@ -270,6 +275,9 @@ export const getTrackerInputAsString = async (props: TrackerInputProps): Promise
         tracker: props.tracker,
         value: props.tracker.default,
       }
+    } else if (isExerciseTracker(props.tracker)) {
+      // Exercise trackers have their own logger (sets, reps, weight, time, distance)
+      response = await openExerciseLogger({ tracker: props.tracker, allowSave: props.allowSave, nextLabel: props.nextLabel })
     } else {
       response = await openTrackerInputModal({
         tracker: props.tracker,
@@ -321,6 +329,7 @@ export const getTrackerInputAsString = async (props: TrackerInputProps): Promise
         tracker: response.tracker,
         value: response.value,
         expandNote: props.expandNote,
+        ...(response.exercise ? { exercise: response.exercise } : {}),
       })
     } else {
       resolve(undefined)

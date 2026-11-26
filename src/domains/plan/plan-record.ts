@@ -85,7 +85,8 @@ export const recordOccurrence = async (
   try {
     let saved: any
     try {
-      saved = await deps.save(new NomieLog({ note: note.raw }))
+      // Exercise trackers: their sets go on the same log
+      saved = await deps.save(new NomieLog(note.exercise ? { note: note.raw, exercise: note.exercise } : { note: note.raw }))
     } catch (e) {
       saved = undefined
     }
