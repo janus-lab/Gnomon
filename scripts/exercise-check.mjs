@@ -7,8 +7,12 @@
  * editor; log curls from Track (defaults, per-set changes, add a set); log again (starts
  * from the previous session); a running entry; a normal tracker still saves as before;
  * a workout: start, add an exercise, pause/resume, reload (restart) with the timer still
- * right, linked Time tracker, finish → one duration log; Timeline shows the sets; Stats
- * shows the exercise section. Screenshots in Light and Dark.
+ * right, linked Time tracker running live, finish → one duration log, timer reset; a
+ * routine (Upper body: a new Timer tracker + curls, push-ups) created in its editor, started
+ * (its Timer counts on the board), logged from its list, stopped from the Timer's own button
+ * (ends the workout, one time log); the Workout tab; a Timed exercise made in the tracker
+ * editor shows its time; Timeline shows the sets; Stats shows the exercise section; Dash
+ * widgets with an exercise measure and the Workouts widget. Screenshots in Light and Dark.
  * Desktop Chromium, not a phone. Exits 1 on any failure or page error.
  */
 import http from 'node:http'
@@ -172,6 +176,7 @@ check('a Time tracker can be linked', (await getFile('exercise.json'))?.settings
 const startedAt = await page.evaluate(() => Date.now())
 await page.getByRole('button', { name: 'Start a workout' }).click()
 await page.waitForTimeout(800)
+check('the quick workout runs its Time tracker live (as after tapping Start on it)', !!(await getFile('trackers.json')).workout_time.started)
 const clock0 = (await page.locator('[data-workout-clock]').textContent()).trim()
 check('start: the workout timer shows', /^0:0\d$/.test(clock0), clock0) // real seconds pass next to the fake clock
 await page.clock.fastForward(5 * 60 * 1000)
@@ -186,7 +191,8 @@ await page.waitForTimeout(1500)
 check('the exercise is listed in the workout', (await page.locator('[data-workout-entry]').count()) === 1)
 await shot('workout-light')
 await page.getByRole('button', { name: 'Pause' }).click()
-await page.waitForTimeout(400)
+await page.waitForTimeout(600)
+check('pause stops the Time tracker too', !(await getFile('trackers.json')).workout_time.started)
 await page.clock.fastForward(3 * 60 * 1000)
 await page.getByRole('button', { name: 'Resume' }).click()
 await page.waitForTimeout(400)
@@ -224,8 +230,66 @@ check(
   timeLogs.map((l) => l.note).join(',')
 )
 const wt = (await getFile('trackers.json')).workout_time
-check('the Time tracker itself was not changed (not started, nothing stored on it)', !wt.started && !wt.timeTracked)
+check('after Finish the Time tracker is reset (not running, no time left on it), as its own Save does', !wt.started && !wt.timeTracked)
 await shot('workout-history-light')
+
+// --- 5b. A routine: Upper body = a new Timer tracker + curls, push-ups ---
+await page.locator('[data-routine-new]').click()
+await page.waitForTimeout(800)
+await page.locator('[data-routine-name]').fill('Upper body')
+await page.locator('[data-routine-pick="curls"]').click()
+await page.locator('[data-routine-pick="pushups"]').click()
+await page.waitForTimeout(200)
+await shot('routine-editor-light')
+await page.locator('[data-routine-save]').click()
+await page.waitForTimeout(900)
+// Nomie asks whether to add the new tracker to the board (as for any new tracker)
+if (await page.locator('.alert-dialog-window').count()) {
+  await page.locator('.alert-dialog-window .footer button.primary').click()
+  await page.waitForTimeout(900)
+}
+let trackersNow = await getFile('trackers.json')
+let exNow = await getFile('exercise.json')
+const routine = Object.values(exNow.routines || {})[0]
+check('a new routine creates a normal Timer tracker named after it', trackersNow.upper_body?.type === 'timer' && trackersNow.upper_body.label === 'Upper body' && trackersNow.upper_body.uom === 'timer')
+check('the routine stores its Timer and exercises by id + tag, in order', routine?.timer?.tag === 'upper_body' && routine.exercises.map((e) => e.tag).join() === 'curls,pushups', JSON.stringify(routine))
+await page.waitForTimeout(400)
+await shot('workout-routines-light')
+await page.locator(`[data-routine-start="${routine.id}"]`).click()
+await page.waitForTimeout(1000)
+exNow = await getFile('exercise.json')
+const rs = Object.values(exNow.sessions).find((x) => !x.endedAt && !x.discardedAt)
+check('starting the routine starts a workout of that routine and its Timer, live', rs?.routineId === routine.id && !!(await getFile('trackers.json')).upper_body.started)
+check('the workout lists the routine exercises in order', (await page.locator('[data-routine-step]').evaluateAll((els) => els.map((e) => e.dataset.routineStep).join())) === 'curls,pushups')
+await page.clock.fastForward(4 * 60 * 1000)
+await page.locator('[data-routine-step="curls"]').click()
+await page.waitForTimeout(800)
+await logger().locator('.ex-save').click()
+await page.waitForTimeout(1500)
+check('a routine exercise logged from the list is marked done', (await page.locator('.wk-step.done').count()) === 1)
+await shot('workout-routine-running-light')
+await go('/track')
+await page.waitForTimeout(1200)
+check('on Track, the routine Timer button counts while the workout runs', (await page.locator('#tracker-upper_body .n-counter').count()) === 1)
+await page.clock.fastForward(20 * 60 * 1000)
+// Stop it from its own button, the normal Nomie timer way: tap, Stop, Save
+await page.locator('#tracker-upper_body').first().click()
+await page.waitForTimeout(900)
+await page.locator('.action-button.bg-red-500').click()
+await page.waitForTimeout(700)
+await page.locator('.action-button[aria-label="Save"]').click()
+await page.waitForTimeout(2000)
+exNow = await getFile('exercise.json')
+const rsDone = exNow.sessions[rs.id]
+logs = await allLogs()
+const ubLogs = logs.filter((l) => l.note.startsWith('#upper_body'))
+check('stopping the Timer from its button ends the workout with that log: one time log', ubLogs.length === 1 && !!rsDone.endedAt && rsDone.time?.logId === ubLogs[0]._id && rsDone.time.state === 'saved', ubLogs.map((l) => l.note).join())
+check('the Timer was reset by its own Save', !(await getFile('trackers.json')).upper_body.started)
+await go('/workout')
+await page.waitForTimeout(800)
+check('the Workout screen is back to the routines (nothing running)', (await page.locator('[data-workout-clock]').count()) === 0 && (await page.locator('[data-routine]').count()) === 1)
+check('the Workout section is in the bottom bar', (await page.locator('.tab-wrap .label', { hasText: 'Workout' }).count()) === 1)
+await shot('tabs-light')
 
 // --- 6. Timeline ---
 await go('/timeline')
@@ -264,7 +328,78 @@ check('editor saves the exercise config with the tracker (Weights, lb)', JSON.st
 const others = await getFile('trackers.json')
 check('saving one tracker keeps all the others', ['curls', 'running', 'workout_time', 'coffee'].every((t) => others[t]?.tag === t))
 
+// --- 8b. A Timed exercise made in the tracker editor shows its time, not seconds ---
+await page.goto(origin)
+await boot()
+await page.locator('.addButton').first().click()
+await page.waitForTimeout(600)
+if (await page.getByText('Add New #Tracker').count()) {
+  await page.getByText('Add New #Tracker').first().click()
+  await page.waitForTimeout(800)
+}
+await page.locator('#trackable-label-input').fill('Plank')
+await page.getByText('Input Type').tap()
+await page.waitForTimeout(700)
+await page.getByText('Exercise', { exact: true }).last().click()
+await page.waitForTimeout(600)
+await page.locator('.ex-config .ex-preset', { hasText: 'Timed' }).click()
+await page.waitForTimeout(300)
+await page.locator('#save-button').click()
+await page.waitForTimeout(1200)
+if (await page.locator('.alert-dialog-window').count()) {
+  await page.locator('.alert-dialog-window .footer button.primary').click()
+  await page.waitForTimeout(900)
+}
+const plank = (await getFile('trackers.json')).plank
+check('a Timed exercise made in the editor is stored with a time unit', plank?.type === 'exercise' && plank.uom === 'timer' && JSON.stringify(plank.exercise?.measures) === '["duration"]', JSON.stringify({ uom: plank?.uom, m: plank?.exercise?.measures }))
+// a restart closes Nomie's "new award" pop-up for the first tracker made in the editor
+await page.goto(origin)
+await boot()
+if (await page.locator('#tracker-plank').count()) {
+  await tapTracker('plank')
+  const set1 = logger().locator('.ex-set-row').first()
+  await typeInto(set1.locator('input.ex-min'), '1')
+  await typeInto(set1.locator('input.ex-sec'), '10')
+  // only one set of 1:10
+  while ((await logger().locator('.ex-set-row').count()) > 1) await logger().locator('.ex-remove').last().click()
+  await logger().locator('.ex-save').click()
+  await page.waitForTimeout(1500)
+  const btn = ((await page.locator('#tracker-plank').first().textContent()) || '').replace(/\s+/g, ' ')
+  check('logging 1:10 shows a time on the tracker button, not "70"', !/\b70\b/.test(btn) && /1m|1:10/.test(btn), btn.trim().slice(0, 60))
+} else check('logging 1:10 shows a time on the tracker button, not "70"', false, 'Plank is not on the board')
+
+// --- 8c. Dash: exercise measures in normal widgets, and the Workouts widget ---
+const tok = (id) => ({ type: 'tracker', prefix: '#', id, raw: `#${id}` })
+const dashboards = [
+    {
+      id: 'dash-ex',
+      label: 'Gym',
+      widgets: [
+        { id: 'w-top', type: 'value', token: tok('curls'), timeRange: 'last-30', size: 'sm', data: { exerciseMetric: 'topWeight' } },
+        { id: 'w-vol', type: 'barchart', token: tok('curls'), timeRange: 'last-7', size: 'md', data: { exerciseMetric: 'volume' } },
+        { id: 'w-plain', type: 'value', token: tok('curls'), timeRange: 'last-30', size: 'sm' },
+        { id: 'w-wk', type: 'workouts', timeRange: 'last-30', size: 'md' },
+      ],
+    },
+  ]
+await page.evaluate(async (d) => window.NStorage.put('dashboards.json', d), dashboards)
+await page.goto(origin)
+await boot()
+await go('/dashboard')
+await page.waitForTimeout(2500)
+const wText = async (id) => ((await page.locator('.dashboard-widget').nth(id).textContent()) || '').replace(/\s+/g, ' ')
+const topText = await wText(0)
+const plainText = await wText(2)
+check('a Display Value widget can show the top weight of an exercise (10 kg, labelled)', /10 kg/.test(topText) && /Top weight/.test(topText), topText.slice(0, 80))
+const curlsTotal = (await allLogs()).filter((l) => /^#curls\(/.test(l.note)).reduce((n, l) => n + Number(l.note.match(/^#curls\(([\d.]+)\)/)[1]), 0)
+check('without a measure chosen the widget shows the entry value as before (total reps)', new RegExp(`\\b${curlsTotal}\\b`).test(plainText) && !/Top weight/.test(plainText), `${curlsTotal}: ${plainText.slice(0, 60)}`)
+check('a Bar Chart widget can show volume per day', (await page.locator('.dashboard-widget').nth(1).locator('canvas').count()) === 1 && /Volume/.test(await wText(1)))
+const wk = ((await page.locator('[data-widget-workouts]').textContent().catch(() => '')) || '').replace(/\s+/g, ' ')
+check('the Workouts widget counts finished workouts with their time', /^\s*2 workouts/.test(wk) && /total/.test(wk), wk.slice(0, 80))
+await shot('dash-exercise-light')
+
 // --- 9. Dark ---
+logs = await allLogs()
 await setTheme('dark')
 await page.goto(origin)
 await boot()
