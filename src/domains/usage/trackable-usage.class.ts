@@ -321,10 +321,17 @@ export class TrackableUsage {
       throw new Error(`Could not find calendar groupby ${groupedBy}`)
     }
 
+    // First value index per calendar key. This used to be a findIndex with two date
+    // formats per comparison for every calendar day (days x values formats: seconds for
+    // a year chart on the dashboard). Same result: the first matching value wins.
+    const firstIndexByKey = new Map<string, number>()
+    this.dates.forEach((d, i) => {
+      const key = dayjs(d).format(dateFormat)
+      if (!firstIndexByKey.has(key)) firstIndexByKey.set(key, i)
+    })
     dates.forEach((date, index) => {
-      // Find Value index from original dates
-      const valueIndex = this.dates.findIndex((d) => dayjs(d).format(dateFormat) === dayjs(date).format(dateFormat))
-      if (valueIndex > -1) values[index] = this.values[valueIndex]
+      const valueIndex = firstIndexByKey.get(dayjs(date).format(dateFormat))
+      if (valueIndex !== undefined) values[index] = this.values[valueIndex]
     })
 
     return new TrackableUsage({

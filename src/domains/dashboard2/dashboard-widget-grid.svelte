@@ -9,10 +9,9 @@
   import { tokenToTrackable } from '../../modules/tokenizer/tokenToTrackable'
   import { TrackableStore } from '../trackable/TrackableStore'
   import { TrackableUsage } from '../usage/trackable-usage.class'
-  import { wait } from '../../utils/tick/tick'
 
   import dayjs from 'dayjs'
-  import logsToTrackableUsage, { logFilter } from '../usage/usage-utils'
+  import logsToTrackableUsage, { indexLogsByTag, logFilter } from '../usage/usage-utils'
   import type { DashboardClass } from './dashboard-class'
   import type { Trackable } from '../trackable/Trackable.class'
   import type { WidgetClass } from './widget/widget-class'
@@ -47,9 +46,10 @@
    * Get Logs
    * Get Usage for each widget
    */
+  let loadRun = 0
   const loadDashboardUsage = async () => {
+    const run = ++loadRun
     loaded = false
-    await wait(200)
     const trackables = $TrackableStore.trackables
 
     // Remove duplicates, this can happen
@@ -77,7 +77,11 @@
     })
 
     // Get Logs
-    logs = await LedgerStore.query({ start, end, caller: 'dashboard-widget-grid' })
+    const queried = await LedgerStore.query({ start, end, caller: 'dashboard-widget-grid' })
+    if (run !== loadRun) return // a newer load started (dashboard changed meanwhile)
+    logs = queried
+    // Each log's trackables are read once for the whole dashboard, not once per widget
+    const logsByTag = indexLogsByTag(queried)
 
     // Loop over dashboard widgets
     let newWidgets = dashboardWidgets.map((widget, index) => {
@@ -92,8 +96,7 @@
         let trackable = tokenToTrackable(widgetInstance.token, trackables)
 
         // Filter out based on the time and trackable
-        const filteredLogs = logFilter(logs, {
-          trackables: [trackable],
+        const filteredLogs = logFilter(logsByTag.get(trackable.tag) || [], {
           start: widgetInstance.getStartDate($Prefs.weekStarts),
           end: widgetInstance.getEndDate($Prefs.weekStarts),
         })
@@ -101,8 +104,6 @@
         // Generate Usage Map
         const usageMap = logsToTrackableUsage(filteredLogs, { trackables: trackables })
         const usage = usageMap[trackable.tag] ? new TrackableUsage(usageMap[trackable.tag]) : undefined
-
-        loaded = true
 
         return {
           id: widget.id,
@@ -113,7 +114,7 @@
           hash,
         }
       } else {
-        const filteredLogs = logFilter(logs, {
+        const filteredLogs = logFilter(queried, {
           start: widgetInstance.getStartDate($Prefs.weekStarts),
           end: widgetInstance.getEndDate($Prefs.weekStarts),
         })

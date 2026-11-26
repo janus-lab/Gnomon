@@ -58,6 +58,26 @@ export const logFilter = (logs: Array<NLog>, filter: LogFilterProps): Array<NLog
 }
 
 /**
+ * Logs per trackable tag, in the order given; each log once per tag. Matches what
+ * logFilter({ trackables: [t] }) keeps (logHasTrackables), but reads each log's
+ * trackables once instead of once per filter call (the dashboard filtered every log
+ * again for every widget).
+ */
+export const indexLogsByTag = (logs: Array<NLog>): Map<string, Array<NLog>> => {
+  const index = new Map<string, Array<NLog>>()
+  logs.forEach((log) => {
+    const seen = new Set<string>()
+    log.getTrackables().forEach((t) => {
+      if (!t || seen.has(t.tag)) return
+      seen.add(t.tag)
+      if (!index.has(t.tag)) index.set(t.tag, [])
+      index.get(t.tag).push(log)
+    })
+  })
+  return index
+}
+
+/**
  * > It takes a list of logs and returns a map of trackables and their usage
  * @param logs - Array<NLog>
  * @param {LogToUsageProps} options - {

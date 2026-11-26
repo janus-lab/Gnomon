@@ -21,8 +21,10 @@
   async function main() {
     // let days = 0
     // let count = 0
-    let streakData: any = widget.stats._stats.getStreakData()
-    streakCount = streakData.streak
+    // Old widget data only (not offered in the widget editor). Its stats are not
+    // computed any more; without this check it threw on every dashboard load.
+    const streakData: any = widget?.stats?._stats?.getStreakData?.()
+    streakCount = streakData?.streak || 0
   }
 
   $effect(() => {
