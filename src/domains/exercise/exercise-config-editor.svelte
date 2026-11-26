@@ -9,7 +9,7 @@
   import NToggle from '../../components/toggle-switch/toggle-switch.svelte'
   import ExNumber from './exercise-number.svelte'
   import ExDuration from './exercise-duration.svelte'
-  import { EXERCISE_PRESETS, MEASURES, normalizeExerciseConfig, describeConfig, type ExerciseConfig, type ExerciseMeasure } from './exercise-model'
+  import { EXERCISE_PRESETS, MEASURES, normalizeExerciseConfig, describeConfig, primaryUom, type ExerciseConfig, type ExerciseMeasure } from './exercise-model'
 
   const { tracker, onchange } = $props<{ tracker: any; onchange: () => void }>()
 
@@ -19,13 +19,22 @@
     return c.since ? c : { ...c, since: Date.now() }
   }
   let config: ExerciseConfig = $state(initial())
+  // The note value's unit and tally follow the main measurement. Set here, where the config
+  // changes: the editor's own effect does not see changes inside tracker.exercise, so a
+  // Timed exercise used to be stored with uom 'num' (shown as 70 instead of 1m 10s).
+  const syncUnit = () => {
+    tracker.uom = primaryUom(config)
+    tracker.math = 'sum'
+  }
   $effect.pre(() => {
     if (!tracker.exercise || !tracker.exercise.since) tracker.exercise = config
+    syncUnit()
   })
 
   const commit = (next: ExerciseConfig) => {
     config = normalizeExerciseConfig(next)
     tracker.exercise = config
+    syncUnit()
     onchange()
   }
   const NAMES: Record<ExerciseMeasure, string> = { reps: 'Reps', weight: 'Weight', distance: 'Distance', duration: 'Time' }
