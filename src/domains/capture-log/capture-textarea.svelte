@@ -37,6 +37,9 @@
         trackables: $TrackableStore.trackables,
         tracker: trackable.tracker,
         expandNote: true,
+        // An exercise picked here only becomes text in the note box: its logger says
+        // "Add" (not "Save") and offers no workout. Its button keeps the sets.
+        ...(trackable.tracker?.type === 'exercise' ? { allowSave: false } : {}),
       })
       if (inputValue) {
         let note = replaceTextAt(value, tag, inputValue.raw, cursorPos)

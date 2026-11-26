@@ -54,7 +54,9 @@
       const inputResponse = await getTrackerInputAsString({
         trackables: $TrackableStore.trackables,
         tracker: trackable.tracker,
-        expandNote: true
+        expandNote: true,
+        // Exercise: text only here, so the logger says "Add" and offers no workout
+        ...(trackable.tracker?.type === 'exercise' ? { allowSave: false } : {}),
       })
       
       dismissTrackerInputModal()

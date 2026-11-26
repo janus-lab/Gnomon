@@ -37,7 +37,12 @@ export const trackOnThisDay = async (trackable: Trackable, date: Date, known: IT
           retrospective: true,
           // onClose: closeModal,
         })
+        // Closed without a value: nothing to save (response.raw used to throw here)
+        if (!response) return false
         log.note = response.raw;
+        // Exercise trackers: the sets go on the same log, as from the tracker button
+        // (TrackerInputStore.onTrackerTap); they used to be dropped here
+        if (response.exercise) log.exercise = response.exercise
 
         // Score the Note
         let knownTrackers: ITrackers = {}
