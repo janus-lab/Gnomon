@@ -23,6 +23,11 @@ import {
   discardWorkout,
   elapsedMs,
   emptyExerciseFile,
+  upsertRoutine,
+  removeRoutine,
+  routineList,
+  lastRoutineSession,
+  finishWithTimerLog,
   finishWorkout,
   normalizeExerciseFile,
   pastSessions,
@@ -277,5 +282,51 @@ describe('workout sessions: elapsed time from stored timestamps', () => {
     expect(() => normalizeExerciseFile([1, 2])).toThrow()
     expect(() => normalizeExerciseFile('x')).toThrow()
     expect(normalizeExerciseFile(null)).toEqual(emptyExerciseFile())
+  })
+})
+
+describe('routines in exercise.json', () => {
+  const T = { trackerId: 'id-ub', tag: 'upper_body' }
+  const C = { trackerId: 'id-c', tag: 'curls' }
+  const P = { trackerId: 'id-p', tag: 'pushups' }
+  it('stored by id with tracker references; duplicates and broken references dropped; created kept on change', () => {
+    let f = upsertRoutine(emptyExerciseFile(), { id: 'r1', timer: T, exercises: [C, P, C, { tag: '' } as any] }, 1000)
+    expect(f.routines.r1).toEqual({ id: 'r1', timer: T, exercises: [C, P], created: 1000, updated: 1000 })
+    f = upsertRoutine(f, { id: 'r1', timer: T, exercises: [P] }, 2000)
+    expect(f.routines.r1).toMatchObject({ exercises: [P], created: 1000, updated: 2000 })
+    expect(() => upsertRoutine(f, { id: 'r2', timer: undefined as any, exercises: [] }, 1)).toThrow()
+    f = upsertRoutine(f, { id: 'r0', timer: { trackerId: 'x', tag: 'legs' }, exercises: [] }, 3000)
+    expect(routineList(f).map((r) => r.id)).toEqual(['r1', 'r0'])
+    expect(removeRoutine(f, 'r1').routines.r1).toBeUndefined()
+  })
+  it('older files have no routines; unreadable routine entries are skipped, unknown fields kept', () => {
+    expect(normalizeExerciseFile({ schema: 1, sessions: {} }).routines).toEqual({})
+    const f = normalizeExerciseFile({ schema: 1, routines: { a: { timer: T, exercises: [C, 'x'], note: 'keep' }, b: { exercises: [] }, c: 5 } })
+    expect(Object.keys(f.routines)).toEqual(['a'])
+    expect(f.routines.a).toMatchObject({ id: 'a', exercises: [C], note: 'keep' })
+  })
+  it('a routine workout: start with its timer, an earlier start when the timer was running, never in the future', () => {
+    let f = upsertRoutine(emptyExerciseFile(), { id: 'r1', timer: T, exercises: [C] }, 0)
+    expect(() => startWorkout(f, 'w0', 10, { routineId: 'nope' })).toThrow()
+    f = startWorkout(f, 'w1', 100000, { routineId: 'r1', timer: T, startedAt: 40000 })
+    expect(f.sessions.w1).toMatchObject({ routineId: 'r1', timer: T, startedAt: 40000 })
+    expect(startWorkout(emptyExerciseFile(), 'w', 5000, { startedAt: 9000 }).sessions.w.startedAt).toBe(5000)
+  })
+  it('the timer log from its button ends the workout once; a workout without a timer is not ended by it', () => {
+    let f = startWorkout(emptyExerciseFile(), 'w1', 0, { timer: T })
+    f = pauseWorkout(f, 'w1', 60000)
+    f = finishWithTimerLog(f, 'w1', 99999, { logId: 'L1', seconds: 61.4, end: 61000 })
+    expect(f.sessions.w1).toMatchObject({ endedAt: 61000, time: { logId: 'L1', seconds: 61, state: 'saved', tag: 'upper_body' } })
+    expect(f.sessions.w1.pausedAt).toBeUndefined()
+    expect(finishWithTimerLog(f, 'w1', 1, { logId: 'L2', seconds: 5, end: 5 }).sessions.w1.time.logId).toBe('L1')
+    const g = startWorkout(emptyExerciseFile(), 'w2', 0)
+    expect(finishWithTimerLog(g, 'w2', 1, { logId: 'L', seconds: 1, end: 1 })).toEqual(g)
+  })
+  it('last workout of a routine', () => {
+    let f = upsertRoutine(emptyExerciseFile(), { id: 'r1', timer: T, exercises: [] }, 0)
+    f = finishWorkout(startWorkout(f, 'a', 0, { routineId: 'r1' }), 'a', 10)
+    f = finishWorkout(startWorkout(f, 'b', 20), 'b', 30)
+    expect(lastRoutineSession(f, 'r1')?.id).toBe('a')
+    expect(lastRoutineSession(f, 'zz')).toBeUndefined()
   })
 })

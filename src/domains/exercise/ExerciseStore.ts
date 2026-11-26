@@ -8,7 +8,8 @@ import { get, writable } from 'svelte/store'
 import Storage from '../storage/storage'
 import NPaths from '../../paths'
 import { getBookIdFromDate } from '../ledger/ledger-books-to-get'
-import { addWorkoutEntry, emptyExerciseFile, normalizeExerciseFile, rememberRecent, type ExerciseFile } from './workout-model'
+import extractor from '../../utils/extract/extract'
+import { activeSession, addWorkoutEntry, emptyExerciseFile, finishWithTimerLog, normalizeExerciseFile, rememberRecent, type ExerciseFile } from './workout-model'
 import { readEntry, type ExerciseEntry } from './exercise-model'
 
 export type ExerciseStoreState = {
@@ -37,6 +38,7 @@ const hookLedger = () =>
     ledger().then((L) => {
       L.hook('onLogSaved', (log: any) => {
         if (log?.exercise) exerciseLogSaved(log)
+        else if (log?.note) timerLogSaved(log)
       })
     }))
 
@@ -99,6 +101,34 @@ export const exerciseLogSaved = async (log: { _id?: string; end?: any; exercise?
     return true
   } catch (e) {
     console.error('The exercise was saved, but its workout/previous-session note was not', e)
+    return false
+  }
+}
+
+/**
+ * A log of the running workout's Timer tracker was stored from somewhere else (its button
+ * on the board: Stop, Save). That log is the workout's time: the workout ends with it, so
+ * Finish never records a second one.
+ */
+export const timerLogSaved = async (log: { _id?: string; note?: string; end?: any }): Promise<boolean> => {
+  if (!log?._id) return false
+  let file: ExerciseFile
+  try {
+    file = await loadExercise()
+  } catch (e) {
+    return false
+  }
+  const s = activeSession(file)
+  if (!s?.timer) return false
+  const token = extractor.parse(log.note || '').find((t: any) => t.type === 'tracker' && t.id === s.timer.tag)
+  if (!token) return false
+  const seconds = Number(token.value) || 0
+  const end = new Date(log.end || Date.now()).getTime()
+  try {
+    await updateExercise((f) => (activeSession(f)?.id === s.id ? finishWithTimerLog(f, s.id, Date.now(), { logId: log._id, seconds, end }) : f))
+    return true
+  } catch (e) {
+    console.error('The timer was saved, but the workout could not be ended with it', e)
     return false
   }
 }

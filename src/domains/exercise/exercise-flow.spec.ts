@@ -93,6 +93,8 @@ import {
   setWorkoutDeps,
   settlePendingTimes,
   startActiveWorkout,
+  saveRoutine,
+  deleteRoutine,
 } from './workout-actions'
 import { activeSession, elapsedMs } from './workout-model'
 import { updateEntrySets } from './exercise-actions'
@@ -146,7 +148,8 @@ describe('Exercise tracker configurations', () => {
   it('curls, push-ups, plank, running: the config is stored with the tracker and survives a restart', async () => {
     for (const t of [CURLS, PUSHUPS, PLANK, RUN]) await make(t)
     const raw = storedTrackers()
-    expect(raw.curls).toMatchObject({ type: 'exercise', uom: 'num', exercise: { measures: ['reps', 'weight'], sets: true, weightUnit: 'kg' } })
+    // the unit follows the main measurement (round 8: it used to stay 'num')
+    expect(raw.curls).toMatchObject({ type: 'exercise', uom: 'reps', exercise: { measures: ['reps', 'weight'], sets: true, weightUnit: 'kg' } })
     expect(raw.pushups.exercise).toMatchObject({ measures: ['reps'], sets: true })
     expect(raw.plank.exercise).toMatchObject({ measures: ['duration'], sets: true, defaults: { duration: 45 } })
     expect(raw.running.exercise).toMatchObject({ measures: ['distance', 'duration'], sets: false, distanceUnit: 'km' })
@@ -344,11 +347,12 @@ describe('workout sessions', () => {
 describe('workout duration to an existing Time tracker', () => {
   const timeTracker = () => make({ tag: 'workout_time', label: 'Workout', type: 'timer' })
 
-  it('linked: one normal timer log #tag(seconds) from start to end; the Time tracker itself is unchanged', async () => {
+  it('linked: the timer runs live during the workout; finish = one #tag(seconds) log from start to end, timer reset', async () => {
     const tt = await timeTracker()
-    const before = JSON.stringify(storedTrackers())
+    const { started: _s, timeTracked: _t, ...before } = storedTrackers().workout_time
     await linkTimeTracker(tt.id)
     const w = await startActiveWorkout()
+    expect(storedTrackers().workout_time.started).toBeGreaterThan(0) // its button counts, as after tapping Start
     clock += 47 * MIN + 30000
     const r = await finishActiveWorkout()
     expect(r.time).toBe('saved')
@@ -358,7 +362,11 @@ describe('workout duration to an existing Time tracker', () => {
     expect(new Date(logs[0].start).getTime()).toBe(w.startedAt)
     expect(new Date(logs[0].end).getTime()).toBe(clock)
     expect(storedExercise().sessions[w.id].time).toMatchObject({ state: 'saved', seconds: 2850, trackerId: tt.id })
-    expect(JSON.stringify(storedTrackers())).toBe(before) // not started, not stopped, nothing changed
+    const after = storedTrackers().workout_time
+    expect(after.started).toBeFalsy() // reset, as the timer's own Save does
+    expect(after.timeTracked || 0).toBe(0)
+    const { started: _s2, timeTracked: _t2, ...rest } = after
+    expect(rest).toEqual(before) // nothing else about the tracker changed
     // finishing again, retrying or settling never adds a second record
     await recordWorkoutTime(w.id)
     await settlePendingTimes()
@@ -422,6 +430,155 @@ describe('workout duration to an existing Time tracker', () => {
     clock += 10 * MIN
     expect((await finishActiveWorkout()).time).toBe('missing-tracker')
     expect(storedLogs()).toHaveLength(0)
+  })
+})
+
+describe('routines: a Timer tracker with its exercises, run live', () => {
+  const saveTracker = async (t: any) => {
+    await TrackerStore.upsert(t)
+    return true
+  }
+  beforeEach(() => setWorkoutDeps({ now: () => clock, saveTracker }))
+  const upper = async () => {
+    const curls = await make(CURLS)
+    const push = await make(PUSHUPS)
+    const r = await saveRoutine({ name: 'Upper body', emoji: '💪', exercises: [curls, push] })
+    return { curls, push, r }
+  }
+
+  it('creating a routine creates a normal Timer tracker named after it; the routine references trackers', async () => {
+    await make({ tag: 'upper_body', label: 'Upper body (old)', type: 'value' }) // tag taken by another tracker
+    const { curls, push, r } = await upper()
+    const t = storedTrackers().upper_body_2
+    expect(t).toMatchObject({ label: 'Upper body', type: 'timer', uom: 'timer', emoji: '💪' })
+    expect(storedTrackers().upper_body.type).toBe('value') // untouched
+    const stored = storedExercise().routines[r.id]
+    expect(stored.timer).toEqual({ trackerId: t.id, tag: 'upper_body_2' })
+    expect(stored.exercises).toEqual([
+      { trackerId: curls.id, tag: 'curls' },
+      { trackerId: push.id, tag: 'pushups' },
+    ])
+    // an existing Timer tracker can be used instead; changing the exercises keeps the routine
+    const tt = await make({ tag: 'gym_time', label: 'Gym', type: 'timer' })
+    await saveRoutine({ id: r.id, timerId: tt.id, exercises: [push] })
+    expect(storedExercise().routines[r.id]).toMatchObject({ timer: { tag: 'gym_time' }, exercises: [{ tag: 'pushups' }], created: stored.created })
+    expect(Object.keys(storedExercise().routines)).toHaveLength(1)
+  })
+
+  it('start → the routine timer runs on its button; pause stops it, resume restarts it; finish → one log, timer reset', async () => {
+    const { curls, r } = await upper()
+    const w = await startActiveWorkout(r.id)
+    expect(w).toMatchObject({ routineId: r.id, timer: { tag: 'upper_body' } })
+    expect(storedTrackers().upper_body.started).toBeGreaterThan(0)
+    mem.logger = (p: any) => ({ items: sets(3, { reps: 10, weight: 12 }), workout: p.workout.id })
+    clock += 6 * MIN
+    await onTrackerTap(curls, {})
+    await settle()
+    clock += 4 * MIN
+    await pauseActiveWorkout()
+    expect(storedTrackers().upper_body.started).toBeFalsy() // stopped, its time kept
+    clock += 5 * MIN
+    await resumeActiveWorkout()
+    expect(storedTrackers().upper_body.started).toBeGreaterThan(0)
+    clock += 20 * MIN
+    const res = await finishActiveWorkout()
+    expect(res.time).toBe('saved')
+    const timeLogs = storedLogs().filter((l) => l.note.startsWith('#upper_body'))
+    expect(timeLogs.map((l) => l.note)).toEqual(['#upper_body(1800)']) // 30 min without the pause
+    expect(storedTrackers().upper_body.started).toBeFalsy()
+    expect(storedTrackers().upper_body.timeTracked || 0).toBe(0)
+    expect(storedExercise().sessions[w.id].entries).toHaveLength(1)
+    expect(storedLogs()).toHaveLength(2) // curls + the routine's time
+  })
+
+  it('a routine timer already running (started from its button) is kept: the workout starts at its start', async () => {
+    const { r } = await upper()
+    const startedAt = clock - 12 * MIN
+    await TrackerStore.updateSync((m: any) => {
+      m.upper_body = new TrackerClass({ ...m.upper_body, started: startedAt })
+      return m
+    })
+    const w = await startActiveWorkout(r.id)
+    expect(w.startedAt).toBe(startedAt)
+    expect(storedTrackers().upper_body.started).toBe(startedAt) // not restarted
+    clock += 3 * MIN
+    await finishActiveWorkout()
+    expect(storedLogs().map((l) => l.note)).toEqual(['#upper_body(900)'])
+  })
+
+  it('stopping and saving the timer from its button ends the workout with that log: never a second time log', async () => {
+    const { r } = await upper()
+    const w = await startActiveWorkout(r.id)
+    clock += 25 * MIN
+    // what the timer's own Stop + Save writes
+    await (await import('../ledger/LedgerStore')).saveLog(new NomieLog({ note: '#upper_body(1500)', start: new Date(w.startedAt), end: new Date(clock) }))
+    await settle()
+    const s = storedExercise().sessions[w.id]
+    expect(s.endedAt).toBe(clock)
+    expect(s.time).toMatchObject({ state: 'saved', seconds: 1500, tag: 'upper_body', logId: storedLogs()[0]._id })
+    expect(activeSession(storedExercise())).toBeUndefined()
+    await expect(finishActiveWorkout()).rejects.toThrow()
+    await settlePendingTimes()
+    expect(storedLogs()).toHaveLength(1)
+  })
+
+  it('other logs while a workout runs (another timer, plain notes) do not end it', async () => {
+    const { r } = await upper()
+    await make({ tag: 'reading', label: 'Reading', type: 'timer' })
+    await startActiveWorkout(r.id)
+    const { saveLog } = await import('../ledger/LedgerStore')
+    await saveLog(new NomieLog({ note: '#reading(600) about #upper_body_routine' }))
+    await saveLog(new NomieLog({ note: 'a plain note' }))
+    await settle()
+    expect(activeSession(storedExercise())).toBeTruthy()
+  })
+
+  it('discard: the timer is reset and nothing is recorded', async () => {
+    const { r } = await upper()
+    await startActiveWorkout(r.id)
+    clock += 10 * MIN
+    await discardActiveWorkout()
+    expect(storedTrackers().upper_body.started).toBeFalsy()
+    expect(storedLogs()).toHaveLength(0)
+  })
+
+  it('killed during a routine workout: after a restart it is still running with its routine and timer', async () => {
+    const { r } = await upper()
+    const w = await startActiveWorkout(r.id)
+    clock += 40 * MIN
+    resetExerciseStore()
+    const active = activeSession(await loadExercise())!
+    expect(active).toMatchObject({ id: w.id, routineId: r.id, timer: { tag: 'upper_body' } })
+    expect(elapsedMs(active, clock)).toBe(40 * MIN)
+    await finishActiveWorkout()
+    expect(storedLogs().map((l) => l.note)).toEqual(['#upper_body(2400)'])
+  })
+
+  it('a routine whose Timer tracker was deleted still runs; nothing recorded. Deleting a routine keeps trackers and history', async () => {
+    const { r } = await upper()
+    await TrackerStore.updateSync((m: any) => {
+      delete m.upper_body
+      return m
+    })
+    const w = await startActiveWorkout(r.id)
+    clock += 5 * MIN
+    expect((await finishActiveWorkout()).time).toBe('missing-tracker')
+    expect(storedLogs()).toHaveLength(0)
+    await deleteRoutine(r.id)
+    expect(storedExercise().routines[r.id]).toBeUndefined()
+    expect(storedExercise().sessions[w.id]).toMatchObject({ routineId: r.id, endedAt: clock })
+    expect(storedTrackers().curls).toBeTruthy()
+  })
+
+  it('a quick workout (no routine) uses the Time tracker setting; a routine uses its own timer, not the setting', async () => {
+    const { r } = await upper()
+    const tt = await make({ tag: 'workout_time', label: 'Workout', type: 'timer' })
+    await linkTimeTracker(tt.id)
+    await startActiveWorkout(r.id)
+    expect(storedTrackers().workout_time.started).toBeFalsy()
+    clock += MIN
+    await finishActiveWorkout()
+    expect(storedLogs().map((l) => l.note)).toEqual(['#upper_body(60)'])
   })
 })
 
