@@ -94,18 +94,16 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
    */
   const _write = async (state: KVStoreState): Promise<KVStoreState> => {
     assertLoaded()
-    // Clone State
-    // const serverState = await _read();
-    // Try pulling from server for anything not on this device
-    const _state = state;
-
-    // Loop over keys and serialize if serializer
-    Object.keys(_state).map((key) => {
-      const item = props.itemSerializer ? props.itemSerializer(_state[key]) : state[key]
-      _state[key] = item
+    // Serialize into a new object: the store keeps its items (e.g. TrackerClass instances).
+    // Writing the serialized copies back into the state made the next write serialize plain
+    // objects (no asObject getter), which dropped every other item from the file.
+    const out: KVStoreState = {}
+    Object.keys(state).forEach((key) => {
+      const item = state[key]
+      const serialized = props.itemSerializer && item ? props.itemSerializer(item) : item
+      out[key] = serialized === undefined ? item : serialized
     })
-    // Save to Storage
-    await Storage.put(path, _state)
+    await Storage.put(path, out)
     return state
   }
 

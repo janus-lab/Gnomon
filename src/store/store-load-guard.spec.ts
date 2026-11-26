@@ -42,6 +42,37 @@ describe('KV store load guard', () => {
   })
 })
 
+describe('KV store writes keep every item', () => {
+  class Item {
+    constructor(public tag: string, public n = 0) {}
+    get asObject() {
+      return JSON.parse(JSON.stringify(this))
+    }
+  }
+  const make = () =>
+    createKVStore('trackers.json', { label: 't', key: 'tag', itemSerializer: (i: Item) => i.asObject, itemInitializer: (i: any) => new Item(i.tag, i.n) })
+
+  it('several writes in a row (no reload between) keep all items and keep them as class instances', async () => {
+    const store = make()
+    await store.init()
+    await store.upsert(new Item('a'))
+    await store.upsert(new Item('b'))
+    await store.updateSync((s: any) => ({ ...s, c: new Item('c', 3) }))
+    await store.upsert(new Item('d'))
+    expect(Object.keys(JSON.parse(mem.files.get('trackers.json') as string)).sort()).toEqual(['a', 'b', 'c', 'd'])
+    let state: any
+    store.subscribe((s: any) => (state = s))()
+    expect(Object.values(state).every((i) => i instanceof Item)).toBe(true)
+  })
+
+  it('a plain object put in by an update is stored as it is, not dropped', async () => {
+    const store = make()
+    await store.init()
+    await store.updateSync((s: any) => ({ ...s, p: { tag: 'p', n: 1 } }))
+    expect(JSON.parse(mem.files.get('trackers.json') as string)).toEqual({ p: { tag: 'p', n: 1 } })
+  })
+})
+
 describe('Array store load guard', () => {
   it('refuses to write after a failed load', async () => {
     mem.files.set('goals.json', JSON.stringify([{ id: 'g1' }, { id: 'g2' }]))
