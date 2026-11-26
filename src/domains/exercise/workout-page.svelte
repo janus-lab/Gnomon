@@ -2,9 +2,10 @@
 
 <script lang="ts">
   /**
-   * Workout: start, elapsed time (from the stored start, refreshed once a second while
-   * visible), add exercises (the normal exercise logger, offered for this workout), review,
-   * pause/resume, finish (optionally recording the duration in a Time tracker), history.
+   * Workout: routines (a Timer tracker + its exercises), start one or a quick workout,
+   * elapsed time (from the stored start, refreshed once a second while visible), the
+   * routine's exercises to log (the normal exercise logger, offered for this workout),
+   * pause/resume, finish (the time is recorded on the routine's Timer), history.
    */
   import dayjs from 'dayjs'
   import { onMount } from 'svelte'
@@ -17,14 +18,17 @@
   import { TrackableStore } from '../trackable/TrackableStore'
   import { onTrackerTap } from '../tracker/input/TrackerInputStore'
   import { openTrackableEditor } from '../trackable/trackable-editor/TrackableEditorStore'
+  import { openModal } from '../../components/backdrop/BackdropStore2'
+  import RoutineEditor from './routine-editor.svelte'
   import { ExerciseStore, loadExercise, readLogAt } from './ExerciseStore'
-  import { activeSession, elapsedMs, isPaused, pastSessions, type WorkoutSession } from './workout-model'
+  import { activeSession, elapsedMs, isPaused, lastRoutineSession, pastSessions, routineList, type WorkoutRoutine, type WorkoutSession } from './workout-model'
   import {
     discardActiveWorkout,
     finishActiveWorkout,
     linkTimeTracker,
     pauseActiveWorkout,
     recordWorkoutTime,
+    resolveRef,
     resumeActiveWorkout,
     settlePendingTimes,
     startActiveWorkout,
@@ -46,6 +50,23 @@
   const timers = $derived(timeTrackers($TrackerStore as any))
   const linked = $derived(timers.find((t) => t.id === file.settings.timeTrackerId))
   const history = $derived(pastSessions(file))
+  const routines = $derived(routineList(file))
+  const routine = $derived(active?.routineId ? file.routines[active.routineId] : undefined)
+  // The Timer this workout runs on (routine's, or the quick workout's Time tracker)
+  const activeTimer = $derived(active?.timer ? resolveRef(active.timer, $TrackerStore as any) : undefined)
+  const routineExercises = $derived(
+    (routine?.exercises || []).map((ref) => ({ ref, tracker: resolveRef(ref, $TrackerStore as any) })).filter((x) => x.tracker && x.tracker.type === 'exercise')
+  )
+  const otherExercises = $derived(exercises.filter((t) => !routineExercises.some((r) => r.tracker?.tag === t.tag)))
+  let showOthers = $state(false)
+  const timerOf = (r: WorkoutRoutine) => resolveRef(r.timer, $TrackerStore as any)
+  const sessionName = (s: WorkoutSession) => {
+    const r = s.routineId ? file.routines[s.routineId] : undefined
+    const t = r ? timerOf(r) : s.timer ? resolveRef(s.timer, $TrackerStore as any) : undefined
+    return r ? t?.label || 'Routine (deleted Timer)' : s.routineId ? 'Deleted routine' : 'Quick workout'
+  }
+  // The latest entry of an exercise in the running workout ("done" in the routine list)
+  const doneIn = (s: WorkoutSession, t: any) => [...s.entries].reverse().find((e) => e.trackerId === t.id || logs[e.id]?.exercise?.tag === t.tag)
 
   onMount(() => {
     loadExercise()
@@ -87,7 +108,15 @@
     }
   }
 
-  const start = () => run(() => startActiveWorkout())
+  const start = (routineId?: string) => run(() => startActiveWorkout(routineId))
+  const editRoutine = (r?: WorkoutRoutine) =>
+    openModal({
+      id: `routine-editor-${r?.id || 'new'}`,
+      component: RoutineEditor,
+      componentProps: { payload: { routine: r, onDone: () => undefined } },
+      position: window.document.body.clientWidth > 500 ? 'center' : 'bottom',
+    } as any)
+  const runningFor = (t: any) => (t?.started ? Math.max(0, (Number(t.timeTracked) || 0) + (now - t.started) / 1000) : 0)
   const togglePause = () => run(() => (paused ? resumeActiveWorkout() : pauseActiveWorkout()))
   const finish = () =>
     run(async () => {
@@ -95,19 +124,20 @@
       const n = active.entries.length
       const ok = await Interact.confirm(
         'Finish the workout?',
-        `${formatClock(elapsedMs(active, Date.now()) / 1000)} · ${n} ${n === 1 ? 'exercise' : 'exercises'}${linked ? ` · the time is recorded in ${linked.label}` : ''}`,
+        `${formatClock(elapsedMs(active, Date.now()) / 1000)} · ${n} ${n === 1 ? 'exercise' : 'exercises'}${activeTimer || (!active.timer && linked) ? ` · the time is recorded in ${(activeTimer || linked)?.label}` : ''}`,
         'Finish'
       )
       if (!ok) return
+      const timerLabel = (activeTimer || linked)?.label
       const r = await finishActiveWorkout()
       const mins = Math.round(elapsedMs(r.session, Date.now()) / 60000)
       const extra =
-        r.time === 'saved' ? ` · time saved in ${linked?.label || 'your Time tracker'}` : r.time === 'failed' ? ' · the time could not be saved (Try again below)' : ''
+        r.time === 'saved' ? ` · time saved in ${timerLabel || 'your Timer'}` : r.time === 'failed' ? ' · the time could not be saved (Try again below)' : ''
       showToast({ message: `Workout finished · ${mins} min${extra}` })
     })
   const discard = () =>
     run(async () => {
-      const ok = await Interact.confirm('Discard this workout?', 'Its timer is dropped. Exercises you recorded stay in Nomie.', 'Discard')
+      const ok = await Interact.confirm('Discard this workout?', 'Its timer is reset and no time is recorded. Exercises you recorded stay in Nomie.', 'Discard')
       if (ok) await discardActiveWorkout()
     })
   const addExercise = (t: any) => onTrackerTap(new TrackerClass(t), $TrackableStore.trackables)
@@ -138,29 +168,65 @@
         <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{$ExerciseStore.error}</p>
       </div>
     {:else if active}
-      <section class="wk-card text-center">
+      <section class="wk-card text-center" style={activeTimer?.color ? `--wk-accent: ${activeTimer.color}` : ''}>
+        <div class="flex items-center justify-center space-x-2 pt-1">
+          {#if activeTimer}<Avatar size={26} emoji={activeTimer.emoji} label={activeTimer.label} color={activeTimer.color} />{/if}
+          <span class="font-semibold text-gray-900 dark:text-white" data-workout-name>{sessionName(active)}</span>
+        </div>
         <div class="wk-clock tabular-nums {paused ? 'paused' : ''}" aria-live="off" data-workout-clock>{formatClock(elapsedMs(active, now) / 1000)}</div>
-        <div class="text-sm text-gray-500 dark:text-gray-400 mb-3">{paused ? 'Paused' : 'Running'} · {active.entries.length} {active.entries.length === 1 ? 'exercise' : 'exercises'}</div>
+        <div class="text-sm text-gray-500 dark:text-gray-400 mb-3">
+          {paused ? 'Paused' : 'Running'} · {active.entries.length} {active.entries.length === 1 ? 'exercise' : 'exercises'}{activeTimer ? ` · on ${activeTimer.label}` : ''}
+        </div>
         <div class="flex justify-center space-x-3">
           <button type="button" class="wk-btn" disabled={busy} onclick={togglePause}>{paused ? 'Resume' : 'Pause'}</button>
           <button type="button" class="wk-btn wk-primary" disabled={busy} onclick={finish}>Finish</button>
         </div>
       </section>
 
-      <section>
-        <h2 class="wk-title">Add an exercise</h2>
-        {#if exercises.length}
-          <div class="grid grid-cols-2 gap-2">
-            {#each exercises as t (t.tag)}
-              <button type="button" class="wk-exercise" onclick={() => addExercise(t)}>
-                <Avatar size={30} emoji={t.emoji} src={t.avatar} label={t.label} color={t.color} />
-                <span class="truncate font-semibold text-gray-900 dark:text-white">{t.label}</span>
-              </button>
+      {#if routineExercises.length}
+        <section>
+          <h2 class="wk-title">{sessionName(active)}</h2>
+          <ul class="wk-card divide-y divide-gray-200 dark:divide-gray-800 py-0">
+            {#each routineExercises as x, i (x.ref.tag)}
+              {@const done = doneIn(active, x.tracker)}
+              <li>
+                <button type="button" class="w-full flex items-center space-x-3 py-2 text-left" onclick={() => addExercise(x.tracker)} data-routine-step={x.ref.tag}>
+                  <span class="wk-step {done ? 'done' : ''}" aria-hidden="true">{done ? '✓' : i + 1}</span>
+                  <Avatar size={30} emoji={x.tracker.emoji} label={x.tracker.label} color={x.tracker.color} />
+                  <span class="min-w-0 flex-grow">
+                    <span class="block font-semibold text-gray-900 dark:text-white truncate">{x.tracker.label}</span>
+                    <span class="block text-sm text-gray-600 dark:text-gray-400 truncate">{done ? entryLine(done).text : 'Tap to log'}</span>
+                  </span>
+                  <span class="text-primary-500 font-semibold text-sm">{done ? 'Again' : 'Log'}</span>
+                </button>
+              </li>
             {/each}
-            <button type="button" class="wk-exercise wk-new" onclick={newExercise}>+ New exercise</button>
-          </div>
+          </ul>
+        </section>
+      {/if}
+
+      <section>
+        {#if routineExercises.length}
+          <button type="button" class="wk-title flex items-center" onclick={() => (showOthers = !showOthers)} aria-expanded={showOthers}>
+            {showOthers ? '▾' : '▸'} Another exercise
+          </button>
         {:else}
-          <button type="button" class="wk-exercise wk-new w-full" onclick={newExercise}>+ Create an Exercise tracker</button>
+          <h2 class="wk-title">Add an exercise</h2>
+        {/if}
+        {#if !routineExercises.length || showOthers}
+          {#if otherExercises.length}
+            <div class="grid grid-cols-2 gap-2">
+              {#each otherExercises as t (t.tag)}
+                <button type="button" class="wk-exercise" onclick={() => addExercise(t)}>
+                  <Avatar size={30} emoji={t.emoji} src={t.avatar} label={t.label} color={t.color} />
+                  <span class="truncate font-semibold text-gray-900 dark:text-white">{t.label}</span>
+                </button>
+              {/each}
+              <button type="button" class="wk-exercise wk-new" onclick={newExercise}>+ New exercise</button>
+            </div>
+          {:else}
+            <button type="button" class="wk-exercise wk-new w-full" onclick={newExercise}>+ Create an Exercise tracker</button>
+          {/if}
         {/if}
       </section>
 
@@ -181,46 +247,72 @@
             {/each}
           </ul>
         {:else}
-          <p class="text-sm text-gray-500 dark:text-gray-400 px-1">Tap an exercise above. Its sets start from your last session.</p>
+          <p class="text-sm text-gray-500 dark:text-gray-400 px-1">Tap an exercise. Its sets start from your last session.</p>
         {/if}
       </section>
       <div class="text-center">
         <button type="button" class="text-sm font-medium text-gray-500 dark:text-gray-400 py-2 px-4" disabled={busy} onclick={discard}>Discard workout</button>
       </div>
     {:else}
-      <section class="wk-card text-center py-6">
-        <button type="button" class="wk-start" disabled={busy || $ExerciseStore.status !== 'ready'} onclick={start} aria-label="Start a workout">
-          <svg viewBox="0 0 24 24" width="34" height="34"><path d="M8 5.5v13l10-6.5z" fill="currentColor" /></svg>
-        </button>
-        <div class="font-semibold text-gray-900 dark:text-white mt-3">Start a workout</div>
-        <p class="text-sm text-gray-500 dark:text-gray-400">The timer keeps running when Nomie is closed.</p>
+      <section>
+        <h2 class="wk-title">Routines</h2>
+        <div class="space-y-2">
+          {#each routines as r (r.id)}
+            {@const t = timerOf(r)}
+            {@const last = lastRoutineSession(file, r.id)}
+            <div class="wk-card wk-routine flex items-center space-x-3" data-routine={r.id}>
+              <button type="button" class="flex items-center space-x-3 min-w-0 flex-grow text-left" onclick={() => editRoutine(r)} aria-label="Edit {t?.label || 'routine'}">
+                {#if t}<Avatar size={40} emoji={t.emoji} src={t.avatar} label={t.label} color={t.color} />{/if}
+                <span class="min-w-0">
+                  <span class="block font-semibold text-gray-900 dark:text-white truncate">{t?.label || 'Routine (its Timer was deleted)'}</span>
+                  <span class="block text-sm text-gray-500 dark:text-gray-400 truncate">
+                    {#if t?.started}
+                      <span class="text-primary-600 dark:text-primary-300 font-semibold tabular-nums">Timer running {formatClock(runningFor(t))}</span>
+                    {:else}
+                      {r.exercises.length} {r.exercises.length === 1 ? 'exercise' : 'exercises'}{last ? ` · last ${dayjs(last.endedAt).format('ddd D MMM')}` : ''}
+                    {/if}
+                  </span>
+                </span>
+              </button>
+              <button type="button" class="wk-play" disabled={busy || $ExerciseStore.status !== 'ready'} onclick={() => start(r.id)} aria-label="Start {t?.label || 'routine'}" data-routine-start={r.id}>
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor" /></svg>
+              </button>
+            </div>
+          {/each}
+          <button type="button" class="wk-exercise wk-new w-full" onclick={() => editRoutine()} data-routine-new>+ New routine</button>
+        </div>
+      </section>
+
+      <section class="wk-card">
+        <div class="flex items-center space-x-3">
+          <div class="min-w-0 flex-grow">
+            <div class="font-semibold text-gray-900 dark:text-white">Quick workout</div>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Any exercises, no routine. The timer keeps running when Nomie is closed.</p>
+          </div>
+          <button type="button" class="wk-play" disabled={busy || $ExerciseStore.status !== 'ready'} onclick={() => start()} aria-label="Start a workout">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor" /></svg>
+          </button>
+        </div>
+        {#if timers.length}
+          <label class="block text-xs text-gray-500 dark:text-gray-400 mt-3 mb-1" for="wk-quick-timer">Time it on a Timer tracker (optional)</label>
+          <select
+            id="wk-quick-timer"
+            class="wk-select w-full"
+            aria-label="Time tracker for workout durations"
+            value={linked?.id || ''}
+            onchange={(e) => run(() => linkTimeTracker((e.target as HTMLSelectElement).value || undefined))}
+          >
+            <option value="">No timer</option>
+            {#each timers as t (t.id)}
+              <option value={t.id}>{t.emoji || '⏲'} {t.label}</option>
+            {/each}
+          </select>
+          {#if file.settings.timeTrackerId && !linked}
+            <p class="text-xs text-red-500 mt-1">The chosen Time tracker no longer exists; nothing is recorded.</p>
+          {/if}
+        {/if}
       </section>
     {/if}
-
-    <section class="wk-card">
-      <h2 class="font-semibold text-gray-900 dark:text-white">Workout time</h2>
-      <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
-        Record each finished workout's duration in one of your Time trackers, as a normal timer entry. Optional.
-      </p>
-      {#if timers.length}
-        <select
-          class="wk-select w-full"
-          aria-label="Time tracker for workout durations"
-          value={linked?.id || ''}
-          onchange={(e) => run(() => linkTimeTracker((e.target as HTMLSelectElement).value || undefined))}
-        >
-          <option value="">Don't record</option>
-          {#each timers as t (t.id)}
-            <option value={t.id}>{t.emoji || '⏲'} {t.label}</option>
-          {/each}
-        </select>
-        {#if file.settings.timeTrackerId && !linked}
-          <p class="text-xs text-red-500 mt-1">The chosen Time tracker no longer exists; nothing is recorded.</p>
-        {/if}
-      {:else}
-        <p class="text-sm text-gray-600 dark:text-gray-400">No Time trackers yet. Create a tracker of type Timer to use this.</p>
-      {/if}
-    </section>
 
     {#if history.length}
       <section>
@@ -230,8 +322,8 @@
             <li data-workout-session={s.id}>
               <button type="button" class="w-full flex items-center justify-between py-3 text-left" onclick={() => (expanded = expanded === s.id ? undefined : s.id)} aria-expanded={expanded === s.id}>
                 <span>
-                  <span class="block font-semibold text-gray-900 dark:text-white">{dayjs(s.startedAt).format('ddd D MMM, HH:mm')}</span>
-                  <span class="block text-sm text-gray-500 dark:text-gray-400">{s.entries.length} {s.entries.length === 1 ? 'exercise' : 'exercises'}</span>
+                  <span class="block font-semibold text-gray-900 dark:text-white">{sessionName(s)}</span>
+                  <span class="block text-sm text-gray-500 dark:text-gray-400">{dayjs(s.startedAt).format('ddd D MMM, HH:mm')} · {s.entries.length} {s.entries.length === 1 ? 'exercise' : 'exercises'}</span>
                 </span>
                 <span class="text-right">
                   <span class="block font-semibold tabular-nums text-gray-900 dark:text-white">{durationOf(s)}</span>
@@ -289,6 +381,15 @@
   }
   .workout-layout .wk-start {
     @apply w-20 h-20 rounded-full bg-primary-500 text-white inline-flex items-center justify-center shadow-lg;
+  }
+  .workout-layout .wk-play {
+    @apply w-12 h-12 flex-shrink-0 rounded-full bg-primary-500 text-white inline-flex items-center justify-center shadow;
+  }
+  .workout-layout .wk-step {
+    @apply w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
+  }
+  .workout-layout .wk-step.done {
+    @apply bg-primary-500 text-white;
   }
   .workout-layout .wk-exercise {
     @apply flex items-center space-x-2 rounded-xl bg-white dark:bg-gray-950 px-3 py-2 shadow-sm text-left;
