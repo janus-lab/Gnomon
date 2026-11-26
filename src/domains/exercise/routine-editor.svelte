@@ -10,6 +10,8 @@
   import { closeModal } from '../../components/backdrop/BackdropStore2'
   import Avatar from '../../components/avatar/avatar.svelte'
   import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
+  import IonIcon from '../../components/icon/ion-icon.svelte'
+  import { ChevronDownOutline, ChevronUpOutline, CloseOutline } from '../../components/icon/nicons'
   import Button from '../../components/button/button.svelte'
   import { Lang } from '../../store/lang'
   import { Interact } from '../../store/interact'
@@ -117,7 +119,7 @@
           <input class="rt-input flex-grow w-0 min-w-0" placeholder="Name, e.g. Upper body" aria-label="Routine name" bind:value={name} data-routine-name />
         </div>
       {:else}
-        <button type="button" class="text-sm font-medium text-primary-500" onclick={editTimer}>Change its name, icon or colour</button>
+        <button type="button" class="text-sm font-medium text-primary-500" onclick={editTimer}>Change its name, icon or color</button>
       {/if}
     </section>
 
@@ -133,9 +135,9 @@
                 <div class="font-semibold text-gray-900 dark:text-white truncate">{c.tracker?.label || `#${c.ref.tag} (deleted)`}</div>
                 {#if c.tracker}<div class="text-xs text-gray-500 dark:text-gray-400 truncate">{describeConfig(normalizeExerciseConfig(c.tracker.exercise))}</div>{/if}
               </div>
-              <button type="button" class="rt-icon" aria-label="Move up" disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
-              <button type="button" class="rt-icon" aria-label="Move down" disabled={i === chosenTrackers.length - 1} onclick={() => move(i, 1)}>↓</button>
-              <button type="button" class="rt-icon" aria-label="Remove {c.tracker?.label || c.ref.tag}" onclick={() => (chosen = chosen.filter((_, k) => k !== i))}>✕</button>
+              <button type="button" class="rt-icon" aria-label="Move up" disabled={i === 0} onclick={() => move(i, -1)}><IonIcon icon={ChevronUpOutline} size={20} /></button>
+              <button type="button" class="rt-icon" aria-label="Move down" disabled={i === chosenTrackers.length - 1} onclick={() => move(i, 1)}><IonIcon icon={ChevronDownOutline} size={20} /></button>
+              <button type="button" class="rt-icon" aria-label="Remove {c.tracker?.label || c.ref.tag}" onclick={() => (chosen = chosen.filter((_, k) => k !== i))}><IonIcon icon={CloseOutline} size={20} /></button>
             </li>
           {/each}
         </ul>
@@ -181,7 +183,7 @@
     @apply w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
   }
   .routine-editor .rt-icon {
-    @apply w-8 h-8 flex-shrink-0 rounded-full text-gray-500 dark:text-gray-400;
+    @apply w-10 h-10 flex-shrink-0 rounded-full text-gray-500 dark:text-gray-400 inline-flex items-center justify-center;
   }
   .routine-editor .rt-icon:disabled {
     opacity: 0.3;

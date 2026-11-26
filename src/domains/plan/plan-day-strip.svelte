@@ -45,7 +45,8 @@
   }
   .plan-strip-arrow {
     @apply flex items-center justify-center text-gray-500 dark:text-gray-400 flex-shrink-0;
-    width: 26px;
+    width: 32px;
+    min-height: 40px;
   }
   .plan-strip-day {
     @apply flex flex-col items-center justify-center flex-1 rounded-2xl py-1 mx-px;

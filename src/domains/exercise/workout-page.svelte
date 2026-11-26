@@ -10,8 +10,11 @@
   import dayjs from 'dayjs'
   import { onMount } from 'svelte'
   import Layout from '../layout/layout.svelte'
+  import Spinner, { PAGE_LOADER_DELAY } from '../../components/spinner/spinner.svelte'
   import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
   import Avatar from '../../components/avatar/avatar.svelte'
+  import IonIcon from '../../components/icon/ion-icon.svelte'
+  import { ChevronDownOutline, ChevronForwardOutline } from '../../components/icon/nicons'
   import { showToast } from '../../components/toast/ToastStore'
   import { Interact } from '../../store/interact'
   import TrackerClass from '../../modules/tracker/TrackerClass'
@@ -61,6 +64,8 @@
   const otherExercises = $derived(exercises.filter((t) => !routineExercises.some((r) => r.tracker?.tag === t.tag)))
   let showOthers = $state(false)
   const timerOf = (r: WorkoutRoutine) => resolveRef(r.timer, $TrackerStore as any)
+  // What starting the routine will list: its exercises that still exist as Exercise trackers
+  const exerciseCount = (r: WorkoutRoutine) => r.exercises.filter((ref) => resolveRef(ref, $TrackerStore as any)?.type === 'exercise').length
   const sessionName = (s: WorkoutSession) => {
     const r = s.routineId ? file.routines[s.routineId] : undefined
     const t = r ? timerOf(r) : s.timer ? resolveRef(s.timer, $TrackerStore as any) : undefined
@@ -133,8 +138,14 @@
       const r = await finishActiveWorkout()
       const mins = Math.round(elapsedMs(r.session, Date.now()) / 60000)
       const extra =
-        r.time === 'saved' ? ` · time saved in ${timerLabel || 'your Timer'}` : r.time === 'failed' ? ' · the time could not be saved (Try again below)' : ''
-      showToast({ message: `Workout finished · ${mins} min${extra}` })
+        r.time === 'saved'
+          ? ` · time saved in ${timerLabel || 'your Timer'}`
+          : r.time === 'failed'
+            ? ' · the time could not be saved (Try again below)'
+            : r.time === 'missing-tracker'
+              ? ' · its Timer tracker no longer exists, so no time was recorded'
+              : ''
+      showToast({ message: `Workout finished · ${mins} min${extra}`, ...(r.time === 'saved' || r.time === 'not-linked' ? {} : { timeout: 5000 }) })
     })
   const discard = () =>
     run(async () => {
@@ -173,6 +184,9 @@
         <p class="font-semibold text-gray-900 dark:text-white">Workouts could not be loaded</p>
         <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{$ExerciseStore.error}</p>
       </div>
+    {:else if $ExerciseStore.status !== 'ready'}
+      <!-- Like the other sections: nothing for a quick load, Nomie's loader if it is slow -->
+      <div class="flex justify-center py-10"><Spinner size={32} delay={PAGE_LOADER_DELAY} /></div>
     {:else if active}
       <section class="wk-card text-center" style={activeTimer?.color ? `--wk-accent: ${activeTimer.color}` : ''}>
         <div class="flex items-center justify-center space-x-2 pt-1">
@@ -213,8 +227,9 @@
 
       <section>
         {#if routineExercises.length}
-          <button type="button" class="wk-title flex items-center" onclick={() => (showOthers = !showOthers)} aria-expanded={showOthers}>
-            {showOthers ? '▾' : '▸'} Another exercise
+          <button type="button" class="wk-title wk-toggle flex items-center space-x-1" onclick={() => (showOthers = !showOthers)} aria-expanded={showOthers}>
+            <IonIcon icon={showOthers ? ChevronDownOutline : ChevronForwardOutline} size={14} />
+            <span>Another exercise</span>
           </button>
         {:else}
           <h2 class="wk-title">Add an exercise</h2>
@@ -275,10 +290,13 @@
                     {#if t?.started}
                       <span class="text-primary-600 dark:text-primary-300 font-semibold tabular-nums">Timer running {formatClock(runningFor(t))}</span>
                     {:else}
-                      {r.exercises.length} {r.exercises.length === 1 ? 'exercise' : 'exercises'}{last ? ` · last ${dayjs(last.endedAt).format('ddd D MMM')}` : ''}
+                      {exerciseCount(r)} {exerciseCount(r) === 1 ? 'exercise' : 'exercises'}{last ? ` · last ${dayjs(last.endedAt).format('ddd D MMM')}` : ''}
                     {/if}
                   </span>
                 </span>
+                <!-- Tapping the name opens the routine's settings (like a list row's ›) -->
+                <span class="flex-grow"></span>
+                <IonIcon icon={ChevronForwardOutline} size={18} className="text-gray-400 dark:text-gray-500 flex-shrink-0" />
               </button>
               <button type="button" class="wk-play" disabled={busy || $ExerciseStore.status !== 'ready'} onclick={() => start(r.id)} aria-label="Start {t?.label || 'routine'}" data-routine-start={r.id}>
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor" /></svg>
@@ -314,7 +332,7 @@
             {/each}
           </select>
           {#if file.settings.timeTrackerId && !linked}
-            <p class="text-xs text-red-500 mt-1">The chosen Time tracker no longer exists; nothing is recorded.</p>
+            <p class="text-xs text-red-500 mt-1">The chosen Timer tracker no longer exists; nothing is recorded.</p>
           {/if}
         {/if}
       </section>
@@ -364,8 +382,13 @@
 </Layout>
 
 <style global lang="postcss">
+  /* Same surface as Nomie's List cards (bg-white / dark:bg-gray-900, shadow-md) */
   .workout-layout .wk-card {
-    @apply bg-white dark:bg-gray-950 rounded-xl shadow-sm px-4 py-3;
+    @apply bg-white dark:bg-gray-900 rounded-xl shadow-md px-4 py-3;
+  }
+  .workout-layout .wk-toggle {
+    min-height: 40px;
+    @apply mb-0;
   }
   .workout-layout .wk-title {
     @apply text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2 px-1;
@@ -398,7 +421,7 @@
     @apply bg-primary-500 text-white;
   }
   .workout-layout .wk-exercise {
-    @apply flex items-center space-x-2 rounded-xl bg-white dark:bg-gray-950 px-3 py-2 shadow-sm text-left;
+    @apply flex items-center space-x-2 rounded-xl bg-white dark:bg-gray-900 px-3 py-2 shadow-md text-left;
     min-height: 52px;
   }
   .workout-layout .wk-new {

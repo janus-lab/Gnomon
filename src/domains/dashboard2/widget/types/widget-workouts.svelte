@@ -45,6 +45,6 @@
       <WidgetBarChart widget={chartWidget} trackable={usage.trackable} {usage} />
     </div>
   {:else if !count}
-    <div class="text-xs text-gray-400 dark:text-gray-500 text-center pb-3">None in this period</div>
+    <div class="text-xs text-gray-500 dark:text-gray-400 text-center pb-3">None in this period</div>
   {/if}
 </div>

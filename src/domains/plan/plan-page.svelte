@@ -7,6 +7,7 @@
    */
   import { onDestroy, onMount, tick } from 'svelte'
   import Layout from '../layout/layout.svelte'
+  import Spinner, { PAGE_LOADER_DELAY } from '../../components/spinner/spinner.svelte'
   import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
   import Button from '../../components/button/button.svelte'
   import IonIcon from '../../components/icon/ion-icon.svelte'
@@ -142,7 +143,7 @@
         <button type="button" class="plan-head-btn mt-3" onclick={() => loadPlan(true).catch(() => {})}>{Lang.t('general.try-again', 'Try again')}</button>
       </div>
     {:else if $PlanStore.status !== 'ready'}
-      <div class="text-center text-sm text-gray-500 py-10">{Lang.t('general.loading', 'Loading…')}</div>
+      <div class="flex justify-center py-10"><Spinner size={32} delay={PAGE_LOADER_DELAY} /></div>
     {:else if !occurrences.length}
       <div class="plan-empty">
         <div class="text-4xl mb-2" aria-hidden="true">🗓️</div>

@@ -63,7 +63,7 @@ export const createActivity = (date: DateKey, initial: Partial<PlanEditorValues>
         merged = r.merged
         return r.plan
       })
-      if (merged) showToast({ message: 'Added to the existing schedule for this tracker and time' })
+      if (merged) showToast({ message: 'Added to the existing schedule for this tracker and time', timeout: 4000 })
     },
   })
 }
@@ -142,7 +142,7 @@ export const recordFromPlan = async (occ: PlanOccurrence, tracker: TrackerClass 
   const result = await recordOccurrence(occ, tracker, trackables)
   switch (result.status) {
     case 'added-to-note':
-      showToast({ message: 'Added to the note box. Save it there; this plan is marked done only when saved from here.' })
+      showToast({ message: 'Added to the note box. Save it there; this plan is marked done only when saved from here.', timeout: 5000 })
       break
     case 'not-saved':
       showToast({ message: 'Not recorded: the log could not be saved.', type: 'failure' })

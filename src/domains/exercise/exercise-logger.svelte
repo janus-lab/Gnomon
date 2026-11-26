@@ -14,7 +14,7 @@
   import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
   import Button from '../../components/button/button.svelte'
   import IonIcon from '../../components/icon/ion-icon.svelte'
-  import { MoreVertical } from '../../components/icon/nicons'
+  import { CloseOutline, MoreVertical } from '../../components/icon/nicons'
   import { openTrackableEditor } from '../trackable/trackable-editor/TrackableEditorStore'
   import NToggle from '../../components/toggle-switch/toggle-switch.svelte'
   import { Lang } from '../../store/lang'
@@ -225,7 +225,7 @@
                 {/if}
               {/each}
             </div>
-            <button type="button" class="ex-remove" aria-label="Remove set {i + 1}" onclick={() => removeSet(i)}>✕</button>
+            <button type="button" class="ex-remove" aria-label="Remove set {i + 1}" onclick={() => removeSet(i)}><IonIcon icon={CloseOutline} size={18} /></button>
           </div>
         {/each}
       </div>
@@ -305,7 +305,7 @@
     @apply bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
   }
   .exercise-logger .ex-remove {
-    @apply w-7 h-8 ml-1 flex-shrink-0 rounded-full text-gray-400 dark:text-gray-500;
+    @apply w-9 h-10 flex-shrink-0 rounded-full text-gray-500 dark:text-gray-400 inline-flex items-center justify-center;
   }
   .exercise-logger .ex-watch {
     @apply w-9 h-9 mx-1 flex-shrink-0 rounded-full inline-flex items-center justify-center;

@@ -56,7 +56,8 @@
   }
 </script>
 
-<div class="exercise-logger ex-config rounded-xl bg-white dark:bg-gray-950 px-4 py-3 space-y-4">
+<!-- Same card as the tracker editor's List cards above and below it (mx-2, gray-900, shadow-md) -->
+<div class="exercise-logger ex-config mx-2 rounded-xl bg-white dark:bg-gray-900 shadow-md px-4 py-3 space-y-4">
   <section>
     <div class="ex-config-label">{Lang.t('exercise.kind', 'Kind of exercise')}</div>
     <div class="grid grid-cols-2 gap-2">

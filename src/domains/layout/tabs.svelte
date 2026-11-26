@@ -196,14 +196,19 @@
   .tab-wrap a[aria-current='page'] .inactive {
     display: none !important;
   }
-  /* Six sections on a narrow phone: tighter tabs so labels never wrap or clip */
-  #app-tabs .tabs-count-6 .tab-wrap a {
+  /* Six or seven sections on a narrow phone: tighter tabs so labels never wrap or clip
+     (all seven are shown by default since the Workout section) */
+  #app-tabs .tabs-count-6 .tab-wrap a,
+  #app-tabs .tabs-count-7 .tab-wrap a {
     padding-left: 2px;
     padding-right: 2px;
   }
   @media (max-width: 360px) {
     #app-tabs .tabs-count-6 .tab-wrap a {
       font-size: 0.62em;
+    }
+    #app-tabs .tabs-count-7 .tab-wrap a {
+      font-size: 0.58em;
     }
   }
   #app-tabs.compact {

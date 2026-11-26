@@ -206,9 +206,10 @@
             </List>
 
             <!-- Sections hidden from the bottom navigation stay one tap away -->
-            {#if hiddenTabsOf($Prefs).length}
+            {#if hiddenTabsOf($Prefs).filter((id) => id !== 'workout').length}
               <List solo className="mt-4">
-                {#each NAV_TABS.filter((t) => hiddenTabsOf($Prefs).includes(t.id)) as tab (tab.id)}
+                <!-- Workout is listed above in any case (with its Running state): not twice -->
+                {#each NAV_TABS.filter((t) => t.id !== 'workout' && hiddenTabsOf($Prefs).includes(t.id)) as tab (tab.id)}
                   <ListItem detail bottomLine={16} on:click={() => navigate(`/${tab.id}`)} title={Lang.t(tab.langKey, tab.label)} />
                 {/each}
               </List>
