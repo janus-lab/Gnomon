@@ -358,8 +358,15 @@ await boot()
 if (await page.locator('#tracker-plank').count()) {
   await tapTracker('plank')
   const set1 = logger().locator('.ex-set-row').first()
-  await typeInto(set1.locator('input.ex-min'), '1')
-  await typeInto(set1.locator('input.ex-sec'), '10')
+  // time the set with the logger's stopwatch: start, 70 s, stop
+  await set1.locator('.ex-watch').click()
+  await page.clock.fastForward(70 * 1000)
+  await page.waitForTimeout(600)
+  const live = await set1.locator('input.ex-sec').inputValue()
+  await set1.locator('.ex-watch').click()
+  await page.waitForTimeout(300)
+  const timed = [await set1.locator('input.ex-min').inputValue(), await set1.locator('input.ex-sec').inputValue()]
+  check('the logger stopwatch counts live and puts the time in the set (1:10)', /^1[0-9]$/.test(live) && timed.join(':') === '1:10', `${live} -> ${timed.join(':')}`)
   // only one set of 1:10
   while ((await logger().locator('.ex-set-row').count()) > 1) await logger().locator('.ex-remove').last().click()
   await logger().locator('.ex-save').click()
