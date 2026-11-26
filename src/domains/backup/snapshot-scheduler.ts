@@ -91,7 +91,11 @@ export const startSnapshotScheduler = () => {
   LedgerStore.hook('onLogUpdate', onWrite)
   LedgerStore.hook('onLogsDeleted', onWrite)
 
+  // One check 15 s after the last return to the app: turning the screen on and off a few
+  // times in a row used to queue one check (a native file listing) per return
+  let resumeTimer: ReturnType<typeof setTimeout> | undefined
   App.addListener('resume', () => {
-    setTimeout(() => snapshotIfDue('daily', DAILY_MS), START_DELAY_MS)
+    clearTimeout(resumeTimer)
+    resumeTimer = setTimeout(() => snapshotIfDue('daily', DAILY_MS), START_DELAY_MS)
   })
 }
