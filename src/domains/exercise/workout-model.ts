@@ -1,0 +1,157 @@
+/**
+ * Workout sessions and the exercise file, exercise.json (pure reducers; ExerciseStore stores them).
+ *
+ * {
+ *   schema: 1,
+ *   sessions: { [id]: WorkoutSession },
+ *   recent:   { [trackerId]: { logId, at, first } }   // the previous session per exercise
+ *   settings: { timeTrackerId?: string }              // Time tracker that receives workout durations
+ * }
+ *
+ * - Elapsed time is always computed from stored timestamps (startedAt, pausedAt, pausedMs,
+ *   endedAt), never counted by a running timer, so it survives backgrounding, the app being
+ *   killed and restarts.
+ * - The active workout is derived (the started one without endedAt/discardedAt); it is not a
+ *   stored pointer, so merging a backup cannot make an old workout active again
+ *   (restores merge: scalars from the backup win, and endedAt only ever gets added).
+ * - Lists are keyed by `id` so restores merge them without duplicates.
+ * - Reducers never modify their input and keep unknown fields.
+ */
+
+export const EXERCISE_SCHEMA = 1
+
+export type WorkoutEntryRef = { id: string; trackerId: string; at: number }
+
+export type WorkoutTimeRecord = {
+  trackerId: string
+  tag: string
+  /** Chosen before saving, so a retry can check whether the log already exists */
+  logId: string
+  seconds: number
+  state: 'pending' | 'saved' | 'failed'
+}
+
+export type WorkoutSession = {
+  id: string
+  startedAt: number
+  pausedAt?: number
+  pausedMs: number
+  endedAt?: number
+  discardedAt?: number
+  entries: Array<WorkoutEntryRef>
+  time?: WorkoutTimeRecord
+  updated: number
+  [key: string]: any
+}
+
+export type RecentExercise = { logId: string; at: number; first?: number }
+
+export type ExerciseFile = {
+  schema: number
+  sessions: { [id: string]: WorkoutSession }
+  recent: { [trackerId: string]: RecentExercise }
+  settings: { timeTrackerId?: string; [key: string]: any }
+  [key: string]: any
+}
+
+export const emptyExerciseFile = (): ExerciseFile => ({ schema: EXERCISE_SCHEMA, sessions: {}, recent: {}, settings: {} })
+
+const isObj = (v: any) => v && typeof v === 'object' && !Array.isArray(v)
+
+/** A stored file in a usable shape. Throws for something that is not an exercise file. */
+export const normalizeExerciseFile = (raw: any): ExerciseFile => {
+  if (raw === undefined || raw === null) return emptyExerciseFile()
+  if (!isObj(raw)) throw new Error('exercise.json does not hold exercise data')
+  if (raw.schema !== undefined && typeof raw.schema !== 'number') throw new Error('exercise.json does not hold exercise data')
+  const sessions: ExerciseFile['sessions'] = {}
+  Object.keys(isObj(raw.sessions) ? raw.sessions : {}).forEach((id) => {
+    const s = raw.sessions[id]
+    if (!isObj(s) || typeof s.startedAt !== 'number') return
+    sessions[id] = { ...s, id, pausedMs: Number(s.pausedMs) || 0, entries: Array.isArray(s.entries) ? s.entries.filter((e: any) => e && e.id) : [] }
+  })
+  return {
+    ...raw,
+    schema: raw.schema ?? EXERCISE_SCHEMA,
+    sessions,
+    recent: isObj(raw.recent) ? raw.recent : {},
+    settings: isObj(raw.settings) ? raw.settings : {},
+  }
+}
+
+export const isFinished = (s: WorkoutSession) => !!s.endedAt || !!s.discardedAt
+export const isPaused = (s: WorkoutSession) => !isFinished(s) && !!s.pausedAt
+
+/** The running (or paused) workout; the latest one if an old merge left more than one */
+export const activeSession = (file: ExerciseFile): WorkoutSession | undefined =>
+  Object.values(file.sessions)
+    .filter((s) => !isFinished(s))
+    .sort((a, b) => b.startedAt - a.startedAt)[0]
+
+/** Workout time in ms: start to now (or end), without paused time */
+export const elapsedMs = (s: WorkoutSession, now: number): number => {
+  // While paused the clock stands at pausedAt; finishing folds a pause into endedAt
+  const end = s.endedAt ?? s.pausedAt ?? s.discardedAt ?? now
+  return Math.max(0, end - s.startedAt - (s.pausedMs || 0))
+}
+
+const withSession = (file: ExerciseFile, id: string, change: (s: WorkoutSession) => WorkoutSession): ExerciseFile => {
+  const s = file.sessions[id]
+  if (!s) throw new Error('This workout no longer exists')
+  return { ...file, sessions: { ...file.sessions, [id]: change({ ...s }) } }
+}
+
+export const startWorkout = (file: ExerciseFile, id: string, now: number): ExerciseFile => {
+  if (activeSession(file)) throw new Error('A workout is already running')
+  return { ...file, sessions: { ...file.sessions, [id]: { id, startedAt: now, pausedMs: 0, entries: [], updated: now } } }
+}
+
+export const pauseWorkout = (file: ExerciseFile, id: string, now: number): ExerciseFile =>
+  withSession(file, id, (s) => (isFinished(s) || s.pausedAt ? s : { ...s, pausedAt: now, updated: now }))
+
+export const resumeWorkout = (file: ExerciseFile, id: string, now: number): ExerciseFile =>
+  withSession(file, id, (s) => {
+    if (isFinished(s) || !s.pausedAt) return s
+    const { pausedAt, ...rest } = s
+    return { ...rest, pausedMs: s.pausedMs + Math.max(0, now - pausedAt), updated: now }
+  })
+
+/** Ends the workout. A paused workout ends at the moment it was paused. */
+export const finishWorkout = (file: ExerciseFile, id: string, now: number, time?: Omit<WorkoutTimeRecord, 'seconds' | 'state'>): ExerciseFile =>
+  withSession(file, id, (s) => {
+    if (isFinished(s)) return s
+    const endedAt = s.pausedAt ?? now
+    const { pausedAt, ...rest } = s
+    const done: WorkoutSession = { ...rest, endedAt, updated: now }
+    if (time) done.time = { ...time, seconds: Math.round(elapsedMs(done, now) / 1000), state: 'pending' }
+    return done
+  })
+
+export const discardWorkout = (file: ExerciseFile, id: string, now: number): ExerciseFile =>
+  withSession(file, id, (s) => (isFinished(s) ? s : { ...s, discardedAt: now, updated: now }))
+
+export const setTimeState = (file: ExerciseFile, id: string, state: WorkoutTimeRecord['state']): ExerciseFile =>
+  withSession(file, id, (s) => (s.time ? { ...s, time: { ...s.time, state } } : s))
+
+export const addWorkoutEntry = (file: ExerciseFile, id: string, entry: WorkoutEntryRef): ExerciseFile =>
+  withSession(file, id, (s) => (s.entries.some((e) => e.id === entry.id) ? s : { ...s, entries: [...s.entries, entry], updated: Date.now() }))
+
+/** Remember the latest entry of an exercise (prefills the next session) */
+export const rememberRecent = (file: ExerciseFile, trackerId: string, logId: string, at: number): ExerciseFile => {
+  const prev = file.recent[trackerId]
+  const first = Math.min(prev?.first ?? at, prev?.at ?? at, at)
+  const next: RecentExercise = !prev || at >= prev.at ? { logId, at, first } : { ...prev, first }
+  return { ...file, recent: { ...file.recent, [trackerId]: next } }
+}
+
+export const setTimeTracker = (file: ExerciseFile, trackerId: string | undefined): ExerciseFile => {
+  const settings = { ...file.settings }
+  if (trackerId) settings.timeTrackerId = trackerId
+  else delete settings.timeTrackerId
+  return { ...file, settings }
+}
+
+/** Finished workouts, newest first (discarded ones left out) */
+export const pastSessions = (file: ExerciseFile): Array<WorkoutSession> =>
+  Object.values(file.sessions)
+    .filter((s) => !!s.endedAt && !s.discardedAt)
+    .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))
