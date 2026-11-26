@@ -6,6 +6,9 @@
   import RibbonOutline from '../../n-icons/RibbonOutline.svelte'
   import PlanOutline from '../../n-icons/PlanOutline.svelte'
   import PlanSolid from '../../n-icons/PlanSolid.svelte'
+  import BarbellOutline from '../../n-icons/BarbellOutline.svelte'
+  import BarbellSolid from '../../n-icons/BarbellSolid.svelte'
+  import { isNavTabId, isTabVisible } from './nav-tabs'
 
   import IonIcon from '../../components/icon/ion-icon.svelte'
   import { openUnisearch } from '../../domains/search/UnisearchStore'
@@ -128,6 +131,13 @@
       activeIcon: PlanSolid,
     },
     {
+      id: 'workout',
+      path: '/workout',
+      title: Lang.t('tabs.workout', 'Workout'),
+      icon: BarbellOutline,
+      activeIcon: BarbellSolid,
+    },
+    {
       id: 'analytics',
       path: '/analytics',
       title: Lang.t('tabs.analytics', 'Analytics'),
@@ -179,7 +189,9 @@
   </div>
 
   {#if loggedIn}
-    {#each navigation as item}
+    <!-- The sections hidden in Settings > Features > Bottom navigation are hidden here too
+         (the wide layout, phones in landscape and tablets, had its own fixed list) -->
+    {#each navigation.filter((n) => !isNavTabId(n.id) || isTabVisible($Prefs, n.id)) as item}
       <a
         role="menuitem"
         href={item.path}

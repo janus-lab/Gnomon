@@ -10,7 +10,8 @@
  * - fullscreen: status bar hidden, display cutout 32px, gesture bar 24px
  * On each screen it lists visible buttons, links and inputs that start inside the top
  * inset (under the status bar or cutout), and checks the top inset is not applied twice
- * to the main header. Exit 1 on any finding.
+ * to the main header. Wide layout (1000 px): the side navigation lists Workout and leaves
+ * out sections hidden in Settings. Exit 1 on any finding.
  * This is desktop Chromium, not the Android WebView: confirm on the phone.
  */
 import http from 'node:http'
@@ -131,6 +132,25 @@ for (const mode of [
     }, route)
     await check(route.slice(1))
   }
+  await context.close()
+}
+
+// Wide layout (a phone in landscape, a tablet: the side navigation instead of the bottom
+// bar). Round 10: it had no Workout entry and ignored the sections hidden in Settings.
+{
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1000, height: 600 } })
+  await context.addInitScript((p) => {
+    if (!localStorage.getItem('data/localDB/preferences')) localStorage.setItem('data/localDB/preferences', JSON.stringify(p))
+  }, { state: { ...prefs.state, hiddenTabs: ['goals'] } })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => findings.push(`wide: page error ${e.message}`))
+  await page.goto(origin)
+  await page.waitForFunction(() => document.querySelectorAll('.delete-on-app').length === 0, null, { timeout: 90000 })
+  await page.waitForSelector('.desktop-sidebar', { timeout: 90000 })
+  await page.waitForTimeout(1200)
+  const items = await page.evaluate(() => [...document.querySelectorAll('.desktop-sidebar button, .desktop-sidebar a')].map((b) => b.textContent.trim()).filter(Boolean))
+  if (!items.some((t) => /(^|\s)Workout$/.test(t))) findings.push(`wide: the side navigation has no Workout entry (${items.join(', ')})`)
+  if (items.some((t) => /(^|\s)Goals$/.test(t))) findings.push('wide: the side navigation shows Goals, hidden in Settings')
   await context.close()
 }
 
