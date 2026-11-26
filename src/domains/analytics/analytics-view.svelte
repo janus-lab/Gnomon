@@ -30,6 +30,12 @@
     import { EyeClosedSolid } from '../../components/icon/nicons'
     import IonIcon from "../../components/icon/ion-icon.svelte";
     import Spinner from '../../components/spinner/spinner.svelte';
+    import { onDestroy } from 'svelte'
+    // The 100 ms wait for data (getData): stopped when the page closes. It used to keep
+    // polling after leaving Analytics, and forever when the data never matched (round 10).
+    let dataPoll: ReturnType<typeof setInterval> | undefined
+    onDestroy(() => clearInterval(dataPoll))
+
 
     let notenoughdata = $state(false);
     let plotlyRenderers = $state({});
@@ -156,6 +162,7 @@
         loaded = false;
         let trackables;
         let searches = workingPivotSearchTerm.terms.split(';');
+        clearInterval(dataPoll)
         var timeout = setInterval(async function() {
             trackables = $AllTrackablesAsArray;
 
@@ -188,6 +195,7 @@
             notenoughdata = true
             isLoadingData = false;
         }}, 100);
+        dataPoll = timeout
     }
 
        
@@ -460,6 +468,7 @@
         menushow = false;
     }
    
+
 </script>
 
 
