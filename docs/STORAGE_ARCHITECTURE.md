@@ -25,11 +25,13 @@ On Android the WebView origin is `https://localhost`. **IndexedDB and localStora
 | `trackers.json`, `people.json`, `context.json`, `trackable-usage.json` | Key/value maps (`createKVStore`) |
 | `pointers.json`, `goals.json`, `templates.json`, `locations.json`, `plugins.json`, `pivots.json`, `csv-templates.json`, `writing-prompts.json` | Arrays (`createArrayStore`) |
 | `uniboards.json`, `dashboards.json`, `awards.json`, `searches.json`, `uoms.json` | Written by their own stores |
+| `plan.json` | Day planner (`domains/plan/PlanStore.ts`): `{ schema, activities: { [id]: activity } }` |
+| `exercise.json` | Workouts and exercise settings (`domains/exercise/ExerciseStore.ts`): `{ schema, sessions: { [id]: session }, recent: { [trackerId]: { logId, at, first } }, settings: { timeTrackerId? } }` |
 | `plugins/<pluginId>/<key>.json` | Plugin storage |
 
 ### A log (`NLog`, `src/domains/nomie-log/nomie-log.ts`)
 
-Stored fields: `_id` (10 chars), `note`, `start`, `end` (Dates serialised as ISO strings, or ms numbers in old data), `score`, `lat`, `lng`, `location`, `offset` (timezone offset in minutes, 0 = UTC), `modified`, `source`, `pinned`, **plus any other field found in storage**. The constructor keeps unknown fields. `toJSON()` writes them back.
+Stored fields: `_id` (10 chars), `note`, `start`, `end` (Dates serialised as ISO strings, or ms numbers in old data), `score`, `lat`, `lng`, `location`, `offset` (timezone offset in minutes, 0 = UTC), `modified`, `source`, `pinned`, `exercise` (only on Exercise tracker entries: `{ v, trackerId, tag, measures, sets, units, items: [{ reps?, weight?, duration?, distance? }], workout? }`), **plus any other field found in storage**. The constructor keeps unknown fields. `toJSON()` writes them back.
 
 Derived, never stored: `trackers`, `people`, `context`, `pointers` (tokens parsed from the note by `getMeta()`), `duration`, `startDate`, `endDate`, `_dirty`.
 

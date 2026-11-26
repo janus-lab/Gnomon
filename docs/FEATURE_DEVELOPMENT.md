@@ -52,6 +52,12 @@ Classify first:
 - Never build views with the activity before `super.onCreate()` (invariant I21).
 - Do not use browser APIs that talk to hardware (location, camera, sensors) on a path the user waits for without checking how the Android WebView implements them: it can differ a lot from Chrome (location: CLAUDE.md I23). Prefer a small native plugin.
 
+**Exercise trackers** (`domains/exercise/`, ARCHITECTURE §3c)
+- A new measurement (e.g. laps): add it to `ExerciseMeasure`/`MEASURES`, `cleanSet` limits, `formatMeasure`, the logger field, `metricsFor`/`personalRecords`; old entries simply do not have it. Never rename stored keys (`reps`, `weight`, `duration`, `distance`).
+- Keep `exercise-model.ts`, `exercise-stats.ts`, `workout-model.ts` pure and covered by `exercise-model.spec.ts`; flows go in `exercise-flow.spec.ts` (real input + saveLog + stores, storage in memory).
+- Anything that records time into another tracker must follow the Time link pattern in `workout-actions.ts` (id chosen first, look up before retry).
+- A new tracker type in general: add it to `ITrackerType`, `tracker-types.ts`, the editor (hide options that do not apply), and branch in `getTrackerInputAsString`, not in each caller.
+
 **A new section in the bottom navigation**
 - Add it to `NAV_TABS` in `domains/layout/nav-tabs.ts` (id = route path), the tab in `tabs.svelte` inside `{#if shown.includes('id')}`, the route in `routes/routes.svelte`, the sidebar entry in `desktop-sidebar.svelte`. Visible by default (users hide it in Settings); the More page lists it while hidden. Check six tabs at 320 px (`plan-check.mjs`).
 

@@ -21,6 +21,7 @@ How the app is put together and which files control what. Read this before chang
 | Timeline | `routes/Timeline.svelte` | `domains/timeline/timeline-loader.svelte` (loading, patching after edits), `timeline-view.svelte`, `components/nvirtual-list` |
 | Dashboard, Goals, History, Stats | `routes/dashboard.svelte`, `Goals.svelte`, `history.svelte` | `domains/dashboard2`, `domains/goals`, `domains/stats2`, `domains/calendar-view` |
 | Plan ("My Day") | `routes/Plan.svelte` | `domains/plan/` (see §3b): `plan-page.svelte`, `plan-day-strip.svelte`, `plan-timeline.svelte`, `plan-card.svelte`, `plan-editor.svelte` |
+| Workout | `routes/Workout.svelte` (More → Workout) | `domains/exercise/workout-page.svelte`; `workout-pill.svelte` (timer above the tabs while a workout runs, in `App.svelte`) |
 | Bottom navigation | `domains/layout/tabs.svelte` (phones), `desktop-sidebar.svelte` (≥ 900 px) | `domains/layout/nav-tabs.ts` (sections, preference `hiddenTabs`), `nav-tabs-setting.svelte` (Settings → Features), hidden sections listed at the top of More (`settings-page.svelte`) |
 | Settings | `routes/settings.svelte` | `domains/settings/settings-*-list.svelte` (one list per section) |
 | Modals, dialogs, toasts | `components/backdrop`, `components/modal`, `store/interact.ts`, `components/toast` | `Interact.alert/confirm/error`, `showToast` |
@@ -49,6 +50,18 @@ Plans the day with **existing trackers**; it never creates a second kind of trac
 - **Layout** (`plan-layout.ts`, pure): the day is cut at every start and end; busy pieces grow with time but long ones are compressed; free pieces are compact rows with their length; overlapping activities get lanes side by side at their own times. One increasing time→y function places cards, labels and the current-time line (which ignores touches; refreshed every 30 s while visible).
 - **Actions** (`plan-actions.ts`): editor (create, change the schedule, change one day), "only this day / the schedule" choices, removal, record. Drag-and-drop is deliberately not used: the time scale is compressed, so a drag distance has no fixed meaning, and long-press drags compete with vertical scrolling in the WebView.
 - **Extending**: new activity fields are plain JSON (kept by older versions); new per-day state goes in a `{ [date]: … }` map like `done`; keep reducers pure (`plan-schedule.ts`) and covered by `plan-schedule.spec.ts`.
+
+## 3c. Exercise trackers and workouts
+
+A tracker type, `exercise`, on top of the normal tracker and log model (`domains/exercise/`).
+
+- **Tracker**: `tracker.exercise` (in `trackers.json`) = `{ measures: ['reps' | 'weight' | 'distance' | 'duration'], sets, weightUnit kg/lb, distanceUnit km/mi, defaults, since }` (`exercise-model.ts`, `normalizeExerciseConfig`; `TrackerClass` keeps it). Edited in the tracker editor (`exercise-config-editor.svelte`: presets Weights / Bodyweight / Timed / Distance, measurement chips, "In sets", units, defaults). The tracker's `uom` follows the main measurement (reps, km/mi, timer, kg/lb), `math` is sum.
+- **Entry = one normal log.** Note: `#tag(value) summary` (`#curls(51) 3 × 17 reps, 10 kg`; value = total reps, else distance, else seconds, else top weight), plus the tracker's own "also include" text. Sets: `log.exercise` (an `NLog` known field, so `prepareLogForSave` keeps it). Units stored per entry; analytics convert. Timeline, search, Today values and the normal charts work from the note; `exercise-log-detail.svelte` shows the sets under the note ("Change sets" → `updateEntrySets`, same id and time, the generated part of the note replaced).
+- **Input**: `getTrackerInputAsString` (the input every tap uses: Track, search, Plan) opens `openExerciseLogger` for this type instead of `input-modal`; `onTrackerTap` and Plan put `exercise` on the log they save. The logger (`exercise-logger.svelte`) starts from the previous session (`exercise.json` `recent[trackerId]` → one log read), else the defaults; "Start from my defaults" / "Same as last time". Places that only insert text (the note box's autocomplete, combos) get the summary text only.
+- **Workouts** (`workout-model.ts` pure, `workout-actions.ts`, `ExerciseStore.ts`): a session stores `startedAt`, `pausedAt`, `pausedMs`, `endedAt`/`discardedAt`, `entries` (log ids) and `time`. Elapsed time is always computed from these timestamps (the screen only redraws every second while visible), so it survives backgrounding, the app being killed and restarts. The active workout is derived (started, not ended), never a stored pointer, so a restore cannot revive one. An exercise saved while a workout runs joins it when its switch is on (default); entries are added through LedgerStore's `onLogSaved` hook.
+- **Time tracker link** (`settings.timeTrackerId`, Workout screen): on Finish one normal log `#tag(seconds)` (the tracker's `toNoteString`, start/end = workout), saved with `saveLog`, as a finished Nomie timer would be. The Time tracker itself is not touched. Its log id is chosen and stored with the session first (`time.state` pending → saved/failed): retries and the check after a restart look the log up by id, so it is never recorded twice. Nothing is recorded without a link or when the linked tracker was deleted.
+- **Analytics** (`exercise-stats.ts` pure, `exercise-stats-view.svelte` in the tracker's Stats screen): sessions, sets, reps, volume (weight × reps per set, only when both are measured), top weight, distance, time, days per week, progression per session (top weight, volume, reps, best set reps, distance, time, pace), all-time records (heaviest set, most volume, most reps, longest, fastest pace; read since the tracker became an Exercise tracker).
+- **Load order**: `ExerciseStore` imports `LedgerStore` lazily (dynamic import); `App.svelte` imports the workout pill last. Importing LedgerStore before the storage modules start breaks boot (TDZ error).
 
 ## 4. Saving an entry (the critical path)
 
@@ -114,7 +127,7 @@ Rule: Android-only code sits in `src/modules/native/` or behind `isNative()`; th
 
 - Backup file: `domains/storage/import-export.ts` (`exportStorage`, `buildStorageArchive`). Android: "Save to a folder" (verified copy) or "Share with an app" (asks the user).
 - Restore: `importStorage` → `writeStorageArchive`, per file merge (`smart-merge.ts`), safety snapshot first on Android.
-- Every file in storage is in a backup, so new data files (such as `plan.json`) need no backup code; add a round-trip test (see `plan-store.spec.ts`) and make the data merge-safe (object maps keyed by id, tombstones for deletions).
+- Every file in storage is in a backup, so new data files (such as `plan.json`, `exercise.json`) need no backup code; add a round-trip test (see `plan-store.spec.ts`) and make the data merge-safe (object maps keyed by id, tombstones for deletions).
 - On-device snapshots: `domains/backup/snapshots.ts`, `snapshot-scheduler.ts` (STORAGE_ARCHITECTURE §6).
 
 ## 10. Sensitive areas
