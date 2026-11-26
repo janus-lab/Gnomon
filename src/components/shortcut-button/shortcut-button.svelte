@@ -292,7 +292,8 @@
   }
   .shortcut-button.in-note {
     @apply ring-2 ring-primary-500 ring-offset-4 ring-offset-gray-300 dark:ring-offset-gray-600;
-    @apply animate-pulse;
+    /* main.css .attention-pulse: pulses, then the ring stays (a note can stay open for hours) */
+    animation: nomie-attention 2s cubic-bezier(0.4, 0, 0.6, 1) 3;
   }
   .shortcut-button .highlight {
     @apply rounded-full;

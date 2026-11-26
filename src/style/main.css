@@ -642,3 +642,23 @@ hr.divider.indent {
   @apply h-40 w-full;
   @apply flex items-center justify-center;
 }
+
+/*
+ * Attention that settles (CLAUDE.md I35). Indicators that can stay on screen for hours
+ * (a timer is running, a tracker is in the note, unread messages) pulse three times and
+ * then stay still. An endless animation makes the screen redraw at its full refresh rate
+ * for as long as it is visible, where a still screen lets the phone drop to a low rate.
+ */
+@keyframes nomie-attention {
+  50% {
+    opacity: 0.5;
+  }
+}
+.attention-pulse {
+  animation: nomie-attention 2s cubic-bezier(0.4, 0, 0.6, 1) 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .attention-pulse {
+    animation: none;
+  }
+}

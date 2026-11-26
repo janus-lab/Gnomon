@@ -109,8 +109,17 @@
     transform: translate(-50%, -50%);
     border-radius: 50%;
     border: 2px solid rgba(42, 168, 224, 0.5);
-    animation: ripple 2.6s ease-out infinite;
+    /* Two ripples when the button appears, then still (CLAUDE.md I35): the button sits in
+       the note bar on every screen, and endless rings kept the screen redrawing at its
+       full refresh rate all day. 'both': rings are hidden before and after their turn. */
+    animation: ripple 2.6s ease-out 2 both;
     pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring {
+      animation: none;
+      opacity: 0;
+    }
   }
 
   .ring:nth-child(2) { animation-delay: 0.87s; }
