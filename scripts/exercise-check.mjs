@@ -298,6 +298,40 @@ const chips = await page.locator('.ex-detail').count()
 check('Timeline shows the sets under exercise entries', chips >= 3, `${chips}`)
 await shot('timeline-light')
 
+// --- 6b. The log editor on an exercise entry (round 10): its sets are shown with
+// "Change sets"; an edited note is asked about; the editor closes before the sets editor
+// opens, so it cannot write the old sets back ---
+{
+  const before = await allLogs()
+  const target = before.filter((l) => l.exercise && /#curls/.test(l.note)).pop()
+  const row = page.locator('.ex-detail[data-exercise-log="' + target._id + '"]').locator('xpath=ancestor::*[.//button[contains(@style,"margin-right:-10px")]][1]')
+  await row.locator('button[style*="margin-right:-10px"]').first().click()
+  await page.waitForTimeout(600)
+  await page.locator('.backdrop2 .pop-menu2').getByText('Edit Note', { exact: true }).click()
+  await page.waitForTimeout(900)
+  check('the log editor shows an exercise entry’s sets and "Change sets"', await page.locator('[data-log-editor-sets] .ex-detail-edit').isVisible())
+  await page.locator('#editor').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' edited')
+  await page.locator('[data-log-editor-sets] .ex-detail-edit').click()
+  await page.waitForTimeout(600)
+  const asked = await page.locator('.backdrop2').getByText('Change the sets?', { exact: true }).isVisible()
+  check('an edited note is asked about before changing the sets', asked)
+  await page.locator('.backdrop2').getByRole('button', { name: 'Change sets' }).last().click()
+  await page.waitForTimeout(900)
+  check('the log editor closed and the sets editor opened', (await page.locator('[data-log-editor-sets]').count()) === 0 && (await logger().isVisible()))
+  const reps = logger().locator('.ex-set-row').first().locator('input').first()
+  await reps.fill('7')
+  await logger().locator('.ex-save').click()
+  await page.waitForTimeout(1200)
+  const after = (await allLogs()).find((l) => l._id === target._id)
+  check(
+    'changed sets are stored on the same entry; the unsaved note edit is not',
+    after && after.exercise.items[0].reps === 7 && !/edited/.test(after.note) && (await allLogs()).length === before.length,
+    JSON.stringify(after?.exercise?.items?.[0])
+  )
+}
+
 // --- 7. Stats: the exercise section in the tracker's Stats ---
 await go('/track')
 await page.waitForTimeout(800)

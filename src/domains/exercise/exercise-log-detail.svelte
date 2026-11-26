@@ -6,7 +6,8 @@
   import { editExerciseLog } from './exercise-actions'
   import { entryTotals, formatClock, formatNumber, formatSet, readEntry } from './exercise-model'
 
-  const { log } = $props<{ log: any }>()
+  // onchangesets: a screen that edits the entry itself (the log editor) handles the button
+  const { log, onchangesets = undefined } = $props<{ log: any; onchangesets?: () => void }>()
   const entry = $derived(readEntry(log?.exercise))
   const totals = $derived(entry ? entryTotals(entry) : undefined)
   const facts = $derived(
@@ -29,7 +30,7 @@
     </div>
     <div class="flex items-center justify-between mt-1 text-xs text-gray-500 dark:text-gray-400">
       <span>{facts.join(' · ')}</span>
-      <button type="button" class="ex-detail-edit text-primary-500 font-semibold px-2 py-1 -mr-2" onclick={() => editExerciseLog(log, $TrackerStore)}>Change sets</button>
+      <button type="button" class="ex-detail-edit text-primary-500 font-semibold px-2 py-1 -mr-2" onclick={() => (onchangesets ? onchangesets() : editExerciseLog(log, $TrackerStore))}>Change sets</button>
     </div>
   </div>
 {/if}

@@ -51,6 +51,9 @@
   import locate from '../../../modules/locate/locate'
   import { findNearestLocationHeavy } from '../../locations/LocationStore'
   import CloseOutline from '../../../n-icons/CloseOutline.svelte'
+  import ExerciseLogDetail from '../../exercise/exercise-log-detail.svelte'
+  import { editExerciseLog } from '../../exercise/exercise-actions'
+  import { TrackerStore } from '../../tracker/TrackerStore'
 
   // Props
   const { log = undefined, id } = $props<{ log?: NLog; id?: string }>()
@@ -159,6 +162,26 @@
     closeModal(id)
   }
 
+  /**
+   * An exercise entry's sets are kept apart from its note text (log.exercise): editing
+   * '#bench(30)' to '#bench(40)' here changes the note, not the sets. They are changed in
+   * the exercise logger, for the stored entry. This editor closes first: saving it after
+   * the sets were changed would write the old sets back. Unsaved note edits are asked about.
+   */
+  const changeSets = async () => {
+    if (!log) return
+    const original = new NomieLog(log) // compared the way this editor holds it (trimmed note, Date)
+    const changed =
+      !!workingLog &&
+      (workingLog.note !== original.note || new Date(workingLog.end).getTime() !== original.end.getTime() || workingLog.score !== original.score || !!workingLog.pinned !== !!original.pinned)
+    if (changed) {
+      const discard = await Interact.confirm('Change the sets?', 'Your changes to this entry are not saved yet. Change the sets without them?', 'Change sets')
+      if (!discard) return
+    }
+    close()
+    await editExerciseLog(log, $TrackerStore)
+  }
+
   onMount(async () => {
     methods.init()
     await wait(200)
@@ -256,6 +279,12 @@
       {/if}
     </div>
 
+    {#if log?.exercise}
+      <div class="px-4 pb-1" data-log-editor-sets>
+        <ExerciseLogDetail {log} onchangesets={changeSets} />
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">The sets are kept apart from the note text: change them with Change sets.</p>
+      </div>
+    {/if}
     <div class="filler h-full">
       <CaptureTextarea
         autofocus
