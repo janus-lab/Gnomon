@@ -65,6 +65,10 @@
   import ChevronDownOutline from '../../n-icons/ChevronDownOutline.svelte'
   import { openLocationModal } from '../locations/LocationStore'
   import { NAV_TABS, hiddenTabsOf } from '../layout/nav-tabs'
+  import { ExerciseStore, loadExercise } from '../exercise/ExerciseStore'
+  import { activeSession } from '../exercise/workout-model'
+  loadExercise().catch(() => undefined)
+  const workoutActive = $derived(!!activeSession($ExerciseStore.file))
 
   const location = undefined
   const style = undefined
@@ -191,6 +195,14 @@
 
             <List solo outside>
               <AwardsPreviewList />
+            </List>
+
+            <!-- Workouts (domains/exercise): start, review, history, Time tracker link -->
+            <List solo className="mt-4">
+              <ListItem detail bottomLine={16} on:click={() => navigate('/workout')} title={Lang.t('exercise.workout', 'Workout')}>
+                <span slot="left" class="text-xl">🏋️</span>
+                <div slot="right" class="text-sm text-gray-500">{workoutActive ? 'Running' : ''}</div>
+              </ListItem>
             </List>
 
             <!-- Sections hidden from the bottom navigation stay one tap away -->

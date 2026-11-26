@@ -67,6 +67,8 @@
   import { isNative } from './modules/native/native'
   import { notifyAppReady, readSystemColors } from './modules/native/window-mode'
   import { applyColorScheme, refreshSystemColors } from './domains/theme/apply-color-scheme'
+  // Last: it reaches LedgerStore, which must not load before the storage modules above
+  import WorkoutPill from './domains/exercise/workout-pill.svelte'
 
   
   // initiailze gestures
@@ -317,6 +319,7 @@
 {#if $ToastStore.length}
   <Toasts />
 {/if}
+<WorkoutPill />
 
 <DropdownMenu />
 

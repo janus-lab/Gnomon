@@ -16,6 +16,7 @@
   import Timeline from './Timeline.svelte'
   import Goals from './Goals.svelte'
   import Plan from './Plan.svelte'
+  import Workout from './Workout.svelte'
   // Analytics (Plotly + pivot tables, about 4.6 MB) loads only when it is opened
   const loadAnalytics = () => import('./Analytics.svelte')
   import AfterNomie from './AfterNomie.svelte'
@@ -80,6 +81,9 @@
   </Route>
   <Route path="/plan">
     <Plan />
+  </Route>
+  <Route path="/workout">
+    <Workout />
   </Route>
   <Route path="/test">
     <Tests />
