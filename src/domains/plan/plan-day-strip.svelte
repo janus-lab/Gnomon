@@ -57,7 +57,8 @@
   }
   .plan-strip-wd {
     @apply text-xs uppercase tracking-wide;
-    font-size: 10px;
+    /* follows the text-size setting (was a fixed 10px) */
+    font-size: 0.625rem;
   }
   .plan-strip-date {
     @apply text-lg font-semibold leading-tight;

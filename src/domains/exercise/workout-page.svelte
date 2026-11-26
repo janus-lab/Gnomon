@@ -246,7 +246,7 @@
               <button type="button" class="wk-exercise wk-new" onclick={newExercise}>+ New exercise</button>
             </div>
           {:else}
-            <button type="button" class="wk-exercise wk-new w-full" onclick={newExercise}>+ Create an Exercise tracker</button>
+            <button type="button" class="wk-exercise wk-new w-full" onclick={newExercise}>+ New exercise</button>
           {/if}
         {/if}
       </section>

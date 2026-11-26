@@ -152,7 +152,7 @@
           {/each}
         </div>
       {/if}
-      <button type="button" class="rt-new w-full mt-2" onclick={newExercise}>+ New Exercise tracker</button>
+      <button type="button" class="rt-new w-full mt-2" onclick={newExercise}>+ New exercise</button>
     </section>
 
     {#if error}<p class="text-sm text-red-500 font-medium" role="alert">{error}</p>{/if}

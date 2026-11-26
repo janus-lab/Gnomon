@@ -12,6 +12,8 @@
   import ToolbarGrid from '../../components/toolbar/toolbar-grid.svelte'
   import Button from '../../components/button/button.svelte'
   import IonIcon from '../../components/icon/ion-icon.svelte'
+  import Empty from '../../components/empty/empty.svelte'
+  import PlanOutline from '../../n-icons/PlanOutline.svelte'
   import { AddIcon } from '../../components/icon/nicons'
   import { Lang } from '../../store/lang'
   import { Prefs } from '../preferences/Preferences'
@@ -145,23 +147,25 @@
     {:else if $PlanStore.status !== 'ready'}
       <div class="flex justify-center py-10"><Spinner size={32} delay={PAGE_LOADER_DELAY} /></div>
     {:else if !occurrences.length}
-      <div class="plan-empty">
-        <div class="text-4xl mb-2" aria-hidden="true">🗓️</div>
-        {#if hasAny}
-          <p class="font-semibold text-gray-900 dark:text-white">
-            {Lang.t('plan.nothing-on', 'Nothing planned for')} {selectedDate.toLocaleDateString(undefined, { weekday: 'long' })}
-          </p>
-          <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{Lang.t('plan.free-day', 'The whole day is free.')}</p>
-        {:else}
-          <p class="font-semibold text-gray-900 dark:text-white">{Lang.t('plan.empty-title', 'Plan your day with your trackers')}</p>
-          <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-            {Lang.t('plan.empty-text', 'Pick a tracker, a time and the days it repeats. Record it from here with the tracker’s usual input.')}
-          </p>
-        {/if}
-        <button type="button" class="plan-primary-btn mt-4" onclick={() => createActivity(selected)}>
-          {Lang.t('plan.new-activity', 'Plan an activity')}
-        </button>
-      </div>
+      <!-- Nomie's empty state (components/empty), like Goals: the section's icon, a title,
+           a line of text and a clear button -->
+      {#if hasAny}
+        <Empty
+          icon={PlanOutline}
+          title="{Lang.t('plan.nothing-on', 'Nothing planned for')} {selectedDate.toLocaleDateString(undefined, { weekday: 'long' })}"
+          description={Lang.t('plan.free-day', 'The whole day is free.')}
+        >
+          <Button on:click={() => createActivity(selected)} className="mt-2" clear primary>{Lang.t('plan.new-activity', 'Plan an activity')} →</Button>
+        </Empty>
+      {:else}
+        <Empty
+          icon={PlanOutline}
+          title={Lang.t('plan.empty-title', 'Plan your day with your trackers')}
+          description={Lang.t('plan.empty-text', 'Pick a tracker, a time and the days it repeats. Record it from here with the tracker’s usual input.')}
+        >
+          <Button on:click={() => createActivity(selected)} className="mt-2" clear primary>{Lang.t('plan.new-activity', 'Plan an activity')} →</Button>
+        </Empty>
+      {/if}
     {:else}
       <PlanTimeline
         {occurrences}
@@ -188,10 +192,6 @@
     @apply px-3 py-1 rounded-full text-sm font-semibold;
     @apply bg-white dark:bg-gray-900 text-primary-500 shadow-sm;
     min-height: 32px;
-  }
-  .plan-primary-btn {
-    @apply px-6 py-2 rounded-full bg-primary-500 text-white font-semibold shadow;
-    min-height: 44px;
   }
   .plan-empty {
     @apply mx-auto max-w-md text-center rounded-2xl p-6 mt-6;

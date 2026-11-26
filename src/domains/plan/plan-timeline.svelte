@@ -158,7 +158,8 @@
   }
   .plan-now-time {
     @apply text-white bg-primary-500 rounded-full font-semibold text-center;
-    font-size: 10px;
+    /* follows the text-size setting (was a fixed 10px) */
+    font-size: 0.625rem;
     line-height: 16px;
     width: calc(var(--gutter) - 12px);
     font-variant-numeric: tabular-nums;
