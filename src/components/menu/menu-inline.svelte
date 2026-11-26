@@ -144,6 +144,11 @@ import Divider from '../divider/divider.svelte'
   .menu-inline .menu-icon-button {
     @apply rounded-full flex items-center justify-center;
     @apply h-9 w-9;
+    transition: transform 150ms ease, background-color 150ms ease;
+  }
+  .menu-inline .menu-icon-button:active {
+    transform: scale(0.92);
+    @apply bg-primary-500 bg-opacity-10;
 
     @apply overflow-hidden;
   }

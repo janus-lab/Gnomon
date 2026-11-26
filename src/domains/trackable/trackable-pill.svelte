@@ -56,7 +56,7 @@
     @apply rounded-lg;
     @apply max-w-xs;
     @apply leading-none;
-    @apply focus:ring-primary-500 ring-opacity-60 focus:ring-2;
+    @apply focus:ring-primary-500 ring-opacity-60 focus-visible:ring-2;
     @apply focus:outline-none;
   }
   .trackable-pill.filled {

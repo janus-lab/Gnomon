@@ -261,7 +261,7 @@
         autofocus
         id="editor"
         placeholder="What's up?"
-        class="p-4 pt-2 w-full focus:outline-none dark:text-gray-200 placeholder-gray-500 focus:ring ring-inset ring-primary-500 ring-opacity-20 bg-transparent"
+        class="p-4 pt-2 w-full focus:outline-none dark:text-gray-200 placeholder-gray-500 focus-visible:ring ring-inset ring-primary-500 ring-opacity-20 bg-transparent"
         bind:value={workingLog.note}
         style="min-height:300px;"
       />

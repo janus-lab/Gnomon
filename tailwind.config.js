@@ -51,6 +51,8 @@ module.exports = {
   variants: {
     backgroundColor: ['hover', 'responsive', 'focus', 'dark'],
     textColor: ['hover', 'responsive', 'focus', 'dark'],
+    // Focus rings for keyboard focus only (focus-visible): a tap must not leave a ring
+    extend: { ringWidth: ['focus-visible'] },
   },
   plugins: [require('@tailwindcss/line-clamp'), require('@tailwindcss/typography')],
 }

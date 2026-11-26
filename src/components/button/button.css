@@ -6,7 +6,7 @@
 header[slot="header"] .nbtn.clear {
   @apply focus:outline-none;
   @apply rounded-xl;
-  @apply focus:ring-2 ring-yellow-500;
+  @apply focus-visible:ring-2 ring-yellow-500;
   
 }
 
@@ -36,7 +36,7 @@ header[slot="header"] .nbtn.clear {
 
 button, .nbtn {
   @apply focus:outline-none;
-  @apply focus:ring-2 ring-primary-500;
+  @apply focus-visible:ring-2 ring-primary-500;
 }
 .hit-mark {
   @apply transition-all duration-200 ease-in-out;

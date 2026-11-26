@@ -372,7 +372,7 @@
               {/if}
               <button
                 on:click={() => editTag()}
-                class="flex items-center focus:outline-none focus:ring ring-primary-500 rounded-md"
+                class="flex items-center focus:outline-none focus-visible:ring ring-primary-500 rounded-md"
               >
                 {#if ogTag && ogTag.length}
                   <span class="opacity-50 ">Tag:</span> <span>{truncateText(`${workingTrackable.prefix}${ogTag}`, $Device.size == 'lg' ? 40 : 20)}</span>

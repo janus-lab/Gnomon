@@ -175,7 +175,7 @@
     @apply bg-primary-500 bg-opacity-20;
     @apply px-1;
     @apply my-px;
-    @apply focus:ring-2 ring-primary-500;
+    @apply focus-visible:ring-2 ring-primary-500;
   }
   .n-note-textualized .token {
     @apply rounded-lg mr-1 pl-1;

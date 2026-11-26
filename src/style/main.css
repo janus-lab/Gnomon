@@ -482,6 +482,9 @@ button * {
 
 html {
   -webkit-user-select: none;
+  /* No browser tap highlight (a blue rectangle on Android): pressed states come from
+     Nomie's own styles (.nbtn:active, tracker buttons, .menu-icon-button:active) */
+  -webkit-tap-highlight-color: transparent;
 }
 
 .screen-block.hidden {
@@ -501,12 +504,16 @@ html {
 .h-50vh {
   min-height: 50vh;
 }
+.tap-icon:active {
+  @apply bg-primary-500 bg-opacity-10;
+}
 .tap-icon {
   @apply text-primary-500;
+  @apply transition-colors duration-150;
   @apply bg-transparent;
   @apply focus:outline-none;
   @apply rounded-full;
-  @apply focus:ring-1 ring-primary-500 ring-opacity-25;
+  @apply focus-visible:ring-1 ring-primary-500 ring-opacity-25;
 }
 
 .delete-button {

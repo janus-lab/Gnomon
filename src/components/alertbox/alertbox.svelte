@@ -177,7 +177,7 @@ import Markdown from '../markdown/markdown.svelte'
     @apply px-2;
     @apply mt-4;
     @apply rounded-lg;
-    @apply focus:ring-2 ring-primary-500 ring-inset;
+    @apply focus-visible:ring-2 ring-primary-500 ring-inset;
     @apply dark:bg-gray-800 dark:text-white;
   }
   .alert-dialog-window .message {

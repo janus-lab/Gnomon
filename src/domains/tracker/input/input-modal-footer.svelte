@@ -123,6 +123,6 @@
 <style lang="postcss" global>
   .tracker-input-footer button {
     @apply focus:outline-none;
-    @apply focus:ring-4  ring-gray-500 ring-opacity-60 ring-inset;
+    @apply focus-visible:ring-4  ring-gray-500 ring-opacity-60 ring-inset;
   }
 </style>

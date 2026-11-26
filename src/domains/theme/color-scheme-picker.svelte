@@ -32,7 +32,7 @@
       role="radio"
       aria-checked={selected === scheme.id}
       data-scheme={scheme.id}
-      class="scheme-choice text-left rounded-xl p-2 border-2 focus:outline-none focus:ring-2 ring-primary-500
+      class="scheme-choice text-left rounded-xl p-2 border-2 focus:outline-none focus-visible:ring-2 ring-primary-500
         {selected === scheme.id ? 'border-primary-500' : 'border-gray-200 dark:border-gray-700'}"
       onclick={() => choose(scheme.id)}
     >

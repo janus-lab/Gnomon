@@ -201,7 +201,7 @@
             //@ts-ignore
             payload.type = evt.target.value
           }}
-          class="appearance-none text-right text-base text-primary-500 px-4 bg-transparent focus:outline-none rounded-md h-9 ring-inset focus:ring-1 ring-primary-500"
+          class="appearance-none text-right text-base text-primary-500 px-4 bg-transparent focus:outline-none rounded-md h-9 ring-inset focus-visible:ring-1 ring-primary-500"
         >
           <option value="" selected>All Types</option>
           <option value="tracker">{Lang.t('general.trackers', 'Trackers')}</option>

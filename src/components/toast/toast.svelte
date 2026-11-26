@@ -41,7 +41,7 @@
             toast.buttonClick()
             removeToast(toast)
           }}
-          class="text-primary-500 uppercase font-semibold text-sm px-2 py-1 rounded-full focus:outline-none focus:ring-2 ring-primary-500"
+          class="text-primary-500 uppercase font-semibold text-sm px-2 py-1 rounded-full focus:outline-none focus-visible:ring-2 ring-primary-500"
         >
           {toast.buttonLabel}
         </button>

@@ -223,7 +223,7 @@
         on:click={() => {
           openUnisearch()
         }}
-        class="focus:outline-none focus:ring-2 ring-primary-500 py-2 rounded-md flex items-center space-x-2 text-sm leading-tight px-4 text-left text-gray-500 my-10"
+        class="focus:outline-none focus-visible:ring-2 ring-primary-500 py-2 rounded-md flex items-center space-x-2 text-sm leading-tight px-4 text-left text-gray-500 my-10"
       >
         <IonIcon icon={SearchIcon} />
         <span>Super Search</span>
@@ -248,7 +248,7 @@
     @apply px-4 py-2;
     @apply mb-2;
     @apply flex items-center;
-    @apply focus:ring-2 ring-inset ring-primary-500;
+    @apply focus-visible:ring-2 ring-inset ring-primary-500;
     @apply outline-none;
     @apply rounded-lg;
     @apply duration-200 transition-all transform;

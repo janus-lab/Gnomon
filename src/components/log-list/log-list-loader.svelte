@@ -109,7 +109,7 @@
   {#if !loading && lastTo}
     <Button
       block
-      className="mx-auto bg-primary-500 focus:ring-2 ring-yellow-500  text-white"
+      className="mx-auto bg-primary-500 focus-visible:ring-2 ring-yellow-500  text-white"
       style="max-width:300px;"
       on:click={search}
     >

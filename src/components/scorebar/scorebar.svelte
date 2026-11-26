@@ -55,7 +55,7 @@
     @apply w-full;
     @apply rounded-lg;
     @apply space-x-1;
-    @apply focus:ring-0;
+    @apply focus-visible:ring-0;
   }
   .scorebar .total {
     @apply flex items-center justify-center;

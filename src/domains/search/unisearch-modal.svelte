@@ -445,7 +445,7 @@ import { openTimelineModal } from '../timeline/timeline-helpers';
 
   .unisearch .search-input {
     @apply bg-white dark:bg-black dark:text-white;
-    @apply text-lg py-3 pr-8 pl-10 focus:outline-none focus:ring-2 ring-inset ring-primary-500;
+    @apply text-lg py-3 pr-8 pl-10 focus:outline-none focus-visible:ring-2 ring-inset ring-primary-500;
   }
 
   .unisearch .selectable .action {

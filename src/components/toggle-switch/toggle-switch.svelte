@@ -53,7 +53,7 @@
     @apply p-0.5;
     @apply transform transition-all duration-100;
     @apply inline-flex;
-    @apply focus:outline-none focus:ring-2 ring-inset;
+    @apply focus:outline-none focus-visible:ring-2 ring-inset;
     --tw-ring-color: rgb(var(--nomie-toggle-on));
     @apply border-none cursor-pointer;
   }
