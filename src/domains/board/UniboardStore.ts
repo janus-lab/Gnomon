@@ -214,6 +214,13 @@ export const CombinedBoards = derived(UniboardStore, ($Uniboard) => {
   })
 })
 
+/**
+ * The tab the Track pager is showing while a swipe is still moving (its id), or null.
+ * Only the tab bar reads it, so the title follows the content as soon as the next tab
+ * is more than half in view; the active board itself changes when scrolling ends.
+ */
+export const BoardInView = writable<string | null>(null)
+
 export const ActiveBoard = derived(CombinedBoards, ($CombinedBoards) => {
   const activeBoard = $CombinedBoards.find((b) => b?.active)
   return activeBoard

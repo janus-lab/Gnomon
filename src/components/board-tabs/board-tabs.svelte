@@ -8,7 +8,7 @@
 
   import './board-tabs.css'
   import IonIcon from '../icon/ion-icon.svelte'
-  import { ActiveBoard, CombinedBoards, deleteUniboard, saveSortedBoards } from '../../domains/board/UniboardStore'
+  import { ActiveBoard, BoardInView, CombinedBoards, deleteUniboard, saveSortedBoards } from '../../domains/board/UniboardStore'
   import type { UniboardType } from '../../domains/board/UniboardStore'
   import SortableList2 from '../sortable-list/sortable-list2.svelte'
   import CloseOutline from '../../n-icons/CloseOutline.svelte'
@@ -56,12 +56,15 @@
     }
   })
 
+  // The title shown as selected: the tab the pager shows while a swipe moves, else the active one
+  const shownId = $derived(($BoardInView && localBoards.some((b) => b.id === $BoardInView) ? $BoardInView : active?.id) || null)
+
   // Keep the selected tab title visible in the strip (after swipes too). The strip
   // never scrolled by itself: the index it used came from a `boards` prop that the
   // Track header does not pass.
   let stripHolder: HTMLDivElement | undefined = $state(undefined)
   $effect(() => {
-    const id = active?.id
+    const id = shownId
     if (!id || !stripHolder) return
     tick().then(() => {
       const button = stripHolder?.querySelector(`button.tab.board-${CSS.escape(id)}`) as HTMLElement | null
@@ -101,7 +104,7 @@
           <button
             title={`${board.label} board tab`}
             type="menu"
-            class="tab board-{board.id}  {board.id === active?.id ? 'selected' : 'inactive'}"
+            class="tab board-{board.id}  {board.id === shownId ? 'selected' : 'inactive'}"
             on:click={() => {
               dispatch('tabTap', board)
             }}

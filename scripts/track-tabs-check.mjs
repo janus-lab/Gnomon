@@ -12,6 +12,9 @@
  * - vertical scroll starting on a button -> same tab, page scrolled
  * - after every step: selected tab title == tab in view == active board
  * - no swipe produced a tap (capture box stays empty) or a long press
+ * - the tab title follows the content: it changes in the frame the next tab is more than
+ *   half in view (not when the snap animation ends), and a drag past halfway and back
+ *   leaves the title and the active board where they were
  * Desktop Chromium: compare builds here; confirm feel on the phone.
  */
 import http from 'node:http'
@@ -241,6 +244,63 @@ check('vertical scroll scrolls the page', s.scrollY > before.scrollY, { before: 
 // 6. Tab strip shows the selected tab
 check('the selected tab title is visible in the tab strip', s.tabVisible, s)
 
+// 6b. The tab title follows the content during a swipe (frame by frame)
+const frameLog = () =>
+  page.evaluate(() => {
+    window.__frames = []
+    const t0 = performance.now()
+    const loop = () => {
+      const w = document.querySelector('#uniboard-swiper .wrapper')
+      const sel = document.querySelector('.n-board-tabs button.tab.selected')
+      window.__frames.push({ t: performance.now() - t0, x: w ? w.scrollLeft / w.clientWidth : -1, sel: sel ? [...sel.classList].find((c) => c.startsWith('board-')).slice(6) : '' })
+      if (performance.now() - t0 < 2500) requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+  })
+{
+  await page.evaluate(() => (document.scrollingElement || document.documentElement).scrollTo(0, 0))
+  await page.waitForTimeout(600)
+  const from = (await state()).inView
+  const to = BOARDS[indexOf(from) + 1] ? BOARDS[indexOf(from) + 1] : BOARDS[indexOf(from) - 1]
+  const forward = indexOf(to) > indexOf(from)
+  await frameLog()
+  p = await buttonPoint(from)
+  if (forward) await touchSwipe(330, p.y, 60, p.y)
+  else await touchSwipe(80, p.y, 360, p.y)
+  await page.waitForTimeout(2700)
+  const f = await page.evaluate(() => window.__frames)
+  const half = f.findIndex((r) => Math.round(r.x) === indexOf(to))
+  const title = f.findIndex((r) => r.sel === to)
+  const landed = f.findIndex((r) => Math.abs(r.x - indexOf(to)) < 0.005)
+  results.titleLag = { halfMs: Math.round(f[half]?.t), titleMs: Math.round(f[title]?.t), landedMs: Math.round(f[landed]?.t) }
+  check('the tab title changes within a frame of the next tab being half in view (not after the snap)', half > -1 && title > -1 && title - half <= 1 && title < landed, results.titleLag)
+  s = await state()
+  check('after that swipe, title, tab in view and active board agree', s.inView === to && consistent(s), s)
+
+  // Drag past halfway, hold, come back, release: nothing changes
+  const start = await state()
+  p = await buttonPoint(start.inView)
+  const dir = BOARDS[indexOf(start.inView) + 1] ? -1 : 1
+  const x0 = dir < 0 ? 330 : 80
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: p.y }] })
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + dir * 26 * i, y: p.y }] })
+    await new Promise((r) => setTimeout(r, 30))
+  }
+  await page.waitForTimeout(400)
+  const mid = await page.evaluate(() => [...document.querySelector('.n-board-tabs button.tab.selected').classList].find((c) => c.startsWith('board-')).slice(6))
+  for (let i = 9; i >= 0; i--) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + dir * 26 * i, y: p.y }] })
+    await new Promise((r) => setTimeout(r, 60))
+  }
+  await page.waitForTimeout(400)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(1500)
+  s = await state()
+  check('dragging past halfway shows the next title while held', mid !== start.inView, { start: start.inView, mid })
+  check('dragging back and releasing: same tab, title and active board', s.inView === start.inView && consistent(s), s)
+}
+
 // 7. No swipe was taken as a tap or long press
 check('no swipe turned into a tap (capture box empty)', !s.note.trim(), s.note)
 const dialogs = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length)
@@ -257,6 +317,7 @@ console.log(`touch-action on tracker buttons: ${results.trackerButtonTouchAction
 console.log(`tab tap -> buttons painted, first visit: ${JSON.stringify(stat(results.tabTapMs.first))}`)
 console.log(`tab tap -> buttons painted, revisit: ${JSON.stringify(stat(results.tabTapMs.revisit))}`)
 console.log(`swipe end -> next tab in place with buttons painted (includes the snap animation): ${JSON.stringify(results.swipeToContentMs)}`)
+console.log(`swipe: content half in view / title changed / landed (ms after the swipe started): ${JSON.stringify(results.titleLag)}`)
 for (const c of results.checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${!c.ok && c.detail ? ` ${JSON.stringify(c.detail)}` : ''}`)
 await browser.close()
 server.close()

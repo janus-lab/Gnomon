@@ -8,6 +8,9 @@
   - The tab in view is read from the scroll position when scrolling ends
     (scrollend, or 120 ms without scroll events where scrollend is missing) and
     reported with onIndex. No hit-testing, no fixed delays.
+  - While it moves, onPreview reports the tab more than half in view (or -1 once
+    scrolling has ended), so the tab bar can follow the content without waiting for
+    the snap to finish. It changes nothing else.
   - `index` is controlled by the parent: when it changes (a tab title was tapped),
     the pager jumps there at once, horizontally only. It never moves while a finger
     is on it, so a late update can never pull the user back to the previous tab.
@@ -19,10 +22,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
 
-  const { id = undefined, index = -1, onIndex = (_i: number) => {}, className = '' } = $props<{
+  const { id = undefined, index = -1, onIndex = (_i: number) => {}, onPreview = (_i: number) => {}, className = '' } = $props<{
     id?: string
     index?: number
     onIndex?: (index: number) => void
+    onPreview?: (index: number) => void
     className?: string
   }>()
 
@@ -31,6 +35,12 @@
   let scrolling = false
   let fallback: ReturnType<typeof setTimeout> | undefined
   const hasScrollEnd = typeof window !== 'undefined' && 'onscrollend' in window
+  let previewed = -1
+  const preview = (i: number) => {
+    if (i === previewed) return
+    previewed = i
+    onPreview(i)
+  }
 
   const indexInView = (): number => {
     if (!wrapper || !wrapper.clientWidth) return -1
@@ -49,10 +59,12 @@
     if (touching) return
     const i = indexInView()
     if (i > -1 && i !== index) onIndex(i)
+    preview(-1)
   }
 
   const onScroll = () => {
     scrolling = true
+    preview(indexInView())
     if (!hasScrollEnd) {
       clearTimeout(fallback)
       fallback = setTimeout(settled, 120)
@@ -75,6 +87,7 @@
   onMount(() => window.addEventListener('resize', onResize))
   onDestroy(() => {
     clearTimeout(fallback)
+    if (previewed !== -1) onPreview(-1)
     if (typeof window !== 'undefined') window.removeEventListener('resize', onResize)
   })
 </script>

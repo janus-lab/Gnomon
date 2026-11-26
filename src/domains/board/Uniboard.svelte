@@ -16,10 +16,10 @@
     showBoardAddOptions,
     showTrackablePopmenu,
   } from './boardActions'
-  import { ActiveBoard, CombinedBoards, initUniboardStore, setActiveBoard, UniboardStore } from './UniboardStore'
+  import { ActiveBoard, BoardInView, CombinedBoards, initUniboardStore, setActiveBoard, UniboardStore } from './UniboardStore'
   import { Lang } from '../../store/lang'
   import { toTrackableArray } from '../trackable/trackable-utils'
-  import Spinner from '../../components/spinner/spinner.svelte'
+  import Spinner, { PAGE_LOADER_DELAY } from '../../components/spinner/spinner.svelte'
   import BoardSwiper from '../../components/board-swiper/board-swiper.svelte'
   import { getBoardTrackables } from './board-trackables'
   import Menu from '../../components/menu/menu.svelte'
@@ -230,6 +230,7 @@
         const board = boardList[i]
         if (board && board.id !== $ActiveBoard?.id) setActiveBoard(board, true)
       }}
+      onPreview={(i) => BoardInView.set(i > -1 ? boardList[i]?.id || null : null)}
     >
       {#each boardList as board (board.id)}
         {@const isActive = $ActiveBoard?.id === board.id}
@@ -331,7 +332,7 @@
       {/each}
     </BoardSwiper>
   {:else if !$TrackableStore.ready && !$CombinedBoards}
-    <div class="loading-box"><Spinner size={32} /></div>
+    <div class="loading-box"><Spinner size={32} delay={PAGE_LOADER_DELAY} /></div>
   {/if}
 </section>
 
