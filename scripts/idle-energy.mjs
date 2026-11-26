@@ -21,8 +21,9 @@
  * the same counts over --hidden seconds. Chromium's own throttling of hidden pages is not
  * reproduced: this measures what the app itself asks for.
  *
- * --check: exit 1 when the app wakes up at all while hidden, or shows an endless animation
- * on any screen (the rules of CLAUDE.md I35). Without it the exit code is always 0.
+ * --check: exit 1 when the app wakes up at all while hidden, shows an endless animation on
+ * any screen, or sends any request off the device (the rules of CLAUDE.md I35; the
+ * scenarios use no map, AI or installed plugin, which are allowed to use the network). Without it the exit code is always 0.
  * The JSON report is printed at the end.
  */
 import { chromium } from 'playwright'
@@ -105,6 +106,12 @@ await cdp.send('Performance.enable')
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('dialog', (d) => d.dismiss().catch(() => undefined))
+// Requests that leave the device (the app is offline-first: there should be none)
+const external = []
+page.on('request', (r) => {
+  const u = new URL(r.url())
+  if (!['127.0.0.1', 'localhost'].includes(u.hostname) && !u.protocol.startsWith('data') && !u.protocol.startsWith('blob')) external.push(u.hostname)
+})
 
 const boot = async () => {
   await page.waitForFunction(() => document.querySelectorAll('.delete-on-app').length === 0, null, { timeout: 120000 })
@@ -238,13 +245,30 @@ await page.evaluate(() => {
 })
 await page.waitForTimeout(500)
 report.hidden = await window_(HIDDEN_S)
+// Coming back (screen on): what the app does in the first 5 s
+await page.evaluate(() => {
+  window.__wk.by = {}
+  window.__wk.on = true
+})
+const r0 = await metrics()
 await page.evaluate(() => {
   window.__vis = 'visible'
   document.dispatchEvent(new Event('visibilitychange'))
 })
+await page.waitForTimeout(5000)
+const r1 = await metrics()
+report.resume = {
+  scriptMs: Math.round((r1.ScriptDuration - r0.ScriptDuration) * 1000),
+  recalcs: r1.RecalcStyleCount - r0.RecalcStyleCount,
+  layouts: r1.LayoutCount - r0.LayoutCount,
+  callbacks: await page.evaluate(() => ((window.__wk.on = false), window.__wk.by)),
+}
+report.externalRequests = [...new Set(external)]
+console.error(`resume: ${report.resume.scriptMs} script ms in 5 s; external hosts: ${report.externalRequests.join(', ') || 'none'}`)
 console.error(`hidden: ${report.hidden.wakeupsPerMin} wakeups/min, ${report.hidden.scriptMsPerMin} script ms/min`)
 const problems = []
 if (report.hidden.wakeupsPerMin > 0) problems.push(`hidden: ${report.hidden.wakeupsPerMin} wakeups/min (${Object.keys(report.hidden.sources).join('; ')})`)
+if (report.externalRequests.length) problems.push(`requests that leave the device: ${report.externalRequests.join(', ')}`)
 for (const [s, r] of Object.entries(report.screens)) if (r.endlessAnimations.length) problems.push(`${s}: endless animations: ${r.endlessAnimations.join('; ')}`)
 report.problems = problems
 console.log(JSON.stringify(report, null, 1))

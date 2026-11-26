@@ -19,6 +19,7 @@
   import { openIFrameModal } from '../../components/modal/iframe-modal-helper'
 
   import type { PluginClass, PluginType, PluginUseTypes } from './plugin-helpers'
+  import { backgroundPlugins, buildinHasWork, pluginPrefsPath } from './plugin-autoload'
   import { strToTagSafe } from '../trackable/trackable-utils'
   import { strToToken } from '../../modules/tokenizer/lite'
   import { Trackable } from '../trackable/Trackable.class'
@@ -283,6 +284,8 @@
     let path = `plugins/${plugin.id}/${strToTagSafe(payload.key)}.json`
     try {
       await Storage.put(path, payload.value)
+      // A built-in plugin's first saved automation starts it in the background (plugin-autoload.ts)
+      if (plugin.buildin && strToTagSafe(payload.key) === 'prefs') buildinWork = { ...buildinWork, [plugin.id]: buildinHasWork(plugin.id, payload.value) }
     } catch (e) {
       console.error(e)
     }
@@ -383,18 +386,23 @@
     }
   }
 
-  let autoLoadPlugin: Array<PluginClass> = $derived.by(() => {
-    if ($PluginStore) {
-      return $PluginStore
-        .filter((p) => {
-          return p.active && !p.locked
-        })
-        .filter((p) => {
-          return p.uses.includes('onLaunch') || p.uses.includes('onNote')
-        })
+  // Built-in plugins run in the background only when they have saved work (plugin-autoload.ts)
+  let buildinWork: { [id: string]: boolean } = $state({})
+  const checkBuildinWork = async (plugins: Array<PluginClass>) => {
+    for (const p of plugins.filter((p) => p.buildin && buildinWork[p.id] === undefined)) {
+      let prefs: any
+      try {
+        prefs = await Storage.get(pluginPrefsPath(p.id))
+      } catch (e) {
+        prefs = undefined
+      }
+      buildinWork = { ...buildinWork, [p.id]: buildinHasWork(p.id, prefs) }
     }
-    return []
+  }
+  $effect(() => {
+    if ($PluginStore) checkBuildinWork($PluginStore)
   })
+  let autoLoadPlugin: Array<PluginClass> = $derived($PluginStore ? backgroundPlugins($PluginStore, buildinWork) : [])
 
   let unsub: any
   onMount(() => {
