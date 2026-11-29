@@ -4,19 +4,21 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (97 files, 651 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (99 files, 702 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings. Wide layout (1000 px): the side navigation lists Workout and hides sections hidden in Settings | After layout or CSS changes |
 | `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
-| `node scripts/plan-check.mjs dist [--out dir] [--schemes a,b] [--many 300]` | Plan: screenshots (Light/Dark, schemes) and 31 checks read from storage: six tabs fit at 320 px, order and overlaps, free-time rows, now line (today only, ignores touches), deleted tracker, other weekdays, recording a tick and a value tracker, restart, editor create, only-this-day change, hide/show Plan, a 300-activity day | Any change in `domains/plan/` or the navigation |
+| `node scripts/plan-check.mjs dist [--out dir] [--schemes a,b] [--many 300]` | Plan: screenshots (Light/Dark, schemes) and 32 checks (round 11: + and free time ask Task or Activity) read from storage: six tabs fit at 320 px, order and overlaps, free-time rows, now line (today only, ignores touches), deleted tracker, other weekdays, recording a tick and a value tracker, restart, editor create, only-this-day change, hide/show Plan, a 300-activity day | Any change in `domains/plan/` or the navigation |
 | `node scripts/exercise-check.mjs dist [--out dir]` | Exercise trackers: 50 checks read from storage (the log editor on an exercise entry: Change sets, round 10): logger from Track (defaults, per-set edits, Add set, previous session), running, normal tracker unchanged, quick workout with its Time tracker running live (start, pause, restart, finish = one log, timer reset), routine created in its editor (new Timer tracker, exercises in order), started (its button counts on Track), exercise logged from its list, stopped with the Timer's own Stop + Save (ends the workout, one log), Workout tab, Timeline sets, Stats section, tracker editor (Weights, lb; Timed stores a time unit; 1:10 timed with the stopwatch shows as time), Dash widgets (top weight, volume chart, plain value unchanged, Workouts); Light/Dark screenshots | Any change in `domains/exercise/`, tracker input, tracker editor, timers or widgets |
 | `node scripts/profile-dash-goals.mjs dist [--runs 3] [--throttle 4]` | Opening Dash (12 widgets) and Goals (8 goals) over 8,760 logs: time until every widget/goal shows, main-thread busy time. Desktop Chromium, CPU throttled: not phone numbers | Dashboard, widgets, usage, goals |
 | `node scripts/theme-shots.mjs dist [--out dir] [--schemes a,b] [--modes light,dark] [--no-boards]` | Screenshots of Track, Timeline, Settings and the input dialog in every colour scheme and mode, plus contact sheets per screen | Any UI or colour change (compare Classic with the previous build: it must not change) |
 | `node scripts/track-tabs-check.mjs dist [--profile f]` | 5 tabs × 20 trackers, real touch input: tab tap → buttons painted (first visit, revisit), swipe from a tracker button, swipe back, 3 rapid swipes, no snap back, vertical scroll keeps the tab, selected title visible, no accidental tap or long press, the title changes in the frame the next tab is half in view (not after the snap), a drag past halfway and back changes nothing (16 checks) | Track, board, button, gesture changes |
 | `node scripts/ui-sweep.mjs dist --theme light\|dark [--insets 40,24] [--out dir] [--only a,b]` | Seeds every tracker type, history, a dashboard, goals, a plan and a routine; opens every section and its popups (inputs, logger, menus, confirm, editors, search, a running workout): low-contrast text (reported), overflow, native browser dialogs, page errors, sheets in the gesture-bar inset, a covered workout pill (these fail); a screenshot per state | Any UI change, before every release, in both themes |
 | `node scripts/idle-energy.mjs dist --scenario quiet\|busy [--idle 20] [--hidden 60] [--check]` | What the app does untouched: per screen idle on screen, hidden (screen off / background, `visibilitychange`), and in the 5 s after coming back: timer and frame wakeups per minute by source, script ms, style recalcs and layouts per minute, endless animations on visible elements, requests that leave the device. `busy` = a Timer and a workout running, AI on. `--check`: exit 1 on any wakeup while hidden, an endless animation or a request off the device. Desktop Chromium: counts, not milliwatts; Chromium's own throttling of hidden pages is not reproduced (it measures what the app asks for) | Any timer, animation, lifecycle, plugin or network change (CLAUDE.md I35) |
+| `node scripts/task-check.mjs dist [--out dir]` | One-time tasks, 49 checks read from storage: Add New Task from Track (stays on Track, toast) and from Plan (+ asks); Done saves the exact text, Nomie's Undo reopens, a double tap saves one note, Reopen deletes the note; the menu; Delay 1 hour / 1 day / Custom (counted, nothing recorded); Didn't do (pointer kept; overdue: nothing counts, planned day); tracker task; Done with a note; Edit → Delete (tombstone, no note); pointers (Move to Plan keeps pointers.json whole; Plan a task with ^tag); the next day: overdue in Anytime (red, "from Thu"), the dot, Today; restart | Plan, tasks, pointers, the ledger hooks |
+| `node scripts/profile-plan.mjs dist [--activities 60] [--tasks 120] [--runs 3] [--throttle 4]` | Plan: tap on its tab → cards painted, and switching days, with activities and tasks over two weeks (a build without tasks ignores them). Desktop Chromium | Plan or task rendering |
 | `node scripts/profile-views.mjs dist --dataset clean\|inflated` | Opening Timeline and Track with a clean history or a D5-inflated one (kept apart) | Timeline, usage, Track tab changes |
 | `node scripts/profile-startup.mjs dist --days 1095 --runs 5` | Seeds 3 years of logs; measures boot, usable, heap, long tasks, save time with 4× CPU throttling. `--rebuild 1` = first start after an update | Performance work: run before and after |
 
@@ -55,6 +57,7 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/domains/theme/color-schemes.spec.ts`, `apply-color-scheme.spec.ts`, `src/modules/native/android-system-colors.spec.ts` | Classic equals the previous palette (and main.css); contrast in every scheme and mode, also for extreme wallpapers; scheme and Light/Dark independent both ways; choice survives a restart and is in backups; picker stores the choice; Wallpaper falls back to Classic |
 | `src/domains/storage/backup-roundtrip.spec.ts` (round 10 block) | A deleted routine stays deleted in both restore modes (`deletedRoutines`); "Use backup version" takes a routine whole from the side saved last (a removed exercise stays removed; a newer backup routine wins) |
 | `src/modules/clock/clock.spec.ts`, `src/domains/pointers/pointer-loader.spec.ts`, `src/domains/backup/snapshot-scheduler.spec.ts`, `src/domains/plugins/plugin-autoload.spec.ts` | Energy (I35): one shared clock, none while hidden; running-timer displays right at once after the screen comes back; periodic checks sleep while hidden and catch up once; reminders' "Later" is one 2 hour snooze (no stacked timers); one snapshot check after quick returns; Blockly loads in the background only with a saved automation |
+| `src/domains/plan/plan-tasks.spec.ts`, `plan-task-flow.spec.ts`, `backup-roundtrip.spec.ts` (round 11 block) | One-time tasks: add/edit/delete (tombstone), Delay (1 hour rounding and midnight, 1 day from today, counted), Today on overdue, overdue across midnight, what a day shows; activities untouched and `tasks` kept by the activity reducers; the didn't-do note counts nothing (#, @, + → words, ^ kept); Done saves the exact text then marks, a failed save marks nothing, a double tap saves one note, plan write failure says so; a deleted note reopens its task (no write when unrelated); the dot count; idle load; restore in both modes (deleted stays deleted, newer side whole, old backups) |
 | `src/modules/native/android-launch.spec.ts` | Launch theme has no android:background; SplashScreen API; no activity-built views before onCreate; no template graphics |
 
 The original audit probes are kept in `docs/audit/2026-11-25/APPENDIX_ledger-probes.spec.ts.txt`.
@@ -101,6 +104,7 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | | 6.8.0-android.8-preview | | | |
 | 2026-11-26 | 6.8.0-android.9-preview | OPPO X8 Ultra / Android 17 | Owner: "Preview 9 looks good" | — |
 | | 6.8.0-android.10-preview | | | |
+| | 6.8.0-android.11-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -381,3 +385,40 @@ Install over Preview 9. Do not uninstall. Energy is judged over days in Android'
 | Coming back to the app (5 s): script ms | 0–5 | 0–4 |
 
 Speed unchanged (alternating builds, 4× CPU, medians): Dash first open 818 → 797 ms, reopened 791 → 790 ms, Goals 132 → 127 ms; Timeline 238–267 → 235–247 ms, Track 74–78 → 73–74 ms; tap → feedback 34 → 34 ms, tap → Saved 86 → 79 ms, 10 rapid taps = 10 entries (both).
+
+## 15. Round 11 checklist (6.8.0-android.11): one-time tasks
+
+Install over Preview 10. Do not uninstall. Look in Light and Dark where it is about looks.
+
+| # | Check | Pass when |
+|---|---|---|
+| T1 | Add from Track | Track → ▾ → Add New Task: the text field is ready (keyboard up, or one tap). Type "Call @mom", Save: you stay on Track, a message says "Task added: Call @mom · Today". Nothing new shows on Track |
+| T2 | Add from Plan | Plan → +: it asks Task or Activity. Task → "Dentist ^health", At a time 15:00, 1 h → Save: the card is on the timeline at 15:00. Tap empty time on the timeline: it asks too |
+| T3 | Suggestions | In the task text, type # or @: the same suggestions as the note box. Choosing a tracker only puts its tag in (no value screen) |
+| T4 | Done | Tap the round ✓ on "Call @mom": Nomie's usual "Saved: Call @mom" message with Undo, exactly as when tracking. Timeline has the note; Mom's page counts it. The card shows ✓ and "Done at …" |
+| T5 | Undo | Do T4 again on another task and tap Undo: the note leaves Timeline and the task is open again |
+| T6 | Done, with a note | A task's menu → Done, with a note…: the text can be edited (add "2 fillings"); Save: that text is in Timeline |
+| T7 | Delay | Menu → Delay 1 hour: the task moves to about an hour from now; 1 day: tomorrow; Custom: pick a day/time. The card and menu show "delayed 3×". Nothing appears in Timeline |
+| T8 | Didn't do | Menu → Didn't do on a task with #, @ or +: Timeline shows "✗ Didn't do: …" with those as plain words; no tracker, person or context counts it. A ^pointer stays |
+| T9 | Next day | Leave a task open until tomorrow: Plan's tab has a small still red dot; Plan's Anytime row shows it with a red outline and "from <day>", whatever its time was. Today puts it back on today (dot gone); ✗ records "Didn't do … (planned …)" |
+| T10 | Delete | Menu → Edit… → Delete task → Delete: it is gone, and Timeline has nothing new |
+| T11 | Tracker task | + → Task → Record with a tracker instead… → a tracker → Save. Its ✓ opens that tracker's usual input; Save records it |
+| T12 | Reopen | A finished task → Reopen…: it asks, then removes its note from Timeline and the task is open again |
+| T13 | Pointers | Settings → Pointers → a pointer: no reminder switch, "Plan a task with ^name…" opens the task editor with ^name. (A pointer that still had a reminder shows it, with Move to Plan: the task appears on that day and the reminder is off; the pointer keeps its name and description) |
+| T14 | Backup | Make a backup with tasks, restore it on top ("Use backup version" and "Keep this device"): no task doubled, finished ones stay finished, deleted ones stay deleted |
+| T15 | Battery | Unchanged from Preview 10: nothing new runs with the screen off (the dot is worked out on open, at midnight while open and on return) |
+
+## 15b. Measured in round 11 (sandbox, desktop Chromium, not on a device)
+
+| What | Preview 10 | Now |
+|---|---|---|
+| Start-up, 3 years of logs (boot / usable / heap) | 1,081–1,141 / 1,143–1,207 ms / 22 MB | 1,101–1,113 / 1,146–1,177 ms / 22 MB |
+| Plan, 60 activities, no tasks (CPU 4×): open / switch day | 411–426 / 128–144 ms | 364–400 / 128–132 ms |
+| Plan, 60 activities + 20 tasks (about 10 open on the day): open / switch day | 301–340 / 129–143 ms (tasks not shown) | 378–383 / 144–145 ms |
+| Plan, 60 activities + 120 tasks (about 60 overdue on the day) | 292–347 / 128–129 ms (tasks not shown) | 543–597 / 158–161 ms |
+| Tap → Saved / feedback painted (CPU 4×, medians) | 93 / 35–37 ms | 90–91 / 34–35 ms |
+| Timeline / Track opening (medians of 3 runs) | 258–308 / 77–113 ms | 239–292 / 80–82 ms |
+| Dash / Goals (CPU 4×) | 998 / 187 ms | 974 / 211 ms |
+| Screen off: wakeups; idle on screen; endless animations; requests off the device | 0; 6/min; 0; none | 0; 6/min; 0; none |
+
+Task cards cost layout and paint in proportion to how many are on the day (no script hot spot in a CPU profile); a plan without tasks is as fast as before.
