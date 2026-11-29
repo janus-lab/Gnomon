@@ -86,7 +86,7 @@ Changing the day through **Edit** is an edit, not a delay: it is not counted.
 - **Activity**: a tracker that repeats (today's editor, unchanged).
 - **Task**: once (the task editor, for the day being viewed).
 
-A tap on free time on the timeline keeps creating an activity, as now. ⚠ Open point: should it ask as well?
+A tap on free time on the timeline asks the same (owner's decision, §13).
 
 **The task editor** uses Nomie's editor frame: header Cancel · New Task / Edit Task · Save, no footer.
 
@@ -245,9 +245,10 @@ tasks: {
 
 Notifications or reminders · undated tasks · repeating tasks · priorities, lists, subtasks · tasks on Track · typing "dentist thu 3pm" to fill the fields · a pointer's page listing its upcoming tasks (possible later).
 
-## 13. Small points to confirm
+## 13. Decided by the owner (2026-11-29)
 
-1. The didn't-do wording: `✗ Didn't do: Call mom (planned Thu 3 Dec)`.
-2. **Today** on an overdue task counts as a delay.
-3. "Done, with a note…" edits the text in a small sheet inside Plan (not by jumping to Track's note box).
-4. Tapping free time on the timeline: keep creating an activity, or ask Activity / Task like +.
+1. The didn't-do wording: `✗ Didn't do: Call mom (planned Thu 3 Dec)`. Yes.
+2. **Today** on an overdue task counts as a delay. Yes.
+3. "Done, with a note…" edits the text in a small sheet inside Plan. Yes.
+4. Tapping free time on the timeline always asks Task or Activity, like +.
+5. Pointers: the owner does not use them; the reminder is replaced by "Plan a task with ^tag…", and existing reminders keep working with Move to Plan.
