@@ -64,6 +64,8 @@ export const updatePlan = (change: (plan: PlanFile) => PlanFile): Promise<PlanFi
     const state = get(PlanStore)
     if (state.status !== 'ready') throw new Error(state.error || 'The plan is not loaded')
     const next = change(state.plan)
+    // Nothing changed (a reducer that found nothing to do returns its input): no write
+    if (next === state.plan) return next
     await Storage.put(planPath(), next)
     PlanStore.set({ status: 'ready', plan: next })
     return next

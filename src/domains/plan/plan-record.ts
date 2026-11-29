@@ -19,7 +19,7 @@ import { saveLog } from '../ledger/LedgerStore'
 import { getTrackerInputAsString } from '../tracker/input/TrackerInputStore'
 import { ActiveLogStore } from '../capture-log/CaptureLogStore'
 import type TrackerClass from '../../modules/tracker/TrackerClass'
-import { markDone, type PlanOccurrence } from './plan-schedule'
+import { markDone, type PlanFile, type PlanOccurrence } from './plan-schedule'
 import { updatePlan } from './PlanStore'
 
 export type RecordStatus = 'recorded' | 'cancelled' | 'added-to-note' | 'not-saved' | 'plan-not-updated' | 'unavailable' | 'busy'
@@ -34,6 +34,8 @@ type Deps = {
   addToNote: (raw: string) => void
   plan: typeof updatePlan
   now: () => number
+  /** What "done" means in the plan (default: this activity's day; a task: its outcome) */
+  mark: (plan: PlanFile, occ: PlanOccurrence, done: { at: number; logId?: string; end?: number }) => PlanFile
 }
 
 const defaultDeps = (): Deps => ({
@@ -42,6 +44,7 @@ const defaultDeps = (): Deps => ({
   addToNote: (raw) => ActiveLogStore.addElement(raw),
   plan: updatePlan,
   now: () => Date.now(),
+  mark: (p, occ, done) => markDone(p, occ.activityId, occ.date, { at: done.at, logId: done.logId }),
 })
 
 const inFlight = new Set<string>()
@@ -92,8 +95,9 @@ export const recordOccurrence = async (
     }
     if (!saved) return { status: 'not-saved' }
     const logId: string | undefined = saved?.log?._id
+    const end: number | undefined = Number(saved?.log?.end) || undefined
     try {
-      await deps.plan((p) => markDone(p, occ.activityId, occ.date, { at: deps.now(), logId }))
+      await deps.plan((p) => deps.mark(p, occ, { at: deps.now(), logId, end }))
     } catch (e) {
       return { status: 'plan-not-updated', logId }
     }
