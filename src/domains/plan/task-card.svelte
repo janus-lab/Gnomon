@@ -197,7 +197,7 @@
     overflow-wrap: anywhere;
   }
   .task-token {
-    @apply text-primary-600 dark:text-primary-400;
+    @apply text-primary-700 dark:text-primary-300;
   }
   .task-card-meta {
     @apply block text-xs leading-tight mt-1 truncate text-gray-600 dark:text-gray-400;
@@ -237,7 +237,7 @@
     @apply flex items-center space-x-1 mr-2 flex-shrink-0;
   }
   .task-today {
-    @apply rounded-full px-3 h-9 text-sm font-semibold text-primary-600 dark:text-primary-400 bg-gray-100 dark:bg-gray-800;
+    @apply rounded-full px-3 h-9 text-sm font-semibold text-primary-700 dark:text-primary-300 bg-gray-100 dark:bg-gray-800;
   }
   .task-miss {
     @apply w-9 h-9 text-red-600 dark:text-red-400 bg-gray-100 dark:bg-gray-800;

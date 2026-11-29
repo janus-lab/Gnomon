@@ -95,6 +95,10 @@ await page.goto(origin)
 await boot()
 await page.evaluate(async ({ trackers }) => {
   await window.NStorage.put('trackers.json', trackers)
+  await window.NStorage.put('pointers.json', [
+    { tag: 'healthcheck', label: 'healthcheck', reminder: true, reminderdate: '2026-12-10', description: 'yearly' },
+    { tag: 'gifts', label: 'gifts', reminder: false, description: '' },
+  ])
   await window.NStorage.put('plan.json', {
     schema: 1,
     activities: { a1: { id: 'a1', trackerId: 't-coffee', trackerTag: 'coffee', start: 7 * 60, duration: 10, days: 127, from: '2026-11-01', created: 1, updated: 1 } },
@@ -303,6 +307,46 @@ await page.locator('.task-editor .task-delete').click()
 await confirmYes('Delete')
 const meetingNow = (await tasks()).find((t) => t.id === meeting.id)
 check('Delete: a tombstone, no note, not shown', !!meetingNow?.deleted && (await allLogs()).length === beforeDelete && (await card(meeting.id).count()) === 0)
+
+// --- Pointers: an existing reminder moves to Plan; a pointer plans a task ---
+await go('/settings')
+await page.getByText('Pointers', { exact: true }).first().scrollIntoViewIfNeeded()
+await page.getByText('Pointers', { exact: true }).first().tap()
+await page.waitForTimeout(1200)
+await page.screenshot({ path: `${out}/pointers-modal.png` })
+await page.locator('span', { hasText: /healthcheck/ }).last().click()
+await page.waitForTimeout(1200)
+await page.screenshot({ path: `${out}/pointer-reminder.png` })
+const moveBtn = page.locator('.pointer-plan-btn', { hasText: 'Move to Plan' })
+check('a pointer with a reminder shows it, with "Move to Plan"', (await moveBtn.count()) === 1)
+await moveBtn.click()
+await page.waitForTimeout(1200)
+const hcTask = (await tasks()).find((t) => t.text === '^healthcheck')
+const pointersFile = (await getFile('pointers.json')) || []
+const hcPointer = pointersFile.find((p) => p && p.tag === 'healthcheck')
+check('Move to Plan: pointers.json keeps every pointer whole (no null, label and description kept)', pointersFile.length === 2 && pointersFile.every((p) => p && p.tag) && hcPointer?.label === 'healthcheck' && hcPointer?.description === 'yearly' && hcPointer?.reminderdate === '2026-12-10', JSON.stringify(pointersFile))
+check('Move to Plan: a task on the reminder\'s day, and the reminder off', !!hcTask && hcTask.on === '2026-12-10' && hcTask.start === undefined && hcPointer?.reminder === false, `${JSON.stringify(hcTask || {})} reminder=${hcPointer?.reminder}`)
+await page.locator('.backdrop2 button', { hasText: /^\s*Cancel\s*$/ }).first().click().catch(() => undefined)
+await page.waitForTimeout(700)
+await page.locator('span', { hasText: /gifts/ }).last().click()
+await page.waitForTimeout(1200)
+await page.screenshot({ path: `${out}/pointer-plan.png` })
+const planBtn = page.locator('.pointer-plan-btn', { hasText: 'Plan a task with ^gifts' })
+check('a pointer without a reminder offers "Plan a task with ^gifts…" (no reminder switch)', (await planBtn.count()) === 1 && (await page.getByText('Do you want to activate a reminder').count()) === 0)
+await planBtn.click()
+await page.waitForSelector('.task-editor textarea')
+await page.waitForTimeout(400)
+const prefilled = await page.locator('.task-editor textarea').inputValue()
+check('the task editor opens with the pointer in the text', prefilled.startsWith('^gifts'), prefilled)
+await page.locator('.task-editor textarea').fill('^gifts for Anna')
+await page.locator('.task-editor .plan-chip', { hasText: 'Tomorrow' }).click()
+await page.locator('.task-editor button', { hasText: /^\s*Save\s*$/ }).click()
+await page.waitForTimeout(900)
+check('the pointer task is stored (for tomorrow)', (await tasks()).find((t) => t.text === '^gifts for Anna')?.on === '2026-12-04')
+await page.goto(`${origin}/track`)
+await boot()
+await page.locator('#app-tabs .tab-plan a').click()
+await page.waitForTimeout(1200)
 
 // --- Next day: overdue in Anytime, dot, Today ---
 await page.locator('.plan-new-btn').click()

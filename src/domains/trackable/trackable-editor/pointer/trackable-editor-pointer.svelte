@@ -11,6 +11,7 @@
   import { Interact } from '../../../../store/interact'
   import { showToast } from '../../../../components/toast/ToastStore'
   import { PointerStore } from '../../../pointers/pointer-store'
+  import { PointerClass } from '../../../pointers/pointer-class'
   import { updatePlan } from '../../../plan/PlanStore'
   import { addTask, deleteTask } from '../../../plan/plan-tasks'
   import { isDateKey, toDateKey, todayKey } from '../../../plan/plan-dates'
@@ -52,7 +53,9 @@
       return
     }
     try {
-      await PointerStore.upsert({ ...trackable.ptr, reminder: false })
+      // A PointerClass, never a plain copy: the store serializes items with `asObject`,
+      // and a plain object was written as null (the pointer was lost)
+      await PointerStore.upsert(new PointerClass({ ...JSON.parse(JSON.stringify(trackable.ptr)), reminder: false }))
       reminderEnabled = false
       trackable.ptr.reminder = false
       showToast({ message: `Moved to Plan: ^${pointerTag} · ${dayLabel(on)}`, timeout: 3000 })
@@ -131,7 +134,7 @@
 
 <style lang="postcss" global>
   .pointer-plan-btn {
-    @apply w-full text-left px-4 py-3 font-semibold text-primary-600 dark:text-primary-400;
+    @apply w-full text-left px-4 py-3 font-semibold text-primary-700 dark:text-primary-300;
     min-height: 48px;
   }
   .pointer-plan-btn:active {

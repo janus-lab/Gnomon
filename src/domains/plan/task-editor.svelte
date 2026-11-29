@@ -224,7 +224,7 @@
     resize: none;
   }
   .task-editor .task-link {
-    @apply text-sm font-medium text-primary-600 dark:text-primary-400;
+    @apply text-sm font-medium text-primary-700 dark:text-primary-300;
   }
   .task-editor .task-link:active {
     opacity: 0.6;

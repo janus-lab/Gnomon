@@ -39,7 +39,7 @@
   }
   .task-delay-btn {
     @apply rounded-full px-3 text-sm font-semibold whitespace-nowrap;
-    @apply bg-gray-200 dark:bg-gray-800 text-primary-600 dark:text-primary-400;
+    @apply bg-gray-100 dark:bg-gray-800 text-primary-700 dark:text-primary-300;
     min-height: 36px;
   }
 </style>

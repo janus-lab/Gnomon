@@ -153,12 +153,12 @@ await page.evaluate(async () => {
   const A = (id, tag, start, duration) => ({ id, trackerId: trackers[tag].id, trackerTag: tag, start, duration, days: 127, from: '2026-01-01', created: 1, updated: 1 })
   // One-time tasks (round 11): overdue from yesterday, Anytime today, timed today, done today
   const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-  const T = (id, text, on, extra = {}) => ({ id, text, on, created: 1, updated: 1, ...extra })
+  const TK = (id, text, on, extra = {}) => ({ id, text, on, created: 1, updated: 1, ...extra })
   const tasks = {
-    k1: T('k1', 'Call @mom about Sunday +family', key(now - day), { delays: 2 }),
-    k2: T('k2', 'Buy batteries', key(now)),
-    k3: T('k3', 'Dentist checkup ^health', key(now), { start: 15 * 60, duration: 60 }),
-    k4: T('k4', 'Water the plants #water', key(now), { result: { kind: 'done', at: now - 3600000, logId: 'x' } }),
+    k1: TK('k1', 'Call @mom about Sunday +family', key(now - day), { delays: 2 }),
+    k2: TK('k2', 'Buy batteries', key(now)),
+    k3: TK('k3', 'Dentist checkup ^health', key(now), { start: 15 * 60, duration: 60 }),
+    k4: TK('k4', 'Water the plants #water', key(now), { result: { kind: 'done', at: now - 3600000, logId: 'x' } }),
   }
   await window.NStorage.put('plan.json', { schema: 1, activities: { a1: A('a1', 'coffee', 7 * 60, 10), a2: A('a2', 'focus', 9 * 60, 120), a3: A('a3', 'lunch', 13 * 60, 45), a4: A('a4', 'curls', 18 * 60, 30) }, tasks })
   await window.NStorage.put('exercise.json', {
