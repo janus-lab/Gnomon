@@ -90,6 +90,8 @@ export const editTask = (task: PlanTask) => {
       on: task.on,
       start: task.start,
       duration: task.duration,
+      emoji: task.emoji || '',
+      color: task.color || '',
     },
     onSave: (values) => updatePlan((plan) => updateTask(plan, task.id, values)),
     onDelete: () => askDeleteTask(task),
@@ -152,11 +154,20 @@ const explain = (result: RecordResult) => {
 export const finishTask = async (task: PlanTask, tracker: TrackerClass | undefined, trackables: any) =>
   explain(isTrackerTask(task) ? await recordTrackerTask(task, tracker, trackables) : await doneText(task))
 
-export const doneWithNote = (task: PlanTask) => {
+/** The sheet closes before saving (the "Saved · Undo" toast is then visible); if the note
+ * could not be saved it opens again with the edited text, which is never lost. */
+export const doneWithNote = (task: PlanTask, text: string = task.text || '') => {
   openModal({
-    id: `task-note-${task.id}`,
+    id: `task-note-${task.id}-${Math.random().toString(36).slice(2, 6)}`,
     component: TaskNoteSheet,
-    componentProps: { text: task.text || '', onSave: async (text: string) => explain(await doneText(task, text)).status === 'recorded' },
+    componentProps: {
+      text,
+      onSave: async (edited: string) => {
+        const result = explain(await doneText(task, edited))
+        if (result.status === 'not-saved') doneWithNote(task, edited.trim())
+        return result.status === 'recorded'
+      },
+    },
     position: window.document.body.clientWidth > 500 ? 'center' : 'bottom',
   })
 }
