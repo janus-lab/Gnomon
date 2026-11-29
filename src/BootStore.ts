@@ -81,26 +81,31 @@ export const bootCoreComponents = async (trackables: ITrackables) => {
 export const bootNomie = async ($Prefs: PreferencesStateType) => {
   let locked = $Prefs.usePin ? true : false
 
-  return new Promise((resolve) => {
+  // A failure rejects (App shows the error and the app) instead of leaving the spinner forever
+  return new Promise((resolve, reject) => {
     try {
       Storage.onReady(async () => {
-        if (locked && $Prefs.usePin) {
-          await presentLockScreen($Prefs)
+        try {
+          if (locked && $Prefs.usePin) {
+            await presentLockScreen($Prefs)
+          }
+          await LedgerStore.init()
+          const trackables = await InitTrackableStore()
+
+          bootCoreComponents(trackables)
+
+          // Runs in the background, so boot does not wait for it
+          rebuildUsageOnNewVersion(trackables)
+
+          resolve(true)
+        } catch (e) {
+          console.error(e)
+          reject(e)
         }
-        await LedgerStore.init()
-        const trackables = await InitTrackableStore()
-
-        bootCoreComponents(trackables)
-        // If not ready, we don't have an account firing
-        // the ready state - we will manually do it here.
-
-        // Runs in the background, so boot does not wait for it
-        rebuildUsageOnNewVersion(trackables)
-
-        resolve(true)
       })
     } catch (e) {
-      console.error(e);
+      console.error(e)
+      reject(e)
     }
   })
 }

@@ -2,10 +2,16 @@ import localforage from 'localforage'
 import type { IStorage } from '../../storage'
 
 let listeners = []
+let ready = false
 
 export const LocalForageEngine: IStorage = {
   onReady(func) {
-    // No need to setup just call the function
+    // Once storage is ready, a late caller runs at once. Before, it waited for a signal
+    // that is sent only once (init), and never ran (the file browser, a second boot).
+    if (ready) {
+      func()
+      return
+    }
     if (listeners.indexOf(func) == -1) {
       listeners.push(func)
     }
@@ -14,10 +20,12 @@ export const LocalForageEngine: IStorage = {
     return path
   },
   fireReady() {
-    listeners.forEach((func) => {
+    ready = true
+    const waiting = listeners
+    listeners = []
+    waiting.forEach((func) => {
       func()
     })
-    listeners = []
   },
   async init() {
     /**

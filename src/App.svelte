@@ -52,7 +52,6 @@
   import { TrackableStore } from './domains/trackable/TrackableStore'
   import { GoalStore, loadGoalsForToday } from './domains/goals/GoalStore'
   import { LedgerStore } from './domains/ledger/LedgerStore'
-  import { loadToday } from './domains/usage/today/TodayStore'
 
   import { trackLaunch } from './domains/preferences/LaunchCount'
   import PluginLoader from './domains/plugins/plugin-loader.svelte'
@@ -106,22 +105,16 @@
    * so we can refresh the various views.
    */
   const checkIfNewDay = () => {
-    let checkKey = dayjs().format(todayCheckFormat)
-    
-    // Compare now key to today key
-    if (todayKey !== checkKey) {
-      showToast({ message: `It's ${dayjs().format('dddd')}!` })
-      // Set today key to check key
-      todayKey = checkKey
-      bootCoreComponents($TrackableStore.trackables)
-      setTimeout(() => {
-        boot()
-        loadToday({
-          knownTrackables: $TrackableStore.trackables,
-          date: dayjs(),
-        })
-      }, 500)
-    }
+    const checkKey = dayjs().format(todayCheckFormat)
+    if (todayKey === checkKey) return
+    showToast({ message: `It's ${dayjs().format('dddd')}!` })
+    // The screens are keyed by the day ({#key todayKey} below): they start again on the new day
+    todayKey = checkKey
+    // Only what depends on the date (today's values, boards, goals, …). Never the whole
+    // start-up again: boot() waited for storage's "ready" signal, which is sent once, so
+    // after midnight the app stayed a blank page with a spinner (Preview 12, owner's report).
+    bootCoreComponents($TrackableStore.trackables)
+    checkGoals('new-day')
   }
 
   // Check every X minutes daychange (while on screen: modules/clock/clock.ts; coming back
@@ -306,7 +299,9 @@
 {/if}
 
 {#if !onBoarding && $Prefs.storageType && !loading}
-  <RouterView />
+  {#key todayKey}
+    <RouterView />
+  {/key}
 {/if}
 
 <!-- General Key Command Listener -->
