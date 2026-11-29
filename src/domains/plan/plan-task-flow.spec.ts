@@ -9,13 +9,19 @@ import { get } from 'svelte/store'
 
 vi.mock('svelte', async () => await import('../../../node_modules/svelte/src/index-client.js'))
 
-const mem = vi.hoisted(() => ({ files: new Map<string, any>(), failPut: new Set<string>(), puts: 0, hooks: {} as Record<string, Function[]> }))
+const mem = vi.hoisted(() => ({ files: new Map<string, any>(), failPut: new Set<string>(), puts: 0, hooks: {} as Record<string, Function[]>, gate: undefined as undefined | { entered: () => void; open: Promise<void> } }))
 vi.mock('../storage/storage', () => ({
   default: {
     get: async (p: string) => (mem.files.has(p) ? structuredClone(mem.files.get(p)) : null),
     getStrict: async (p: string) => (mem.files.has(p) ? structuredClone(mem.files.get(p)) : null),
     put: async (p: string, c: any) => {
       if (mem.failPut.has(p)) throw new Error(`write failed: ${p}`)
+      if (mem.gate) {
+        const g = mem.gate
+        mem.gate = undefined
+        g.entered()
+        await g.open
+      }
       mem.files.set(p, structuredClone(c))
       mem.puts++
     },
@@ -33,7 +39,7 @@ import { PlanStore, loadPlan, planPath, resetPlanStore, updatePlan } from './Pla
 import { addTask } from './plan-tasks'
 import { emptyPlan } from './plan-schedule'
 import { doneText, missTask, recordTaskNote, recordTrackerTask } from './plan-task-record'
-import { OverdueTaskCount, PlanToday, reopenTasksForDeletedLogs, startPlanTasks, resetPlanTasksStarted } from './plan-task-store'
+import { OverdueTaskCount, PlanToday, reopenTasksForDeletedLogs, retimeTasksForLog, startPlanTasks, resetPlanTasksStarted } from './plan-task-store'
 
 const TODAY = '2026-12-03'
 const stored = () => mem.files.get(planPath())
@@ -57,6 +63,7 @@ beforeEach(() => {
   mem.failPut.clear()
   mem.puts = 0
   mem.hooks = {}
+  mem.gate = undefined
   logN = 0
   okSave.mockClear()
   resetPlanStore()
@@ -161,6 +168,36 @@ describe('a task follows its note', () => {
     resetPlanStore()
     await reopenTasksForDeletedLogs(['log-1'])
     expect(task(a).result).toBeUndefined()
+  })
+})
+
+describe('a task follows its note: timing (round 12)', () => {
+  it('Undo tapped while the "done" write is still running: the task ends open', async () => {
+    const [a] = seed([{ text: 'A' }])
+    await loadPlan()
+    let release!: () => void
+    const entered = new Promise<void>((resolve) => {
+      mem.gate = { entered: resolve, open: new Promise<void>((r) => (release = r)) }
+    })
+    const done = doneText(get(PlanStore).plan.tasks![a], undefined, { save: okSave })
+    await entered // the note is saved; plan.json is being written
+    const undo = reopenTasksForDeletedLogs(['log-1'])
+    release()
+    await Promise.all([done, undo])
+    await updatePlan((p) => p)
+    expect(task(a).result).toBeUndefined()
+  })
+  it('a note moved to another time in Timeline: the task stays finished, at the note’s time', async () => {
+    const [a] = seed([{ text: 'A' }])
+    await loadPlan()
+    await doneText(get(PlanStore).plan.tasks![a], undefined, { save: okSave })
+    startPlanTasks()
+    const puts = mem.puts
+    await Promise.all(mem.hooks.onLogUpdate.map((fn) => fn({ _id: 'log-other', end: 9 })))
+    await retimeTasksForLog({ _id: 'log-1', end: 5001 }) // unchanged time
+    expect(mem.puts).toBe(puts)
+    await retimeTasksForLog({ _id: 'log-1', end: new Date(2026, 11, 1, 9, 0) })
+    expect(task(a).result).toEqual({ kind: 'done', at: new Date(2026, 11, 1, 9, 0).getTime(), logId: 'log-1' })
   })
 })
 
