@@ -64,6 +64,8 @@ export type PlanActivity = {
 export type PlanFile = {
   schema: number
   activities: { [id: string]: PlanActivity }
+  /** One-time tasks (plan-tasks.ts). Optional: files from before round 11 have none */
+  tasks?: { [id: string]: any }
   [key: string]: any
 }
 
