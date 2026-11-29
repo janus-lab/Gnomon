@@ -13,7 +13,12 @@
  * Nothing here ever writes a log, and a forgotten task never becomes "missed" by itself.
  *
  * Deleting leaves a tombstone (`deleted`), so a restore does not bring the task back.
- * Unknown fields are kept: every change clones the stored object.
+ * Unknown fields are kept. A change copies the file shallowly and clones only the task
+ * it changes (never the whole file: finished tasks accumulate over the years), so the
+ * reducers still never modify their input.
+ *
+ * A text task may have its own look, chosen like a tracker's: `emoji` and `color`
+ * (a tracker task always shows its tracker's).
  */
 import nid from '../../modules/nid/nid'
 import { MINUTES_IN_DAY, addDays, isDateKey, todayKey, type DateKey } from './plan-dates'
@@ -35,6 +40,8 @@ export type PlanTask = {
   start?: number // minutes after midnight; absent = Anytime
   duration?: number // minutes, when timed
   delays?: number
+  emoji?: string
+  color?: string
   result?: TaskResult
   created: number
   updated: number
@@ -48,11 +55,14 @@ export type TaskInput = {
   on: DateKey
   start?: number
   duration?: number
+  emoji?: string // text tasks; '' removes it
+  color?: string
 }
 
 export type TaskWhen = { on: DateKey; start?: number; duration?: number }
 
 export const DEFAULT_TASK_DURATION = 30
+const MAX_EMOJI = 32 // a few emojis, as trackers allow
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
@@ -79,6 +89,8 @@ export const validateTask = (input: TaskInput): string | undefined => {
   const text = (input.text || '').trim()
   if (!text && !(input.tracker && input.tracker.tag)) return 'Write the task, or choose a tracker'
   if (!isDateKey(input.on)) return 'Choose a day'
+  if (input.emoji !== undefined && (typeof input.emoji !== 'string' || input.emoji.length > MAX_EMOJI)) return 'Choose a shorter emoji'
+  if (input.color !== undefined && (typeof input.color !== 'string' || input.color.length > 40)) return 'Choose a colour'
   if (input.start !== undefined) {
     if (!Number.isFinite(input.start) || input.start < 0 || input.start >= MINUTES_IN_DAY) return 'Choose a time'
     const d = input.duration ?? DEFAULT_TASK_DURATION
@@ -101,6 +113,11 @@ const applyInput = (t: PlanTask, input: TaskInput) => {
     if (input.tracker.id) t.trackerId = input.tracker.id
     else delete t.trackerId
   }
+  for (const key of ['emoji', 'color'] as const) {
+    if (input[key] === undefined) continue
+    if (input[key]) t[key] = input[key]
+    else delete t[key]
+  }
   applyWhen(t, { on: input.on, start: input.start, duration: input.duration })
 }
 
@@ -115,16 +132,24 @@ const applyWhen = (t: PlanTask, when: TaskWhen) => {
   }
 }
 
+/** A new file object and task list; the tasks themselves are still shared (see `own`) */
 const withTasks = (plan: PlanFile): PlanFile & { tasks: { [id: string]: PlanTask } } => {
-  const next: any = clone(plan)
-  if (!next.tasks || typeof next.tasks !== 'object' || Array.isArray(next.tasks)) next.tasks = {}
-  return next
+  const tasks: any = (plan as any).tasks
+  return { ...(plan as any), tasks: tasks && typeof tasks === 'object' && !Array.isArray(tasks) ? { ...tasks } : {} }
+}
+
+/** The task to change, cloned into `next` (the input plan keeps its own copy) */
+const own = (next: any, id: string): PlanTask | undefined => {
+  const t = next.tasks[id]
+  if (!t || typeof t !== 'object') return undefined
+  next.tasks[id] = clone(t)
+  return next.tasks[id]
 }
 
 const taskOrThrow = (plan: any, id: string): PlanTask => {
   const t = plan.tasks?.[id]
   if (!t || t.deleted) throw new Error('This task no longer exists')
-  return t
+  return own(plan, id) as PlanTask
 }
 
 export const addTask = (plan: PlanFile, input: TaskInput, now: number = Date.now()): { plan: PlanFile; id: string } => {
@@ -152,7 +177,7 @@ export const updateTask = (plan: PlanFile, id: string, input: TaskInput, now: nu
 /** Delete without any record (tombstone, so a restore does not bring it back) */
 export const deleteTask = (plan: PlanFile, id: string, now: number = Date.now()): PlanFile => {
   const next = withTasks(plan)
-  const t = next.tasks[id]
+  const t = own(next, id)
   if (!t) return next
   t.deleted = now
   t.updated = now
@@ -226,30 +251,86 @@ export const reopenByLogIds = (plan: PlanFile, logIds: Array<string>, now: numbe
   if (!hit.length) return plan
   const next = withTasks(plan)
   hit.forEach((id) => {
-    delete next.tasks[id].result
-    next.tasks[id].updated = now
+    const t = own(next, id) as PlanTask
+    delete t.result
+    t.updated = now
   })
   return next
 }
 
-export const allTasks = (plan: PlanFile): Array<PlanTask> => Object.values(((plan as any).tasks || {}) as Record<string, any>).filter(isUsableTask)
+/**
+ * A finished task's note was edited: its outcome follows the note's time (so "Done at"
+ * and Reopen use the note as it is now). Same object when nothing changes.
+ */
+export const retimeByLog = (plan: PlanFile, logId: string, end: number, now: number = Date.now()): PlanFile => {
+  if (!logId || !Number.isFinite(end)) return plan
+  const id = taskIndex(plan).byLogId.get(logId)
+  const t: any = id ? (plan as any).tasks[id] : undefined
+  if (!t || !t.result || t.result.at === end) return plan
+  const next = withTasks(plan)
+  const task = own(next, id as string) as PlanTask
+  ;(task.result as TaskResult).at = end
+  task.updated = now
+  return next
+}
 
 const byTime = (a: PlanTask, b: PlanTask) => (a.start ?? -1) - (b.start ?? -1) || a.created - b.created
+const byDay = (a: PlanTask, b: PlanTask) => (a.on < b.on ? -1 : a.on > b.on ? 1 : a.created - b.created)
+
+type TaskIndex = {
+  all: Array<PlanTask>
+  onDay: Map<DateKey, Array<PlanTask>>
+  open: Array<PlanTask> // oldest day first
+  byLogId: Map<string, string> // a finished task's note → task id
+}
+
+/**
+ * Built once per version of the task list (the reducers always make a new list), so
+ * the strip, the dot and each render look tasks up by day instead of scanning them all.
+ */
+const indexCache = new WeakMap<object, TaskIndex>()
+const EMPTY_INDEX: TaskIndex = { all: [], onDay: new Map(), open: [], byLogId: new Map() }
+const taskIndex = (plan: PlanFile): TaskIndex => {
+  const tasks: any = (plan as any)?.tasks
+  if (!tasks || typeof tasks !== 'object') return EMPTY_INDEX
+  const cached = indexCache.get(tasks)
+  if (cached) return cached
+  const index: TaskIndex = { all: [], onDay: new Map(), open: [], byLogId: new Map() }
+  for (const t of Object.values(tasks) as Array<any>) {
+    if (!isUsableTask(t)) continue
+    index.all.push(t)
+    const list = index.onDay.get(t.on)
+    if (list) list.push(t)
+    else index.onDay.set(t.on, [t])
+    if (!t.result) index.open.push(t)
+    else if (t.result.logId) index.byLogId.set(t.result.logId, t.id)
+  }
+  index.open.sort(byDay)
+  indexCache.set(tasks, index)
+  return index
+}
+
+export const allTasks = (plan: PlanFile): Array<PlanTask> => taskIndex(plan).all
 
 /** Open tasks from days before today, oldest day first */
-export const overdueTasks = (plan: PlanFile, today: DateKey): Array<PlanTask> =>
-  allTasks(plan)
-    .filter((t) => isOverdue(t, today))
-    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : a.created - b.created))
+export const overdueTasks = (plan: PlanFile, today: DateKey): Array<PlanTask> => {
+  const open = taskIndex(plan).open
+  let n = 0
+  while (n < open.length && open[n].on < today) n++
+  return open.slice(0, n)
+}
 
-export const hasOverdue = (plan: PlanFile, today: DateKey): boolean => allTasks(plan).some((t) => isOverdue(t, today))
+export const hasOverdue = (plan: PlanFile, today: DateKey): boolean => {
+  const open = taskIndex(plan).open
+  return open.length > 0 && open[0].on < today
+}
 
 /**
  * What a day shows: its Anytime tasks, its timed tasks, and (on today only) the open
  * tasks of earlier days, which go to the Anytime row whatever their time was.
  */
 export const tasksOnDay = (plan: PlanFile, date: DateKey, today: DateKey) => {
-  const on = allTasks(plan).filter((t) => t.on === date)
+  const on = taskIndex(plan).onDay.get(date) || []
   return {
     overdue: date === today ? overdueTasks(plan, today) : [],
     anytime: on.filter((t) => !isTimed(t)).sort(byTime),
@@ -257,7 +338,7 @@ export const tasksOnDay = (plan: PlanFile, date: DateKey, today: DateKey) => {
   }
 }
 
-export const hasTasksOn = (plan: PlanFile, date: DateKey): boolean => allTasks(plan).some((t) => t.on === date)
+export const hasTasksOn = (plan: PlanFile, date: DateKey): boolean => taskIndex(plan).onDay.has(date)
 
 /** A timed task in the shape the timeline layout uses (key `task:<id>`) */
 export const taskOccurrence = (t: PlanTask): PlanOccurrence & { task: PlanTask } => ({
