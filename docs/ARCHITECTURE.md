@@ -9,7 +9,7 @@ How the app is put together and which files control what. Read this before chang
 | 1. Android launch screen | `android/.../MainActivity.java`, `res/values/styles.xml` | `installSplashScreen()` shows the Nomie elephant on Nomie blue. Clears the WebView HTTP cache once per install (application context). Applies the Full screen mode. Capacitor's `BridgeActivity` creates the WebView and loads `https://localhost/index.html` from the APK. |
 | 2. HTML | `index.html` | Web loading screen (`.delete-on-app`), theme meta. |
 | 3. Bundle entry | `src/main.ts` | Service worker (web) or its removal (Android), dayjs plugins, mounts `App.svelte`. |
-| 4. App shell | `src/App.svelte` | Storage init, PIN, boot (`BootStore.ts`), day-change timer, plugins, snapshot scheduler, Android lifecycle. `hideSplashScreen()` removes the web loading screen; on Android it then calls `notifyAppReady()` so the native launch screen goes (at most 6 s). |
+| 4. App shell | `src/App.svelte` | Storage init, PIN, boot (`BootStore.ts`, once), day-change check (a new day refreshes the date-dependent stores and remounts the screens via `{#key todayKey}`; never boots again, CLAUDE.md I38), plugins, snapshot scheduler, Android lifecycle. `hideSplashScreen()` removes the web loading screen; on Android it then calls `notifyAppReady()` so the native launch screen goes (at most 6 s). |
 | 5. Boot | `src/BootStore.ts` | Trackables, boards, people, context, today's usage (`loadToday`), a usage rebuild once per app version. |
 | 6. Routes | `src/routes/routes.svelte` | `/track` (default), `/timeline`, `/dashboard`, `/goals`, `/history`, `/settings`, `/analytics` (lazy), `/setup`… Pages live in `src/routes/`. |
 
