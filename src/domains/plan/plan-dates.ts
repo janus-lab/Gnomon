@@ -46,6 +46,16 @@ export const weekOf = (key: DateKey, weekStarts: 'sunday' | 'monday' = 'sunday')
   return Array.from({ length: 7 }, (_, i) => addDays(start, i))
 }
 
+/**
+ * The day strip's arrows: the next week's first day, or the previous week's last day.
+ * So from Sunday (weeks starting Monday) → is Monday, the next day, never a week later;
+ * from Monday ← is the Sunday before. From any other day the arrow still turns the week.
+ */
+export const stepWeek = (key: DateKey, direction: 1 | -1, weekStarts: 'sunday' | 'monday' = 'sunday'): DateKey => {
+  const week = weekOf(key, weekStarts)
+  return direction > 0 ? addDays(week[6], 1) : addDays(week[0], -1)
+}
+
 export const formatTime = (minutes: number, use24hour: boolean = true): string => {
   const m = ((Math.round(minutes) % MINUTES_IN_DAY) + MINUTES_IN_DAY) % MINUTES_IN_DAY
   const h = Math.floor(m / 60)

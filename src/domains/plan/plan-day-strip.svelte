@@ -2,7 +2,7 @@
 
 <script lang="ts">
   /** The week of the selected day: weekday, date, a dot on days with a plan */
-  import { addDays, fromDateKey, weekOf, type DateKey } from './plan-dates'
+  import { fromDateKey, stepWeek, weekOf, type DateKey } from './plan-dates'
 
   const { selected, today, weekStarts = 'sunday', planned = () => false, onselect } = $props<{
     selected: DateKey
@@ -17,7 +17,7 @@
 </script>
 
 <div class="plan-strip" role="tablist" aria-label="Day">
-  <button type="button" class="plan-strip-arrow" aria-label="Previous week" onclick={() => onselect(addDays(selected, -7))}>
+  <button type="button" class="plan-strip-arrow" aria-label="Previous week" onclick={() => onselect(stepWeek(selected, -1, weekStarts))}>
     <svg viewBox="0 0 24 24" width="18" height="18"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>
   {#each week as day (day)}
@@ -34,7 +34,7 @@
       <span class="plan-strip-dot {planned(day) ? 'on' : ''}"></span>
     </button>
   {/each}
-  <button type="button" class="plan-strip-arrow" aria-label="Next week" onclick={() => onselect(addDays(selected, 7))}>
+  <button type="button" class="plan-strip-arrow" aria-label="Next week" onclick={() => onselect(stepWeek(selected, 1, weekStarts))}>
     <svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>
 </div>
