@@ -245,6 +245,11 @@ tasks: {
 
 Notifications or reminders · undated tasks · repeating tasks · priorities, lists, subtasks · tasks on Track · typing "dentist thu 3pm" to fill the fields · a pointer's page listing its upcoming tasks (possible later).
 
+## 12b. Round 12 (owner's feedback on Preview 11)
+
+- The empty ring at a task's left looked like a checkbox. Tasks get an emoji and colour with the tracker mechanics: the editor's square opens Nomie's emoji/colour picker (no Image), a new task starts with a random emoji and colour like a new tracker (from a pointer: the pointer's). Old tasks: the first #tracker's emoji, else initials.
+- The day strip's arrows go to the adjacent day across the week (Sunday → Monday, Monday ← Sunday).
+
 ## 13. Decided by the owner (2026-11-29)
 
 1. The didn't-do wording: `✗ Didn't do: Call mom (planned Thu 3 Dec)`. Yes.
