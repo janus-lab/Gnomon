@@ -110,7 +110,8 @@ export const addMissing = (existing: any, raw: any): any => {
  * workout from a backup would show as running now.
  */
 const ITEM_COLLECTIONS: { [file: string]: { [key: string]: (item: any, id: string, existing: any) => boolean } } = {
-  'plan.json': { activities: () => true },
+  // tasks: one on both sides stays the device's, whole (a deleted one included: tombstone)
+  'plan.json': { activities: () => true, tasks: () => true },
   'exercise.json': {
     sessions: (s) => !!s && (!!s.endedAt || !!s.discardedAt),
     // a routine deleted on this device after the backup's version stays deleted
@@ -138,25 +139,39 @@ export const addMissingFile = (path: string, existing: any, raw: any): any => {
 }
 
 /**
- * smartMerge for one stored file ("Use backup version"). exercise.json routines: a routine
- * on both sides is taken whole from the side that saved it last (its `updated`), not
- * merged field by field: merging unioned the exercise lists, so an exercise removed from
- * a routine came back with the backup. Ties keep the backup's (incoming wins, as for
- * every other value). Deleted routines: see deletedRoutines in workout-model.ts.
+ * smartMerge for one stored file ("Use backup version"). Some collections hold items
+ * that are taken whole from the side that changed them last (their `updated`), never
+ * merged field by field:
+ * - exercise.json routines: merging unioned the exercise lists, so an exercise removed
+ *   from a routine came back with the backup (deleted routines: deletedRoutines in
+ *   workout-model.ts);
+ * - plan.json tasks (round 11): a task finished or moved on one side must not get the
+ *   other side's day, time or outcome; a deleted task (tombstone) is newer and wins.
+ * Ties keep the backup's (incoming wins, as for every other value).
  */
+const WHOLE_ITEMS: { [file: string]: Array<string> } = {
+  'exercise.json': ['routines'],
+  'plan.json': ['tasks'],
+}
+
 export const mergeFile = (path: string, existing: any, raw: any): any => {
   const merged = smartMerge(existing, raw)
-  if (`${path}`.split('/').pop() !== 'exercise.json') return merged
+  const keys = WHOLE_ITEMS[`${path}`.split('/').pop() || '']
+  if (!keys || !isPlainObject(merged)) return merged
   const incoming = withoutNulls(raw)
-  const mine = isPlainObject(existing) && isPlainObject(existing.routines) ? existing.routines : {}
-  const theirs = isPlainObject(incoming) && isPlainObject(incoming.routines) ? incoming.routines : {}
-  if (!isPlainObject(merged) || !isPlainObject(merged.routines)) return merged
-  const routines = { ...merged.routines }
-  for (const id of Object.keys(theirs)) {
-    if (!isPlainObject(mine[id]) || !isPlainObject(theirs[id])) continue
-    routines[id] = (Number(mine[id].updated) || 0) > (Number(theirs[id].updated) || 0) ? mine[id] : theirs[id]
+  const out = { ...merged }
+  for (const key of keys) {
+    const mine = isPlainObject(existing) && isPlainObject(existing[key]) ? existing[key] : {}
+    const theirs = isPlainObject(incoming) && isPlainObject(incoming[key]) ? incoming[key] : {}
+    if (!isPlainObject(merged[key])) continue
+    const items = { ...merged[key] }
+    for (const id of Object.keys(theirs)) {
+      if (!isPlainObject(mine[id]) || !isPlainObject(theirs[id])) continue
+      items[id] = (Number(mine[id].updated) || 0) > (Number(theirs[id].updated) || 0) ? mine[id] : theirs[id]
+    }
+    out[key] = items
   }
-  return { ...merged, routines }
+  return out
 }
 
 export const mergeArray = (v1: Array<any>, v2: Array<any>): Array<any> => {

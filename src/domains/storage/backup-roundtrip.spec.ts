@@ -559,3 +559,60 @@ describe('restoring never brings back a deleted routine, nor an exercise removed
     expect(stored.routines.r1.exercises.map((e: any) => e.tag)).toEqual(['plank'])
   })
 })
+
+// Round 11: one-time tasks in plan.json `tasks`. "Keep this device" adds the backup's
+// tasks the device does not have; "Use backup version" takes a task on both sides whole
+// from the side changed last (a finished task must not get the other side's later day).
+describe('restoring one-time tasks (round 11)', () => {
+  beforeEach(seedDevice)
+  const T = (id: string, updated: number, extra: any = {}) => ({ id, text: `Task ${id}`, on: '2026-12-03', created: 1, updated, ...extra })
+  const file = (tasks: any) => ({ schema: 1, activities: { a1: { id: 'a1', trackerTag: 'read', start: 600, duration: 30, days: 127, created: 1, updated: 1 } }, tasks })
+  const restore = async (backupPlan: any, mode: 'merge' | 'add-missing') => {
+    const { archive } = await buildStorageArchive()
+    const backupFile = JSON.parse(JSON.stringify(archive))
+    backupFile.files['plan.json'] = backupPlan
+    await writeStorageArchive(backupFile, undefined, mode)
+    return memory.files.get('plan.json')
+  }
+
+  it('"Keep this device": the backup’s tasks are added; the device’s own (deleted ones too) stay as they are', async () => {
+    memory.files.set('plan.json', file({ t1: T('t1', 5, { on: '2026-12-09', delays: 2 }), t2: T('t2', 6, { deleted: 6 }) }))
+    const stored = await restore(file({ t1: T('t1', 9), t2: T('t2', 2), t3: T('t3', 2) }), 'add-missing')
+    expect(Object.keys(stored.tasks).sort()).toEqual(['t1', 't2', 't3'])
+    expect(stored.tasks.t1).toEqual(T('t1', 5, { on: '2026-12-09', delays: 2 }))
+    expect(stored.tasks.t2.deleted).toBe(6)
+    expect(stored.tasks.t3).toEqual(T('t3', 2))
+    expect(Object.keys(stored.activities)).toEqual(['a1'])
+  })
+
+  it('"Keep this device": a device without tasks gets the backup’s', async () => {
+    memory.files.set('plan.json', { schema: 1, activities: {} })
+    const stored = await restore(file({ t3: T('t3', 2) }), 'add-missing')
+    expect(stored.tasks).toEqual({ t3: T('t3', 2) })
+  })
+
+  it('"Use backup version": a task finished on this device after the backup stays finished, on its own day', async () => {
+    const done = T('t1', 20, { on: '2026-12-05', delays: 1, result: { kind: 'done', at: 20, logId: 'log-1' } })
+    memory.files.set('plan.json', file({ t1: done }))
+    const stored = await restore(file({ t1: T('t1', 10, { on: '2026-12-04', start: 600, duration: 30 }) }), 'merge')
+    expect(stored.tasks.t1).toEqual(done)
+  })
+
+  it('"Use backup version": a task deleted on this device stays deleted', async () => {
+    memory.files.set('plan.json', file({ t1: T('t1', 30, { deleted: 30 }) }))
+    const stored = await restore(file({ t1: T('t1', 10) }), 'merge')
+    expect(stored.tasks.t1.deleted).toBe(30)
+  })
+
+  it('"Use backup version": a newer task in the backup wins whole (no time left over from this device)', async () => {
+    memory.files.set('plan.json', file({ t1: T('t1', 10, { start: 600, duration: 45 }) }))
+    const stored = await restore(file({ t1: T('t1', 40, { on: '2026-12-08' }) }), 'merge')
+    expect(stored.tasks.t1).toEqual(T('t1', 40, { on: '2026-12-08' }))
+  })
+
+  it('an old backup without tasks leaves the device’s tasks as they are (both modes)', async () => {
+    memory.files.set('plan.json', file({ t1: T('t1', 10) }))
+    expect((await restore({ schema: 1, activities: {} }, 'merge')).tasks).toEqual({ t1: T('t1', 10) })
+    expect((await restore({ schema: 1, activities: {} }, 'add-missing')).tasks).toEqual({ t1: T('t1', 10) })
+  })
+})
