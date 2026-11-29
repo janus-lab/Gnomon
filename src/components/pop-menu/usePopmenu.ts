@@ -17,7 +17,8 @@ export type PopMenuButton = {
   divider?: boolean
   skipClosing?: boolean
   awardRequired?: string,
-  component?: any
+  component?: any // a row with its own controls (no title); gets componentProps and onclose
+  componentProps?: any
 }
 
 export type IPopMenuOptions = {

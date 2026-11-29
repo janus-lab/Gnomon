@@ -23,8 +23,12 @@
   import { PlanRecording } from './plan-record'
   import { occurrencesOn, isUsableActivity } from './plan-schedule'
   import { fromDateKey, minutesOfDay, todayKey, MINUTES_IN_DAY, type DateKey } from './plan-dates'
-  import { trackerIndex } from './plan-trackers'
+  import { trackerIndex, trackerForTask } from './plan-trackers'
   import { createActivity, openOccurrenceMenu, recordFromPlan } from './plan-actions'
+  import { allTasks, hasTasksOn, taskOccurrence, tasksOnDay, type PlanTask } from './plan-tasks'
+  import { refreshPlanToday } from './plan-task-store'
+  import { askWhatToPlan, backToToday, createTask, didntDo, finishTask, openTaskMenu } from './plan-task-actions'
+  import TaskCard from './task-card.svelte'
   import PlanDayStrip from './plan-day-strip.svelte'
   import PlanTimeline from './plan-timeline.svelte'
 
@@ -36,8 +40,24 @@
 
   const plan = $derived($PlanStore.plan)
   const index = $derived(trackerIndex($TrackerStore))
-  const occurrences = $derived(occurrencesOn(plan, selected))
-  const hasAny = $derived(Object.values(plan.activities || {}).some(isUsableActivity))
+  const activities = $derived(occurrencesOn(plan, selected))
+  // One-time tasks: the day's Anytime row (today: earlier open tasks first) and timed ones
+  const day = $derived(tasksOnDay(plan, selected, today))
+  const anytime = $derived([...day.overdue, ...day.anytime])
+  const occurrences = $derived([...activities, ...day.timed.map(taskOccurrence)])
+  const hasAny = $derived(Object.values(plan.activities || {}).some(isUsableActivity) || allTasks(plan).length > 0)
+  const trackables = $derived($TrackableStore.trackables)
+  const taskActions = {
+    open: (t: PlanTask, tracker?: any) => openTaskMenu(t, tracker, trackables, today),
+    done: (t: PlanTask, tracker?: any) => finishTask(t, tracker, trackables),
+    today: (t: PlanTask) => backToToday(t),
+    miss: (t: PlanTask, tracker?: any) => didntDo(t, tracker),
+  }
+  const addToPlan = (initial: { start?: number; duration?: number } = {}) =>
+    askWhatToPlan(
+      () => createActivity(selected, initial),
+      () => createTask(selected, initial)
+    )
   const isToday = $derived(selected === today)
   const use24 = $derived(!!$Prefs.use24hour)
   const selectedDate = $derived(fromDateKey(selected))
@@ -48,6 +68,7 @@
   const refreshClock = () => {
     const now = new Date()
     const key = todayKey(now)
+    refreshPlanToday(now)
     if (key !== today) {
       if (selected === today) selected = key
       today = key
@@ -78,7 +99,7 @@
     let at = start === 0 ? Math.max(0, start + minutes - 60) : start
     if (isToday && nowMinutes > at && nowMinutes < start + minutes) at = Math.ceil(nowMinutes / 15) * 15
     at = Math.min(MINUTES_IN_DAY - 5, Math.round(at / 5) * 5)
-    createActivity(selected, { start: at, duration: Math.max(5, Math.min(60, start + minutes - at)) })
+    addToPlan({ start: at, duration: Math.max(5, Math.min(60, start + minutes - at)) })
   }
 
   onMount(() => {
@@ -105,9 +126,9 @@
           clear
           icon
           className="plan-new-btn"
-          ariaLabel={Lang.t('plan.new-activity', 'Plan an activity')}
+          ariaLabel={Lang.t('plan.add-what', 'Add to Plan')}
           disabled={$PlanStore.status === 'error'}
-          on:click={() => createActivity(selected)}
+          on:click={() => addToPlan()}
         >
           <IonIcon icon={AddIcon} size={32} />
         </Button>
@@ -131,7 +152,7 @@
         {selected}
         {today}
         weekStarts={$Prefs.weekStarts}
-        planned={(d) => occurrencesOn(plan, d).length > 0}
+        planned={(d) => occurrencesOn(plan, d).length > 0 || hasTasksOn(plan, d)}
         onselect={select}
       />
     </div>
@@ -146,7 +167,7 @@
       </div>
     {:else if $PlanStore.status !== 'ready'}
       <div class="flex justify-center py-10"><Spinner size={32} delay={PAGE_LOADER_DELAY} /></div>
-    {:else if !occurrences.length}
+    {:else if !occurrences.length && !anytime.length}
       <!-- Nomie's empty state (components/empty), like Goals: the section's icon, a title,
            a line of text and a clear button -->
       {#if hasAny}
@@ -155,20 +176,43 @@
           title="{Lang.t('plan.nothing-on', 'Nothing planned for')} {selectedDate.toLocaleDateString(undefined, { weekday: 'long' })}"
           description={Lang.t('plan.free-day', 'The whole day is free.')}
         >
-          <Button on:click={() => createActivity(selected)} className="mt-2" clear primary>{Lang.t('plan.new-activity', 'Plan an activity')} →</Button>
+          <Button on:click={() => addToPlan()} className="mt-2" clear primary>{Lang.t('plan.add-something', 'Add to Plan')} →</Button>
         </Empty>
       {:else}
         <Empty
           icon={PlanOutline}
-          title={Lang.t('plan.empty-title', 'Plan your day with your trackers')}
-          description={Lang.t('plan.empty-text', 'Pick a tracker, a time and the days it repeats. Record it from here with the tracker’s usual input.')}
+          title={Lang.t('plan.empty-title', 'Plan your day')}
+          description={Lang.t('plan.empty-text-tasks', 'Tasks for one day, and your trackers on the days they repeat. Finish them from here: each becomes an entry in your timeline.')}
         >
-          <Button on:click={() => createActivity(selected)} className="mt-2" clear primary>{Lang.t('plan.new-activity', 'Plan an activity')} →</Button>
+          <Button on:click={() => addToPlan()} className="mt-2" clear primary>{Lang.t('plan.add-something', 'Add to Plan')} →</Button>
         </Empty>
       {/if}
     {:else}
+      {#if anytime.length}
+        <section class="plan-anytime" aria-label={Lang.t('plan.anytime', 'Anytime')}>
+          <h2 class="plan-anytime-title">{Lang.t('plan.anytime', 'Anytime')}</h2>
+          <div class="space-y-2">
+            {#each anytime as t (t.id)}
+              {@const tracker = trackerForTask(t, index)}
+              <TaskCard
+                task={t}
+                {tracker}
+                {today}
+                {use24}
+                saving={!!$PlanRecording[`task:${t.id}`]}
+                onopen={() => taskActions.open(t, tracker)}
+                ondone={() => taskActions.done(t, tracker)}
+                ontoday={() => taskActions.today(t)}
+                onmiss={() => taskActions.miss(t, tracker)}
+              />
+            {/each}
+          </div>
+        </section>
+      {/if}
       <PlanTimeline
         {occurrences}
+        {today}
+        {taskActions}
         {index}
         {isToday}
         {nowMinutes}
@@ -196,6 +240,12 @@
   .plan-empty {
     @apply mx-auto max-w-md text-center rounded-2xl p-6 mt-6;
     @apply bg-white dark:bg-gray-900 shadow-sm;
+  }
+  .plan-anytime {
+    @apply mb-4;
+  }
+  .plan-anytime-title {
+    @apply text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400 mb-2 ml-1;
   }
   .plan-body {
     @apply mx-auto w-full;

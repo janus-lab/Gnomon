@@ -531,7 +531,9 @@ html {
 .plan-daydot,
 .plan-segment,
 .nav-tab-chip,
-.scheme-choice {
+.scheme-choice,
+.task-act,
+.task-delay-btn {
   transition: transform 120ms ease, opacity 120ms ease;
 }
 .wk-btn:active:not(:disabled),
@@ -555,7 +557,9 @@ html {
 .plan-daydot:active:not(:disabled),
 .plan-segment:active:not(:disabled),
 .nav-tab-chip:active:not(:disabled),
-.scheme-choice:active:not(:disabled) {
+.scheme-choice:active:not(:disabled),
+.task-act:active:not(:disabled),
+.task-delay-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
 .wk-btn:disabled,
@@ -568,12 +572,14 @@ html {
 .ex-save:disabled,
 .plan-head-btn:disabled,
 .plan-primary-btn:disabled,
-.nav-tab-chip:disabled {
+.nav-tab-chip:disabled,
+.task-act:disabled {
   opacity: 0.5;
 }
 /* Rows of the header menus and the dialog buttons: a pressed row darkens a little */
 .menu-inline .menu-item:active,
-.alert-dialog-window .footer button:active {
+.alert-dialog-window .footer button:active,
+.task-card-body:active {
   background-color: rgba(var(--nomie-gray-500), 0.15);
 }
 .timeline-date-title:active {

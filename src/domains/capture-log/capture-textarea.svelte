@@ -18,7 +18,9 @@
   import { wait } from '../../utils/tick/tick'
 
   let textarea: any
-  let { value = $bindable(), id, class: classAttr = '', placeholder = '' } = $props<{ value?: string; id: string; class?: string; placeholder?: string }>()
+  // askValues false: choosing a tracker suggestion only inserts its tag (a task is planned
+  // before its value is known); the note box keeps asking for the value
+  let { value = $bindable(), id, class: classAttr = '', placeholder = '', askValues = true } = $props<{ value?: string; id: string; class?: string; placeholder?: string; askValues?: boolean }>()
   const emit = createEventDispatcher()
 </script>
 
@@ -32,7 +34,7 @@
     const trackable = tokenToTrackable(token, $TrackableStore.trackables)
 
     const cursorPos = evt.detail.cursor.end - 1 - tag.length
-    if (trackable.type == 'tracker') {
+    if (trackable.type == 'tracker' && askValues) {
       const inputValue = await getTrackerInputAsString({
         trackables: $TrackableStore.trackables,
         tracker: trackable.tracker,

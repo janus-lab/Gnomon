@@ -25,6 +25,7 @@
   import { Prefs } from '../../domains/preferences/Preferences'
   import { Device } from '../../store/device-store'
   import { RunningTimers } from '../tracker/TrackerStore'
+  import { OverdueTaskCount } from '../plan/plan-task-store'
   import { GoalScoreStore } from '../../domains/goals/GoalStore'
   import MenuOutline from '../../n-icons/MenuOutline.svelte'
   import PlanOutline from '../../n-icons/PlanOutline.svelte'
@@ -149,6 +150,10 @@
           <AppTab id="plan" className={page == 'plan' ? 'start-page' : ''} link="/plan" label={Lang.t('tabs.plan', 'Plan')}>
             <IonIcon className="inactive" icon={PlanOutline} />
             <IonIcon className="active" icon={PlanSolid} />
+            {#if $OverdueTaskCount}
+              <!-- Unfinished tasks from earlier days wait in Plan: a still dot (no animation) -->
+              <Dot size={8} className="absolute top-1 bg-red-500 ml-2 plan-overdue-dot" />
+            {/if}
           </AppTab>
         {/if}
 

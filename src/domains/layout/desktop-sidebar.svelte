@@ -34,6 +34,7 @@
   import SearchIcon from '../../n-icons/SearchIcon.svelte'
   import Dot from '../../components/dot/dot.svelte'
   import { RunningTimers } from '../tracker/TrackerStore'
+  import { OverdueTaskCount } from '../plan/plan-task-store'
 
   import { Prefs } from '../preferences/Preferences'
 
@@ -205,6 +206,8 @@
       >
         {#if item.path == '/' && $RunningTimers.length}
           <Dot size={8} className="absolute attention-pulse top-1 bg-red-500 ml-2" />
+        {:else if item.path == '/plan' && $OverdueTaskCount}
+          <Dot size={8} className="absolute top-1 bg-red-500 ml-2 plan-overdue-dot" />
         {/if}
 
         <IonIcon icon={item.icon} className="inactive" />

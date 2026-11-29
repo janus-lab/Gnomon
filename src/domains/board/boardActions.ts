@@ -27,6 +27,9 @@ import type { Dayjs } from 'dayjs'
 import { Device } from '../../store/device-store'
 import FilterCircleOutline from '../../n-icons/FilterCircleOutline.svelte'
 import RepeatOutline from '../../n-icons/RepeatOutline.svelte'
+import PlanOutline from '../../n-icons/PlanOutline.svelte'
+import { createTask } from '../plan/plan-task-actions'
+import { todayKey } from '../plan/plan-dates'
 import type { IPopMenuOptions } from '../../store/interact'
 import type { ITrackables } from '../trackable/trackable-utils'
 import { Interact } from '../../store/interact'
@@ -114,6 +117,20 @@ export const getAddContextButton = (board: UniboardType) => {
           type: 'context',
         })
       )
+    },
+  }
+}
+
+/**
+ * Button: Add New Task — a one-time task for today (Anytime), kept in Plan; you stay on
+ * Track and a toast confirms it. Tasks never show on Track.
+ */
+export const getAddTaskButton = () => {
+  return {
+    title: Lang.t('plan.new-task-menu', 'Add New Task'),
+    icon: PlanOutline,
+    click() {
+      createTask(todayKey(), {}, { fromTrack: true })
     },
   }
 }
@@ -491,6 +508,7 @@ export const getBoardAddOptions = (board: UniboardType, knownTrackables: ITracka
     getAddTrackerButton(board),
     getAddPersonButton(board),
     getAddContextButton(board),
+    getAddTaskButton(),
     getAddExistingButton(board, !hasTrackables), // disable if no trackables
     browseLibraryButton,
     newTabButton,

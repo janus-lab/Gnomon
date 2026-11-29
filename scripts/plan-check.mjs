@@ -218,6 +218,11 @@ check('after a restart the logs are still there (no duplicates)', (await allLogs
 
 // --- Plan an activity in a free slot through the editor ---
 await page.locator('.plan-free', { hasText: '4 h 30 min' }).click()
+// Round 11: free time and + ask what to add (a one-time Task or a repeating Activity)
+await page.waitForSelector('.pop-menu2', { timeout: 5000 })
+const asks = await page.$$eval('.pop-menu2 .pm2-button .title', (els) => els.map((e) => e.textContent.trim()))
+check('free time asks Task or Activity', JSON.stringify(asks) === JSON.stringify(['Task', 'Activity']), asks.join(','))
+await page.locator('.pop-menu2 .pm2-button', { hasText: 'Activity' }).click()
 await page.waitForSelector('.plan-editor', { timeout: 5000 })
 await page.locator('.plan-editor button', { hasText: 'Choose a tracker' }).click()
 await page.waitForTimeout(900)
@@ -253,6 +258,7 @@ if (mood) {
 
 // --- Editor screenshot (new) ---
 await page.locator('.plan-new-btn').click()
+await page.locator('.pop-menu2 .pm2-button', { hasText: 'Activity' }).click()
 await page.waitForSelector('.plan-editor')
 await page.waitForTimeout(400)
 await page.screenshot({ path: `${out}/editor-new.png` })

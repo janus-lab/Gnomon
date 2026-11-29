@@ -100,6 +100,9 @@
             <div class="right-text">{button.right}</div>
           {/if}
         </Button>
+      {:else if button.component}
+        <!-- A row with its own controls (e.g. Plan's Delay: 1 hour · 1 day · Custom) -->
+        <svelte:component this={button.component} {...button.componentProps || {}} onclose={() => dispatch('close')} />
       {/if}
     {/each}
   </List>

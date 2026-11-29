@@ -63,6 +63,7 @@
   import Setup from './domains/setup/setup.svelte'
   import { warmLocation } from './modules/locate/locate'
   import { everyWhileVisible } from './modules/clock/clock'
+  import { refreshPlanToday, startPlanTasks } from './domains/plan/plan-task-store'
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
   import { startLifecycle } from './modules/native/lifecycle'
   import { isNative } from './modules/native/native'
@@ -127,6 +128,7 @@
   // to the app checks at once, see onResume below)
   everyWhileVisible(() => {
     checkIfNewDay()
+    refreshPlanToday()
     // Check if the theme has Changed
     setDocParams()
   }, todayCheckPeriod)
@@ -264,11 +266,15 @@
     // Android app: automatic on-device snapshots and the start-up data check
     startSnapshotScheduler()
 
+    // One-time tasks: plan.json read once when idle (Plan tab dot); a deleted note reopens its task
+    startPlanTasks()
+
     // Save pending edits before the app goes to the background; refresh on return; back button
     refreshWallpaperColors()
     startLifecycle({
       onResume: () => {
         checkIfNewDay()
+        refreshPlanToday()
         setDocParams()
         // A current position for the first entry after coming back
         if (getRawPrefs().alwaysLocate) warmLocation()

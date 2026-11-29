@@ -9,10 +9,12 @@
    */
   import type TrackerClass from '../../modules/tracker/TrackerClass'
   import PlanCard from './plan-card.svelte'
+  import TaskCard from './task-card.svelte'
+  import type { PlanTask } from './plan-tasks'
   import { layoutDay } from './plan-layout'
   import { formatDuration, formatTime, MINUTES_IN_DAY } from './plan-dates'
   import type { PlanOccurrence } from './plan-schedule'
-  import { resolveTracker, type TrackerIndex } from './plan-trackers'
+  import { resolveTracker, trackerForTask, type TrackerIndex } from './plan-trackers'
 
   let {
     occurrences,
@@ -24,6 +26,8 @@
     onopen,
     onrecord,
     onfree,
+    today = '',
+    taskActions = undefined,
     nowLine = $bindable(),
   } = $props<{
     occurrences: Array<PlanOccurrence>
@@ -35,12 +39,15 @@
     onopen: (occ: PlanOccurrence, tracker: TrackerClass | undefined) => void
     onrecord: (occ: PlanOccurrence, tracker: TrackerClass | undefined) => void
     onfree: (start: number, minutes: number) => void
+    today?: string
+    /** Timed one-time tasks (items whose occ.task is set): their card's actions */
+    taskActions?: { open: (t: PlanTask, tracker?: TrackerClass) => void; done: (t: PlanTask, tracker?: TrackerClass) => void; today: (t: PlanTask) => void; miss: (t: PlanTask, tracker?: TrackerClass) => void }
     nowLine?: HTMLElement
   }>()
 
   const GUTTER = 54
   const layout = $derived(layoutDay(occurrences))
-  const trackers = $derived(new Map(occurrences.map((o) => [o.key, resolveTracker(o, index)])))
+  const trackers = $derived(new Map(occurrences.map((o) => [o.key, (o as any).task ? trackerForTask((o as any).task, index) : resolveTracker(o, index)])))
 
   // One label per distinct start time, skipping labels that would touch the previous one
   const labels = $derived.by(() => {
@@ -90,19 +97,36 @@
       class="plan-item"
       style="top:{item.top + 2}px; height:{item.height}px; left:calc(var(--gutter) + (100% - var(--gutter)) * {item.lane / item.lanes}); width:calc((100% - var(--gutter)) / {item.lanes} - 4px)"
     >
-      <PlanCard
-        occ={item.occ}
-        {tracker}
-        height={item.height}
-        compact={item.lanes >= 2}
-        narrow={item.lanes >= 3}
-        {isToday}
-        {use24}
-        {nowMinutes}
-        saving={!!recording[item.occ.key]}
-        onopen={() => onopen(item.occ, tracker)}
-        onrecord={() => onrecord(item.occ, tracker)}
-      />
+      {#if (item.occ as any).task && taskActions}
+        {@const t = (item.occ as any).task}
+        <TaskCard
+          task={t}
+          {tracker}
+          {today}
+          {use24}
+          height={item.height}
+          compact={item.lanes >= 2}
+          saving={!!recording[item.occ.key]}
+          onopen={() => taskActions.open(t, tracker)}
+          ondone={() => taskActions.done(t, tracker)}
+          ontoday={() => taskActions.today(t)}
+          onmiss={() => taskActions.miss(t, tracker)}
+        />
+      {:else}
+        <PlanCard
+          occ={item.occ}
+          {tracker}
+          height={item.height}
+          compact={item.lanes >= 2}
+          narrow={item.lanes >= 3}
+          {isToday}
+          {use24}
+          {nowMinutes}
+          saving={!!recording[item.occ.key]}
+          onopen={() => onopen(item.occ, tracker)}
+          onrecord={() => onrecord(item.occ, tracker)}
+        />
+      {/if}
     </div>
   {/each}
 

@@ -27,3 +27,16 @@ export const resolveTracker = (ref: { trackerId?: string; trackerTag: string }, 
   }
   return index.byTag[ref.trackerTag] || undefined
 }
+
+/**
+ * The tracker a task shows: a tracker task's own tracker; a text task's first #tracker
+ * in its text (its emoji and colour only). Nothing is copied into the task.
+ */
+export const trackerForTask = (task: { text?: string; trackerId?: string; trackerTag?: string }, index: TrackerIndex): TrackerClass | undefined => {
+  if (task.text && task.text.trim()) {
+    const m = task.text.match(/(?:^|\s)#([^\s(),.!?]+)/)
+    return m ? index.byTag[m[1]] || undefined : undefined
+  }
+  if (task.trackerTag) return resolveTracker({ trackerId: task.trackerId, trackerTag: task.trackerTag }, index)
+  return undefined
+}

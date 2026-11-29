@@ -151,7 +151,16 @@ await page.evaluate(async () => {
     { id: 'g3', tag: '#mood', duration: 'week', target: 5, comparison: 'gte', usedailyaverage: true },
   ])
   const A = (id, tag, start, duration) => ({ id, trackerId: trackers[tag].id, trackerTag: tag, start, duration, days: 127, from: '2026-01-01', created: 1, updated: 1 })
-  await window.NStorage.put('plan.json', { schema: 1, activities: { a1: A('a1', 'coffee', 7 * 60, 10), a2: A('a2', 'focus', 9 * 60, 120), a3: A('a3', 'lunch', 13 * 60, 45), a4: A('a4', 'curls', 18 * 60, 30) } })
+  // One-time tasks (round 11): overdue from yesterday, Anytime today, timed today, done today
+  const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const T = (id, text, on, extra = {}) => ({ id, text, on, created: 1, updated: 1, ...extra })
+  const tasks = {
+    k1: T('k1', 'Call @mom about Sunday +family', key(now - day), { delays: 2 }),
+    k2: T('k2', 'Buy batteries', key(now)),
+    k3: T('k3', 'Dentist checkup ^health', key(now), { start: 15 * 60, duration: 60 }),
+    k4: T('k4', 'Water the plants #water', key(now), { result: { kind: 'done', at: now - 3600000, logId: 'x' } }),
+  }
+  await window.NStorage.put('plan.json', { schema: 1, activities: { a1: A('a1', 'coffee', 7 * 60, 10), a2: A('a2', 'focus', 9 * 60, 120), a3: A('a3', 'lunch', 13 * 60, 45), a4: A('a4', 'curls', 18 * 60, 30) }, tasks })
   await window.NStorage.put('exercise.json', {
     schema: 1,
     sessions: {},
@@ -324,6 +333,11 @@ const states = [
   ['dash-widget-menu', async () => { await go('/dashboard'); await page.waitForTimeout(1200); await tap(page.locator('.widget .widget-header button, .dashboard-widget button').first()) }],
   ['goals', async () => go('/goals')],
   ['plan', async () => go('/plan')],
+  ['plan-add-what', async () => { await go('/plan'); await tap(page.locator('.plan-new-btn')) }],
+  ['task-editor', async () => { await go('/plan'); await tap(page.locator('.plan-new-btn')); await tap(page.locator('.pop-menu2 .pm2-button', { hasText: 'Task' }), 1200) }],
+  ['task-menu', async () => { await go('/plan'); await tap(page.locator('.task-card[data-task-id="k2"] .task-card-body')) }],
+  ['task-menu-overdue', async () => { await go('/plan'); await tap(page.locator('.task-card[data-task-id="k1"] .task-card-body')) }],
+  ['track-add-task', async () => { await go('/track'); await tap(page.locator('#add-menu-button-button')); await tap(page.getByText('Add New Task', { exact: true }), 1200) }],
   ['workout', async () => go('/workout')],
   ['routine-editor', async () => { await go('/workout'); await tap(page.locator('[data-routine-new]'), 1200) }],
   ['more', async () => { await go('/track'); await tap(page.locator('#app-tabs .tab-wrap').last(), 1200) }],
