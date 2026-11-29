@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * Plan speed in headless Chromium (desktop numbers, not a phone):
- *   node scripts/profile-plan.mjs <distDir> [--activities 60] [--tasks 120] [--runs 3] [--throttle 4]
+ *   node scripts/profile-plan.mjs <distDir> [--activities 60] [--tasks 120] [--history 0] [--runs 3] [--throttle 4]
+ * --history N adds N finished tasks on the days before (years of use: they stay in
+ * plan.json), and measures a Done tap on an open task (tap → card shows done).
  *
  * Seeds a plan with repeating activities and one-time tasks spread over two weeks
  * (a build without tasks ignores them), then measures: tap on Plan's tab → cards
@@ -19,6 +21,7 @@ const nopt = (n, d) => (args.indexOf(`--${n}`) > -1 ? Number(args[args.indexOf(`
 const ACTIVITIES = nopt('activities', 60)
 const TASKS = nopt('tasks', 120)
 const RUNS = nopt('runs', 3)
+const HISTORY = nopt('history', 0)
 const THROTTLE = nopt('throttle', 4)
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }
@@ -36,6 +39,7 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]
 const browser = await chromium.launch()
 const opens = []
 const switches = []
+const dones = []
 for (let run = 0; run < RUNS; run++) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true, timezoneId: 'Europe/Athens' })
   await context.addInitScript((p) => {
@@ -50,7 +54,7 @@ for (let run = 0; run < RUNS; run++) {
   }
   await page.goto(origin)
   await boot()
-  await page.evaluate(async ({ activities, tasks }) => {
+  await page.evaluate(async ({ activities, tasks, history }) => {
     const trackers = {}
     for (let i = 0; i < 12; i++) trackers[`t${i}`] = { id: `id-t${i}`, tag: `t${i}`, label: `Tracker ${i}`, type: 'tick', color: '#2b8ac9', emoji: '✅' }
     await window.NStorage.put('trackers.json', trackers)
@@ -65,8 +69,12 @@ for (let run = 0; run < RUNS; run++) {
     for (let i = 0; i < tasks; i++) {
       plan.tasks[`k${i}`] = { id: `k${i}`, text: `Task ${i} #t${i % 12} @anna`, on: day(i % 14), created: i, updated: i, ...(i % 3 === 0 ? { start: (i * 37) % 1380, duration: 30 } : {}) }
     }
+    for (let i = 0; i < history; i++) {
+      plan.tasks[`h${i}`] = { id: `h${i}`, text: `Old task ${i} #t${i % 12} with @anna`, on: day(6 - Math.floor(i / 5)), created: i, updated: i, result: { kind: i % 7 ? 'done' : 'missed', at: 1700000000000 + i, logId: `log-h${i}` } }
+    }
+    plan.tasks.tapme = { id: 'tapme', text: 'Tap me', on: '2026-12-03', created: 1e9, updated: 1e9 }
     await window.NStorage.put('plan.json', plan)
-  }, { activities: ACTIVITIES, tasks: TASKS })
+  }, { activities: ACTIVITIES, tasks: TASKS, history: HISTORY })
   await page.reload()
   await boot()
   const cdp = await context.newCDPSession(page)
@@ -82,8 +90,15 @@ for (let run = 0; run < RUNS; run++) {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     switches.push(Date.now() - s)
   }
+  await page.locator('.plan-strip-day.today').click()
+  await page.waitForTimeout(300)
+  const d0 = Date.now()
+  await page.locator('.task-card[data-task-id="tapme"] .task-done').click()
+  await page.waitForSelector('.task-card[data-task-id="tapme"][data-task-state="done"]', { timeout: 20000 })
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  dones.push(Date.now() - d0)
   await context.close()
 }
 await browser.close()
 server.close()
-console.log(JSON.stringify({ dist: path.basename(dist), activities: ACTIVITIES, tasks: TASKS, throttle: THROTTLE, openMs: opens, openMedian: median(opens), switchMedian: median(switches), switchMax: Math.max(...switches) }))
+console.log(JSON.stringify({ dist: path.basename(dist), activities: ACTIVITIES, tasks: TASKS, history: HISTORY, throttle: THROTTLE, doneMs: dones, doneMedian: dones.length ? median(dones) : null, openMs: opens, openMedian: median(opens), switchMedian: median(switches), switchMax: Math.max(...switches) }))

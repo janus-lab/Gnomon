@@ -97,7 +97,7 @@ await page.evaluate(async ({ trackers }) => {
   await window.NStorage.put('trackers.json', trackers)
   await window.NStorage.put('pointers.json', [
     { tag: 'healthcheck', label: 'healthcheck', reminder: true, reminderdate: '2026-12-10', description: 'yearly' },
-    { tag: 'gifts', label: 'gifts', reminder: false, description: '' },
+    { tag: 'gifts', label: 'gifts', reminder: false, description: '', emoji: '🎁', color: '#e74c3c' },
   ])
   await window.NStorage.put('plan.json', {
     schema: 1,
@@ -137,6 +137,8 @@ check('from Track: you stay on Track', new URL(page.url()).pathname === '/track'
 const toast1 = await page.locator('.toast').allTextContents()
 check('from Track: a toast confirms it', toast1.some((t) => /Task added: Call @mom/.test(t)), toast1.join(' | '))
 check('tasks never show on Track', (await page.locator('.task-card').count()) === 0)
+const RANDOM_EMOJIS = ['😂', '❤️', '🥳', '🍦', '🌞', '🍹', '🎱', '😎', '🥫', '🍲', '🍩', '🐕', '🌵', '📗', '🏈', '🌸']
+check('a new task starts with a random emoji and colour, like a new tracker', RANDOM_EMOJIS.includes(call?.emoji) && /^#|^rgb/.test(call?.color || ''), `${call?.emoji} ${call?.color}`)
 
 // --- Plan: + asks; add a timed task ---
 await page.locator('#app-tabs .tab-plan a').click()
@@ -158,6 +160,74 @@ check('the timed task is on the timeline', (await page.locator(`.plan-timeline $
 const anytimeIds = await page.$$eval('.plan-anytime .task-card', (els) => els.map((e) => e.dataset.taskId))
 check('today\'s Anytime row: the earlier open task first, then today\'s', JSON.stringify(anytimeIds) === JSON.stringify(['old', call?.id]), anytimeIds.join(','))
 await page.screenshot({ path: `${out}/plan-today.png`, fullPage: true })
+
+// --- Round 12: a task's look; nothing on the left looks like a checkbox ---
+const lefts = await page.$$eval('.plan-anytime .task-card .task-card-body', (els) => els.map((e) => ({ first: e.firstElementChild?.className || '', text: e.firstElementChild?.textContent?.trim() || '' })))
+check('every task card starts with an avatar (no empty ring)', lefts.length > 0 && lefts.every((l) => /n-avatar/.test(l.first)) && (await page.locator('.task-dot').count()) === 0, JSON.stringify(lefts))
+const callLeft = await card(call.id).locator('.task-card-body > .n-avatar').textContent()
+check("the card shows the task's emoji", callLeft.trim() === call.emoji, callLeft)
+const openEditor = async (id) => {
+  await card(id).locator('.task-card-body').click()
+  await page.waitForSelector('.pop-menu2')
+  await menuButton('Edit…').click()
+  await page.waitForSelector('.task-editor .task-look')
+  await page.waitForTimeout(300)
+}
+const closeVisuals = () => page.evaluate(() => document.getElementById('visualizer-btn-group').closest('header').querySelector('button').click())
+await openEditor(call.id)
+await page.screenshot({ path: `${out}/editor-look.png` })
+await page.locator('.task-editor .task-look').click()
+await page.waitForSelector('#visualizer-btn-group')
+await page.waitForTimeout(500)
+const tabs = await page.$$eval('#visualizer-btn-group button', (els) => els.map((e) => e.textContent.trim()))
+check('the picker is the tracker one, with Emoji and Color (no Image for tasks)', JSON.stringify(tabs) === JSON.stringify(['Emoji', 'Color']), tabs.join(','))
+const pick = page.locator('.grid.grid-cols-8 > button').nth(5)
+const picked = (await pick.textContent()).trim()
+await pick.click()
+await page.waitForTimeout(300)
+await page.screenshot({ path: `${out}/emoji-picker.png` })
+await closeVisuals()
+await page.waitForTimeout(400)
+await page.locator('.task-editor button', { hasText: /^\s*Save\s*$/ }).click()
+await page.waitForTimeout(900)
+let callLook = await taskBy('Call @mom')
+check('a picked emoji is stored with the task (and shown)', callLook.emoji === picked && (await card(call.id).locator('.task-card-body > .n-avatar').textContent()).trim() === picked, `${picked} → ${callLook.emoji}`)
+await openEditor(call.id)
+await page.locator('.task-editor .task-look').click()
+await page.waitForSelector('#visualizer-btn-group')
+await page.waitForTimeout(400)
+await page.locator('section[aria-label="Preview"] .n-avatar').click()
+await page.waitForSelector('input[title="input value"]')
+await page.locator('input[title="input value"]').fill('🏃‍♀️💪')
+await page.locator('input[title="input value"]').press('Enter')
+await page.waitForTimeout(500)
+await closeVisuals()
+await page.waitForTimeout(400)
+await page.locator('.task-editor button', { hasText: /^\s*Save\s*$/ }).click()
+await page.waitForTimeout(900)
+callLook = await taskBy('Call @mom')
+check('typed emojis (tap the preview) are kept, as for trackers', callLook.emoji === '🏃‍♀️💪', callLook.emoji)
+check('changing the look changed nothing else of the task', callLook.text === call.text && callLook.on === call.on && !callLook.result, JSON.stringify(callLook))
+
+// --- Round 12: the strip's arrows go to the next / previous day across the week ---
+const selectedLabel = () => page.locator('.plan-strip-day.selected').getAttribute('aria-label')
+await page.locator('.plan-strip-day[aria-label^="Sunday"]').click()
+await page.waitForTimeout(300)
+await page.locator('.plan-strip-arrow[aria-label="Next week"]').click()
+await page.waitForTimeout(300)
+const afterNext = await selectedLabel()
+await page.locator('.plan-strip-arrow[aria-label="Previous week"]').click()
+await page.waitForTimeout(300)
+const afterPrev = await selectedLabel()
+check('Sunday → is Monday (the next day), ← from Monday is Sunday again', /^Monday, December 7/.test(afterNext) && /^Sunday, December 6/.test(afterPrev), `${afterNext} / ${afterPrev}`)
+await page.locator('.plan-strip-day[aria-label^="Wednesday"]').click()
+await page.waitForTimeout(300)
+await page.locator('.plan-strip-arrow[aria-label="Previous week"]').click()
+await page.waitForTimeout(300)
+const fromWed = await selectedLabel()
+check('from the middle of a week ← opens the previous week on its last day', /^Sunday, November 29/.test(fromWed), fromWed)
+await page.locator('.plan-today-btn', { hasText: 'Today' }).click()
+await page.waitForTimeout(500)
 
 // --- Done → note; Undo → open again ---
 const before = (await allLogs()).length
@@ -342,7 +412,8 @@ await page.locator('.task-editor textarea').fill('^gifts for Anna')
 await page.locator('.task-editor .plan-chip', { hasText: 'Tomorrow' }).click()
 await page.locator('.task-editor button', { hasText: /^\s*Save\s*$/ }).click()
 await page.waitForTimeout(900)
-check('the pointer task is stored (for tomorrow)', (await tasks()).find((t) => t.text === '^gifts for Anna')?.on === '2026-12-04')
+const giftsTask = (await tasks()).find((t) => t.text === '^gifts for Anna')
+check('the pointer task is stored (for tomorrow), with the pointer\'s emoji and colour', giftsTask?.on === '2026-12-04' && giftsTask?.emoji === '🎁' && giftsTask?.color === '#e74c3c', JSON.stringify(giftsTask || {}))
 await page.goto(`${origin}/track`)
 await boot()
 await page.locator('#app-tabs .tab-plan a').click()

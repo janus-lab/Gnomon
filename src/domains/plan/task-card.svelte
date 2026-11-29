@@ -96,11 +96,12 @@
   <button type="button" class="task-card-body" onclick={onopen} aria-label="{title}, {meta}{status ? `, ${status}` : ''}">
     {#if !compact}
       {#if ownLook}
-        <Avatar size={30} emoji={task.emoji} label={title} color={task.color} className="flex-shrink-0" />
+        <Avatar size={30} emoji={task.emoji} label={title} className="flex-shrink-0" />
       {:else if tracker}
         <Avatar size={30} emoji={tracker.emoji} src={tracker.avatar} label={tracker.label} color={tracker.color} className="flex-shrink-0" />
       {:else}
-        <Avatar size={30} label={(task.text || '').replace(/[#@+^]/g, '') || '?'} color={task.color || 'rgb(var(--nomie-primary-500))'} className="flex-shrink-0" />
+        <!-- primary-700: white initials stay readable (4.5:1) in Light and Dark -->
+        <Avatar size={30} label={(task.text || '').replace(/[#@+^]/g, '') || '?'} color={task.color || 'rgb(var(--nomie-primary-700))'} className="flex-shrink-0" />
       {/if}
     {/if}
     <span class="min-w-0 flex-grow text-left">

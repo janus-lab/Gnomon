@@ -171,7 +171,7 @@
               onclick={chooseLook}
               aria-label={Lang.t('plan.task-look', 'Emoji and colour')}
             >
-              <Avatar size={40} {emoji} label={text.trim() || '?'} color={color || undefined} />
+              <Avatar size={40} {emoji} label={text.trim().replace(/[#@+^]/g, '') || '?'} color={emoji ? undefined : color || 'rgb(var(--nomie-primary-700))'} />
             </button>
             <div class="plan-field task-text-field flex-grow min-w-0">
               <CaptureTextarea id={textId} bind:value={text} askValues={false} placeholder={Lang.t('plan.task-placeholder', 'What is there to do? #tracker @person +context ^pointer')} class="task-textarea" />
