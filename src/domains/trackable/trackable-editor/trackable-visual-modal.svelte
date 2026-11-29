@@ -25,7 +25,8 @@
   import { base } from '../../../modules/colors/colors'
   import type { Trackable } from '../Trackable.class'
 
-  const { id, trackable, onComplete } = $props<{ id: string, trackable: Trackable, onComplete: Function }>()
+  // image: false hides the Image tab (one-time tasks: an image would be copied into plan.json)
+  const { id, trackable, onComplete, image = true } = $props<{ id: string, trackable: Trackable, onComplete: Function, image?: boolean }>()
 
   let emojiOrColor: 'color' | 'emoji' | 'image' = $state('emoji')
 
@@ -43,9 +44,12 @@
 
   // Nomie's own prompt (the browser's prompt() showed an unstyled system dialog)
   const manualEmoji = async () => {
-    const multiEmoji = await Interact.prompt('Emoji', 'Want multiple emojis? Type or paste them here.', { value: trackable.emoji })
+    const multiEmoji = await Interact.prompt('Emoji', 'Want multiple emojis? Type or paste them here.', { value: emoji || trackable.emoji })
     if (multiEmoji) {
       trackable.emoji = multiEmoji
+      // the preview and the result read this state (the prop is not reactive, so
+      // changing it alone did nothing: typed emojis were lost)
+      emoji = multiEmoji
     }
   }
 
@@ -107,13 +111,17 @@
               emojiOrColor = 'color'
             },
           },
-          {
-            label: 'Image',
-            active: emojiOrColor === 'image',
-            click() {
-              emojiOrColor = 'image'
-            },
-          },
+          ...(image
+            ? [
+                {
+                  label: 'Image',
+                  active: emojiOrColor === 'image',
+                  click() {
+                    emojiOrColor = 'image'
+                  },
+                },
+              ]
+            : []),
         ]}
       />
       <div slot="right" />

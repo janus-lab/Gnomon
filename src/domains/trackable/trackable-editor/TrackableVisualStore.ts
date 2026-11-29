@@ -16,13 +16,14 @@ export const closeTrackableVisuals = () => {
   TrackableVisualStore.update((s) => undefined)
 }
 
-export const openTrackableVisuals = async (trackable: Trackable): Promise<TrackableVisualType | undefined> => {
+export const openTrackableVisuals = async (trackable: Trackable, options: { image?: boolean } = {}): Promise<TrackableVisualType | undefined> => {
   return new Promise((resolve) => {
     openModal({
       id: `trackable-visual-${encodeURIComponent(trackable.tag)}`,
       component: TrackableVisualModal,
       componentProps: {
         trackable,
+        image: options.image !== false,
         onComplete(res: TrackableVisualType) {
           resolve(res)
         },

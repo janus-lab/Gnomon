@@ -26,7 +26,9 @@
   let moving = $state(false)
   const pointerTag = $derived(`${trackable.ptr?.tag || ''}`.replace(/^\^+/, ''))
 
-  const planTask = () => createTask(todayKey(), { text: `^${pointerTag} ` })
+  // A task about this pointer starts with its emoji and colour
+  const look = () => ({ ...(trackable.emoji ? { emoji: trackable.emoji } : {}), ...(trackable.color ? { color: trackable.color } : {}) })
+  const planTask = () => createTask(todayKey(), { text: `^${pointerTag} `, ...look() })
 
   const reminderDay = () => {
     const d: any = trackable.ptr.reminderdate
@@ -43,7 +45,7 @@
     let taskId = ''
     try {
       await updatePlan((plan) => {
-        const r = addTask(plan, { text: `^${pointerTag}`, on })
+        const r = addTask(plan, { text: `^${pointerTag}`, on, ...look() })
         taskId = r.id
         return r.plan
       })

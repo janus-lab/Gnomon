@@ -9,6 +9,9 @@
    * - overdue (open, from an earlier day): red outline and "from Thu", with Today and ✗;
    * - finished: muted, ✓ (done) or ✗ (didn't do).
    * The rest of the card opens the task's menu.
+   * Its look: a text task's own emoji and colour (chosen like a tracker's); without one,
+   * the first #tracker's in its text, else its initials, as Nomie shows a tracker
+   * without an emoji. Nothing on the left looks like a button (round = Done, right).
    */
   import type TrackerClass from '../../modules/tracker/TrackerClass'
   import Avatar from '../../components/avatar/avatar.svelte'
@@ -45,7 +48,8 @@
 
   const trackerTask = $derived(isTrackerTask(task))
   const state = $derived(task.result ? task.result.kind : task.on < today ? 'overdue' : 'open')
-  const color = $derived(tracker?.color || 'rgb(var(--nomie-primary-500))')
+  const ownLook = $derived(!isTrackerTask(task) && !!task.emoji)
+  const color = $derived((!isTrackerTask(task) && task.color) || tracker?.color || 'rgb(var(--nomie-primary-500))')
   const title = $derived(trackerTask ? tracker?.label || `#${task.trackerTag}` : task.text || '')
   const words = $derived(trackerTask ? [] : tokenizeLite(task.text || ''))
 
@@ -91,10 +95,12 @@
 >
   <button type="button" class="task-card-body" onclick={onopen} aria-label="{title}, {meta}{status ? `, ${status}` : ''}">
     {#if !compact}
-      {#if tracker}
+      {#if ownLook}
+        <Avatar size={30} emoji={task.emoji} label={title} color={task.color} className="flex-shrink-0" />
+      {:else if tracker}
         <Avatar size={30} emoji={tracker.emoji} src={tracker.avatar} label={tracker.label} color={tracker.color} className="flex-shrink-0" />
       {:else}
-        <span class="task-dot" aria-hidden="true"></span>
+        <Avatar size={30} label={(task.text || '').replace(/[#@+^]/g, '') || '?'} color={task.color || 'rgb(var(--nomie-primary-500))'} className="flex-shrink-0" />
       {/if}
     {/if}
     <span class="min-w-0 flex-grow text-left">
@@ -184,13 +190,6 @@
   }
   .task-card.timed .task-card-body {
     @apply items-start;
-  }
-  .task-dot {
-    @apply flex-shrink-0 rounded-full border-2;
-    width: 22px;
-    height: 22px;
-    margin: 4px;
-    border-color: var(--task-color);
   }
   .task-card-title {
     @apply block font-semibold leading-tight text-gray-900 dark:text-white line-clamp-2;

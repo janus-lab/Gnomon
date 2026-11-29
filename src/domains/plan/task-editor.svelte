@@ -9,6 +9,9 @@
    *   Or "Record with a tracker…": the tracker's own input when it is done.
    * - Day: Today, Tomorrow or a date. Time: Anytime (default) or a time and duration.
    * - Edit: "Delete task" at the bottom (no record in the timeline).
+   * - Look (text tasks): the square next to the text opens Nomie's emoji and colour picker,
+   *   as in a tracker's editor; a new task starts with a random emoji and colour, as a new
+   *   tracker does (from a pointer: the pointer's).
    */
   import { onMount } from 'svelte'
   import BackdropModal from '../../components/backdrop/backdrop-modal.svelte'
@@ -21,6 +24,9 @@
   import { Prefs } from '../preferences/Preferences'
   import { TrackerStore } from '../tracker/TrackerStore'
   import { selectTrackable } from '../trackable/trackable-selector/TrackableSelectorStore'
+  import { openTrackableVisuals } from '../trackable/trackable-editor/TrackableVisualStore'
+  import { randomEmoji } from '../tracker/editor/TrackerEditorStore'
+  import { randomColor } from '../../modules/colors/colors'
   import { MIN_DURATION, MAX_DURATION, type PlanTrackerRef } from './plan-schedule'
   import { addDays, formatDuration, formatTime, isDateKey, parseTime, toTimeInput, todayKey, MINUTES_IN_DAY, type DateKey } from './plan-dates'
   import { resolveTracker, trackerIndex } from './plan-trackers'
@@ -40,6 +46,8 @@
   let timed: boolean = $state(Number.isFinite(init.start))
   let start: number = $state(Number.isFinite(init.start) ? (init.start as number) : nextQuarter())
   let duration: number = $state(init.duration || DEFAULT_TASK_DURATION)
+  let emoji: string = $state(init.emoji ?? (payload.mode === 'create' ? randomEmoji() : ''))
+  let color: string = $state(init.color ?? (payload.mode === 'create' ? randomColor() : ''))
   let saving = $state(false)
   let error: string | undefined = $state(undefined)
 
@@ -57,7 +65,7 @@
     payload.mode === 'create' ? Lang.t('plan.new-task', 'New Task') : payload.mode === 'edit' ? Lang.t('plan.edit-task', 'Edit Task') : Lang.t('plan.delay-to', 'Delay to…')
   )
   const values = (): TaskInput => ({
-    ...(tracker && !text.trim() ? { tracker } : { text }),
+    ...(tracker && !text.trim() ? { tracker } : { text, emoji, color }),
     on,
     ...(timed ? { start, duration } : {}),
   })
@@ -70,6 +78,14 @@
       error = undefined
     }
   }
+  async function chooseLook() {
+    const visuals = await openTrackableVisuals({ tag: `task-${textId}`, label: text.trim() || '?', emoji, color } as any, { image: false })
+    if (visuals) {
+      if (visuals.emoji) emoji = visuals.emoji
+      if (visuals.color) color = visuals.color
+    }
+  }
+
   function useText() {
     tracker = undefined
     setTimeout(() => document.getElementById(textId)?.focus(), 50)
@@ -147,8 +163,19 @@
           </button>
           <button type="button" class="task-link mt-2" onclick={useText}>{Lang.t('plan.write-instead', 'Write it instead')}</button>
         {:else}
-          <div class="plan-field task-text-field">
-            <CaptureTextarea id={textId} bind:value={text} askValues={false} placeholder={Lang.t('plan.task-placeholder', 'What is there to do? #tracker @person +context ^pointer')} class="task-textarea" />
+          <div class="flex items-start space-x-3">
+            <button
+              type="button"
+              class="task-look stiff"
+              style={color ? `background-color:${color} !important;` : ''}
+              onclick={chooseLook}
+              aria-label={Lang.t('plan.task-look', 'Emoji and colour')}
+            >
+              <Avatar size={40} {emoji} label={text.trim() || '?'} color={color || undefined} />
+            </button>
+            <div class="plan-field task-text-field flex-grow min-w-0">
+              <CaptureTextarea id={textId} bind:value={text} askValues={false} placeholder={Lang.t('plan.task-placeholder', 'What is there to do? #tracker @person +context ^pointer')} class="task-textarea" />
+            </div>
           </div>
           <button type="button" class="task-link mt-2" onclick={chooseTracker}>{Lang.t('plan.with-tracker', 'Record with a tracker instead…')}</button>
         {/if}
@@ -217,6 +244,16 @@
 <style global lang="postcss">
   .task-editor .task-text-field {
     @apply py-1;
+  }
+  /* The tracker editor's visuals square (trackable-editor-modal), at the text field's size */
+  .task-editor .task-look {
+    @apply bg-primary-500 flex items-center justify-center flex-shrink-0 shadow-sm;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 33%;
+  }
+  .task-editor .task-look:active {
+    opacity: 0.7;
   }
   .task-editor .task-textarea {
     @apply w-full bg-transparent outline-none text-base text-gray-900 dark:text-white;
