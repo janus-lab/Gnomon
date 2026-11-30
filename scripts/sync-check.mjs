@@ -22,9 +22,26 @@ const outArg = process.argv.indexOf('--out')
 const OUT = outArg > -1 ? process.argv[outArg + 1] : undefined
 if (OUT) fs.mkdirSync(OUT, { recursive: true })
 const dist = path.resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'dist')
+// --relay <https://…>: run against a deployed relay that serves the web version itself (its own
+// app files are used; <distDir> is ignored). The test group is deleted afterwards.
+const remoteArg = process.argv.indexOf('--relay')
+const REMOTE = remoteArg > -1 ? process.argv[remoteArg + 1].replace(/\/+$/, '') : null
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomie-sync-check-'))
-const relay = await startRelay({ data: dataDir, port: 0, host: '127.0.0.1', web: dist, quiet: true })
+const relay = REMOTE ? { url: REMOTE, close: async () => undefined } : await startRelay({ data: dataDir, port: 0, host: '127.0.0.1', web: dist, quiet: true })
 const origin = relay.url
+
+/** The group's id and token from a stored sync/config (the app's own derivation, HKDF-SHA256) */
+const groupOf = async (secretB64) => {
+  const secret = Buffer.from(secretB64.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits'])
+  const bits = async (info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode('nomie-sync-v1'), info: new TextEncoder().encode(info) }, base, n))
+  const g = await bits('group', 128)
+  let out = '', acc = 0, nb = 0
+  for (const b of g) { acc = (acc << 8) | b; nb += 8; while (nb >= 5) { out += 'abcdefghijklmnopqrstuvwxyz234567'[(acc >> (nb - 5)) & 31]; nb -= 5 } acc &= (1 << nb) - 1 }
+  if (nb) out += 'abcdefghijklmnopqrstuvwxyz234567'[(acc << (5 - nb)) & 31]
+  return { groupId: out, token: Buffer.from(await bits('token', 256)).toString('base64url') }
+}
+let cleanup = null
 
 const prefs = { storageType: 'local', onboarded: true, alwaysLocate: false, theme: 'light', startPage: 'track', language: 'en-us', hideBackupMessage: true, backupDays: -1, backupNoticeDiscarded: true, weekStarts: 'monday', use24hour: true }
 const results = []
@@ -180,6 +197,7 @@ try {
   check('set up: everything uploaded ("Up to date")', upToDate)
   const config = await phone.get('sync/config')
   check('set up: the secret is stored under sync/ (never in backups)', !!config?.secret && config.relayUrl === origin)
+  if (REMOTE && config?.secret) cleanup = await groupOf(config.secret)
   await phone.shot('on')
   await clickText(phone, 'Add a device')
   await phone.page.waitForSelector('[data-sync-code]', { timeout: 10000 })
@@ -187,8 +205,8 @@ try {
   check('add a device: a pairing code and a QR code', /^[0-9A-Z]{5}(-[0-9A-Z]{5}){3}-[0-9A-Z]{6}$/.test(code) && (await phone.page.locator('[data-sync-qr] svg').count()) === 1, code)
   await phone.shot('pair')
   // The relay holds only ciphertext
-  const stored = fs.readdirSync(dataDir).flatMap((g) => fs.readdirSync(path.join(dataDir, g)).map((f) => fs.readFileSync(path.join(dataDir, g, f), 'utf8'))).join('\n')
-  check('the relay stores nothing readable', stored.length > 0 && !/first on the phone|coffee|Coffee/.test(stored))
+  const stored = REMOTE ? 'remote relay: not readable from here' : fs.readdirSync(dataDir).flatMap((g) => fs.readdirSync(path.join(dataDir, g)).map((f) => fs.readFileSync(path.join(dataDir, g, f), 'utf8'))).join('\n')
+  if (!REMOTE) check('the relay stores nothing readable', stored.length > 0 && !/first on the phone|coffee|Coffee/.test(stored))
 
   // ---- Join on the desktop, which has data of its own
   await desktop.openSync()
@@ -298,6 +316,10 @@ try {
 } catch (e) {
   check('the check ran to the end', false, e.message.split('\n')[0])
 } finally {
+  if (cleanup) {
+    const r = await fetch(`${origin}/v1/g/${cleanup.groupId}`, { method: 'DELETE', headers: { authorization: `Bearer ${cleanup.token}` } }).catch((e) => ({ status: e.message }))
+    console.log(`test group deleted from the relay: ${r.status}`)
+  }
   await browser.close()
   await relay.close()
   fs.rmSync(dataDir, { recursive: true, force: true })

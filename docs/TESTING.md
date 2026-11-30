@@ -569,3 +569,4 @@ Needs a relay first: `docs/sync/CLOUDFLARE.md` (or `HOME_SERVER.md`). Install Pr
 | UI sweep (light, dark) | templates, template-preview, template-from-routine sheets end 5 px into the bottom inset | the same (not changed by this round; open) |
 | On screen idle, sync on vs off | — | 8 vs 8 wake-ups/min (all from an existing 10 s app timer); the live connection's keep-alive is every 45 s |
 | An entry on one device to the other (on screen, local relay) | — | 0.26 s |
+| The same through the owner's Cloudflare relay (2026-11-30, desktop Chromium; `sync-check.mjs --relay <url>`: 24/24, conformance 11/11) | — | 0.52 s |
