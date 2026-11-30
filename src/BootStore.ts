@@ -17,6 +17,7 @@ import { initAwardStore } from './domains/awards/AwardsStore'
 
 import { initUniboardStore } from './domains/board/UniboardStore'
 import { loadToday } from './domains/usage/today/TodayStore'
+import { installIncludeContext } from './domains/tracker/include-context'
 import { openPinLock } from './domains/pin-lock/pin-helper'
 import { writable } from 'svelte/store'
 import type { ITrackables } from './domains/trackable/trackable-utils'
@@ -64,6 +65,8 @@ export const bootCoreComponents = async (trackables: ITrackables) => {
   TemplateStore.init()
   Device.init()
   UsageStore.init()
+  // Also Include formulas and chains read trackers, last values and today's totals from memory
+  installIncludeContext()
   GoalStore.init()
   PivotStore.init()
   SearchStore.init()

@@ -2,6 +2,7 @@ import { Trackable } from '../../domains/trackable/Trackable.class'
 import { uomFormat } from '../../domains/uom/uom-utils'
 import { normalizeExerciseConfig, primaryMath, primaryUom, type ExerciseConfig } from '../../domains/exercise/exercise-model'
 import math from '../../utils/math/math'
+import { expandInclude } from './include-expand'
 import { parseNumber } from '../../utils/parseNumber/parseNumber'
 import nid from '../nid/nid'
 import ScoreTracker from '../scoring/score-tracker'
@@ -48,6 +49,8 @@ export type ITracker = {
   one_tap?: boolean // One tapper?
   combo_touch_only?: boolean // Combo: range and value items are only logged once touched
   include?: string // Content to always include when tracking this tracker
+  /** Quick amounts in the value input, e.g. [{label: 'My bowl', value: 180}] (spec ALSO_INCLUDE §6) */
+  portions?: Array<{ label: string; value: number }>
   note?: string // Content to include when a note tracker
   hidden?: boolean // Hidden from All Board
   started?: number // If its started (and a timer based tracker)
@@ -81,6 +84,7 @@ export default class TrackerClass {
   public one_tap?: boolean // One tapper?
   public combo_touch_only?: boolean // Combo: range and value items are only logged once touched
   public include?: string // Content to always include when tracking this tracker
+  public portions?: Array<{ label: string; value: number }>
   public note?: string // Content to include when a note tracker
   public hidden?: boolean // Hidden from All Board
   public started?: number // If its started (and a timer based tracker)
@@ -144,6 +148,12 @@ export default class TrackerClass {
     this.combo_touch_only = starter.combo_touch_only === true ? true : false
     // include
     this.include = starter.include || ''
+    // Quick amounts: kept only when set, so trackers without them are stored exactly as before
+    if (Array.isArray(starter.portions) && starter.portions.length) {
+      this.portions = starter.portions
+        .filter((p: any) => p && `${p.label || ''}`.trim() && Number.isFinite(Number(p.value)))
+        .map((p: any) => ({ label: `${p.label}`.trim(), value: Number(p.value) }))
+    }
     // Primary NOte
     this.note = starter.note
 
@@ -211,14 +221,9 @@ export default class TrackerClass {
     return parts.join('').trim()
   }
 
+  /** What Also Include adds for this value: formulas worked out, chains expanded (include-expand.ts) */
   getIncluded(value) {
-    let includedStr = this.include || ''
-    if (includedStr.search('{value}') > -1) {
-      includedStr = includedStr.replace(/\{value\}/gi, value || '')
-    } else {
-      includedStr = includedStr.replace(/\*/, value || '')
-    }
-    return includedStr.trim()
+    return expandInclude(this, value).text
   }
 
   toToken(value?: number | string): Token {

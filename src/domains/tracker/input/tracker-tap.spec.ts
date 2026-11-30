@@ -10,8 +10,9 @@
  * Intended behaviour (from TrackerClass.getIncluded and onTrackerTap):
  * - one tap of a one-tap tracker = exactly one log;
  * - that log holds the tracker's tag once, plus its "Also include" text once;
- * - includes are plain text and are not expanded recursively, so a child's own
- *   includes are not added and include cycles cannot repeat;
+ * - without the app's trackers (no include context), includes are plain text; with them
+ *   (Also Include 2, last describe) a child's own include is added once and a cycle
+ *   never repeats a tracker;
  * - text already in the capture box is saved with the first tap only;
  * - a tracker without one-tap only adds its tag to the capture box.
  *
@@ -19,7 +20,7 @@
  * except the storage engine (in memory, can delay or fail) and the value modal.
  * The assertions read the stored books, not function calls.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
   ;(globalThis as any).window.matchMedia = () => ({
@@ -89,6 +90,7 @@ import { showToast } from '../../../components/toast/ToastStore'
 import TrackerClass from '../../../modules/tracker/TrackerClass'
 import { getBookIdFromDate } from '../../ledger/ledger-books-to-get'
 import { PendingSaves } from './pending-saves'
+import { setIncludeContextProvider } from '../../../modules/tracker/include-expand'
 
 const bookPath = () => `data/books/${getBookIdFromDate(new Date())}`
 const storedLogs = (): Array<any> => Object.entries(Object.fromEntries(mem.files)).filter(([k]) => k.startsWith('data/books/') && !k.endsWith('_last')).flatMap(([, v]) => JSON.parse(v as string))
@@ -286,5 +288,56 @@ describe('immediate feedback on the tracker button (pending, then the real resul
     expect(get(PendingSaves).coffee.status).toBe('failed')
     // What was stored plus what is back in the capture box covers both taps exactly once
     expect(total('coffee') + count(get(ActiveLogStore).note || '', 'coffee')).toBe(2)
+  })
+})
+
+describe('Also Include 2: what a tap stores (spec ALSO_INCLUDE §4)', () => {
+  const contextOf = (trackers: Array<TrackerClass>, last: Record<string, number> = {}) => {
+    const map = new Map(trackers.map((x) => [x.tag, x]))
+    setIncludeContextProvider(() => ({ tracker: (k) => map.get(k), last: (k) => last[k], today: () => 0 }))
+  }
+  const protein = new TrackerClass({ type: 'value', tag: 'protein' })
+  const calories = new TrackerClass({ type: 'value', tag: 'calories' })
+  const egg = tracker({ tag: 'egg', include: '#protein({value}*6) #calories({value}*78)' })
+  const toast = tracker({ tag: 'toast', include: '#protein({value}*3) #calories({value}*80)' })
+  afterEach(() => setIncludeContextProvider(() => ({})))
+
+  it('a by-weight food stores plain numbers, not the formula', async () => {
+    const rice = new TrackerClass({ type: 'value', tag: 'rice', include: '#protein({value}*0.027) #calories({value}/100*130)' })
+    contextOf([rice, protein, calories])
+    mem.modalResponse = { value: 180, action: 'save' }
+    await onTrackerTap(rice, { '#rice': rice.toTrackable() } as any)
+    // Preview 19 stored "#rice(180) #protein(180*0.027) #calories(180/100*130)"
+    expect(storedLogs().map((l) => l.note)).toEqual(['#rice(180) #protein(4.9) #calories(234)'])
+  })
+
+  it('rapid taps of a meal: each log holds the foods and each nutrient once, totals right', async () => {
+    mem.putDelay = 10
+    const breakfast = tracker({ tag: 'breakfast', include: '#egg(2) #toast(1)' })
+    contextOf([breakfast, egg, toast, protein, calories])
+    await Promise.all(Array.from({ length: 5 }, () => onTrackerTap(breakfast, { '#breakfast': breakfast.toTrackable() } as any)))
+    const logs = storedLogs()
+    expect(logs).toHaveLength(5)
+    // Preview 19 stored "#breakfast #egg(2) #toast(1)"
+    expect(logs.every((l) => l.note === '#breakfast #egg(2) #toast(1) #protein(15) #calories(236)')).toBe(true)
+    expect(new Set(logs.map((l) => l._id)).size).toBe(5)
+  })
+
+  it("another tracker's last value; a missing one leaves only that tag out", async () => {
+    const weight = new TrackerClass({ type: 'value', tag: 'weight' })
+    const shake = tracker({ tag: 'shake', include: '#protein(30) #ppk({#protein.today}/{#weight.last})' })
+    contextOf([shake, protein, weight, new TrackerClass({ type: 'value', tag: 'ppk' })], { weight: 80 })
+    await onTrackerTap(shake, {} as any)
+    contextOf([shake, protein, weight, new TrackerClass({ type: 'value', tag: 'ppk' })], {})
+    await onTrackerTap(shake, {} as any)
+    expect(storedLogs().map((l) => l.note)).toEqual(['#shake #protein(30) #ppk(0)', '#shake #protein(30)'])
+  })
+
+  it('with the trackers known, a cycle still stores each tracker once', async () => {
+    const a = tracker({ tag: 'a', include: '#b' })
+    const b = tracker({ tag: 'b', include: '#a' })
+    contextOf([a, b])
+    await onTrackerTap(a, {} as any)
+    expect(storedLogs().map((l) => l.note)).toEqual(['#a #b'])
   })
 })
