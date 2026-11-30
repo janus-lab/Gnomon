@@ -27,7 +27,7 @@ export const SYNC_FORMAT = 1
 
 /** One item change. p = path, k = item key, c = clock, b = the clock of the version it replaced */
 export type Change = { p: string; k: string; c: ClockValue; b?: ClockValue | null; v?: any; d?: 1 }
-export type BatchData = { v: number; dev: string; changes: Array<Change> }
+export type BatchData = { v: number; dev: string; changes: Array<Change>; name?: string; at?: number }
 export type RelayBatch = { seq: number; id: string; data: any }
 
 export interface RelayConnector {
@@ -85,6 +85,10 @@ export type SyncState = {
   held?: { toSeq: number; deletes: { [group: string]: number } } | null
   /** A batch in a newer format than this app reads: nothing after it is applied (§10) */
   blockedAt?: { seq: number; version: number } | null
+  /** Other devices of the group, from inside their batches (the relay never sees names) */
+  devices?: { [deviceId: string]: { name: string; seen: number } }
+  /** When this device last told the others it's still here */
+  announcedAt?: number
 }
 
 export type SyncOptions = {
@@ -94,6 +98,12 @@ export type SyncOptions = {
   pushLimit?: number
   pullLimit?: number
   maxKept?: number
+  /** Most bytes of changes (as JSON) per outbox entry: one batch stays far below the relay's limit */
+  maxEntryBytes?: number
+  /** This device's name, sent inside its batches */
+  deviceName?: string
+  /** Called after local changes were queued (the runner sends them shortly after) */
+  onOutbox?: () => void
 }
 
 const STATE = 'sync/state'
@@ -112,7 +122,7 @@ export const randomDeviceId = (): string => {
 }
 
 export class SyncDevice {
-  readonly opts: Required<SyncOptions>
+  readonly opts: Required<Omit<SyncOptions, 'deviceName' | 'onOutbox'>> & Pick<SyncOptions, 'deviceName' | 'onOutbox'>
   state: SyncState
   clock: HybridClock
   lastError: string | null = null
@@ -140,6 +150,9 @@ export class SyncDevice {
       pushLimit: opts.pushLimit || 20,
       pullLimit: opts.pullLimit || 100,
       maxKept: opts.maxKept || 1000,
+      maxEntryBytes: opts.maxEntryBytes || 300_000,
+      deviceName: opts.deviceName,
+      onOutbox: opts.onOutbox,
     }
     this.state = state
     this.clock = new HybridClock(state.deviceId, state.clock)
@@ -268,14 +281,46 @@ export class SyncDevice {
   }
 
   private async appendOutbox(changes: Array<Change>) {
-    const size = this.opts.maxChangesPerEntry
-    for (let i = 0; i < changes.length; i += size) {
+    // Entries of at most maxChangesPerEntry changes and maxEntryBytes of JSON (a single larger
+    // change gets an entry of its own)
+    const entries: Array<Array<Change>> = []
+    let cur: Array<Change> = []
+    let bytes = 0
+    for (const c of changes) {
+      const size = JSON.stringify(c).length
+      if (cur.length && (cur.length >= this.opts.maxChangesPerEntry || bytes + size > this.opts.maxEntryBytes)) {
+        entries.push(cur)
+        cur = []
+        bytes = 0
+      }
+      cur.push(c)
+      bytes += size
+    }
+    if (cur.length || !changes.length) entries.push(cur)
+    for (const entry of entries) {
       // The number is reserved (state saved) before the entry is written: a crash leaves a gap, never two entries with one number
       this.state.outSeq++
       const n = this.state.outSeq
       await this.saveState()
-      await this.io.meta.put(outKey(n), { changes: changes.slice(i, i + size) })
+      await this.io.meta.put(outKey(n), { changes: entry })
     }
+    if (this.opts.onOutbox) {
+      try {
+        this.opts.onOutbox()
+      } catch (e) {}
+    }
+  }
+
+  /** Tell the other devices this one is here, and its name (an empty batch) */
+  announce(): Promise<void> {
+    return this.run(async () => {
+      this.state.announcedAt = this.now()
+      await this.appendOutbox([])
+    })
+  }
+
+  setDeviceName(name: string) {
+    this.opts.deviceName = name
   }
 
   /** Check every synced file (first device, or a joining device after taking in the group) */
@@ -335,7 +380,13 @@ export class SyncDevice {
             .filter((x) => x.entry && Array.isArray(x.entry.changes))
             .map((x) => ({
               id: `${this.state.deviceId}:${x.k.slice(OUT.length)}`,
-              data: { v: SYNC_FORMAT, dev: this.state.deviceId, changes: x.entry.changes } as BatchData,
+              data: {
+                v: SYNC_FORMAT,
+                dev: this.state.deviceId,
+                changes: x.entry.changes,
+                ...(this.opts.deviceName ? { name: this.opts.deviceName } : {}),
+                at: this.now(),
+              } as BatchData,
             }))
           if (batches.length) await this.relay.push(batches)
           for (const k of keys) await this.io.meta.delete(k)
@@ -398,6 +449,12 @@ export class SyncDevice {
       }
       toSeq = b.seq
       if (!d || d.dev === this.state.deviceId || !Array.isArray(d.changes)) continue
+      if (typeof d.dev === 'string' && d.dev) {
+        const devices = (this.state.devices = this.state.devices || {})
+        const seen = typeof d.at === 'number' ? d.at : this.now()
+        if (!devices[d.dev] || devices[d.dev].seen <= seen)
+          devices[d.dev] = { name: typeof d.name === 'string' ? d.name.slice(0, 60) : devices[d.dev]?.name || '', seen }
+      }
       for (const c of d.changes) if (c && typeof c.p === 'string' && typeof c.k === 'string' && typeof c.c === 'string') changes.push(c)
     }
     if (changes.length) {
@@ -547,6 +604,54 @@ export class SyncDevice {
       const held: HeldBatch = await this.io.meta.get(HELD)
       if (!this.state.held || !held) return
       await this.applyChanges(held.changes)
+      this.state.lastSeq = Math.max(this.state.lastSeq, held.toSeq)
+      this.state.held = null
+      await this.saveState()
+      await this.io.meta.delete(HELD)
+    })
+    return this.pullAll()
+  }
+
+  /**
+   * The owner said Keep them: apply the held batch except its deletes of items this device has,
+   * and send those items again, newer than the deletes, so they come back on the other devices.
+   * A log moved to another day is a move, not a delete: it is applied as usual.
+   */
+  async keepHeld(): Promise<string> {
+    await this.run(async () => {
+      const held: HeldBatch = await this.io.meta.get(HELD)
+      if (!this.state.held || !held) return
+      const byPath = this.newestByPath(held.changes)
+      const putLogIds = new Set<string>()
+      for (const [p, m] of byPath) if (isBookSyncPath(p)) for (const [k, c] of m) if (!c.d) putLogIds.add(k)
+      const refused = new Map<string, Array<Change>>()
+      for (const [p, m] of byPath) {
+        for (const [k, c] of m) {
+          if (!c.d || isStructuralKey(k) || (isBookSyncPath(p) && putLogIds.has(k))) continue
+          const list = refused.get(p) || []
+          list.push(c)
+          refused.set(p, list)
+        }
+      }
+      const isRefused = (c: Change) => !!refused.get(c.p)?.some((r) => r.k === c.k)
+      for (const c of held.changes) this.clock.observe(c.c, this.now())
+      await this.applyChanges(held.changes.filter((c) => !isRefused(c)))
+      const out: Array<Change> = []
+      const indexes = new Map<string, PathIndex>()
+      for (const [p, list] of refused) {
+        const items = splitFile(syncKind(p), await this.io.read(p))
+        const idx = { ...(await this.loadIndex(p)) }
+        for (const r of list) {
+          const cur = items.get(r.k)
+          if (cur === undefined) continue
+          const clock = this.clock.tick(this.now())
+          out.push({ p, k: r.k, c: clock, b: r.c, v: jsonCopy(cur) })
+          idx[r.k] = [itemHash(cur), clock]
+        }
+        indexes.set(p, idx)
+      }
+      if (out.length) await this.appendOutbox(out)
+      for (const [p, idx] of indexes) await this.saveIndex(p, idx)
       this.state.lastSeq = Math.max(this.state.lastSeq, held.toSeq)
       this.state.held = null
       await this.saveState()

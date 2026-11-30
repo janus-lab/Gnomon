@@ -252,6 +252,70 @@ describe('two devices', () => {
     expect(ids(b, B1)).toEqual(['after'])
   })
 
+  it('"Keep them" refuses a held mass delete: the entries come back on the device that deleted them', async () => {
+    const { a, b } = await pair()
+    for (let i = 0; i < 30; i++) a.addLog(B1, log(`l${i}`, `n${i}`))
+    a.addLog(B2, log('mv', 'moved with the deletes'))
+    await a.syncNow()
+    await b.syncNow()
+    const kept5 = a.book(B1).slice(0, 5)
+    a.write(`data/books/${B1}`, [...kept5, log('fresh', 'added with the deletes')]) // 25 deleted, 1 added
+    a.moveLog(B2, B1, 'mv') // a move travels in the same batch: not a delete
+    a.editLog(B1, 'l0', (l: any) => ({ ...l, note: 'edited with the deletes' }))
+    await a.syncNow()
+    expect(await b.syncNow()).toBe('held')
+    expect(await b.sync.keepHeld()).toBe('done')
+    // Here: nothing deleted; the rest of the batch applied
+    expect(b.book(B1).length).toBe(32)
+    expect(b.book(B1).find((l: any) => l._id === 'l0').note).toBe('edited with the deletes')
+    expect(ids(b, B1)).toContain('fresh')
+    expect(ids(b, B1)).toContain('mv')
+    expect(ids(b, B2)).toEqual([])
+    await b.syncNow()
+    await a.syncNow()
+    // There: the 25 are back; the move and the edit stay
+    expect(ids(a, B1)).toEqual(ids(b, B1))
+    expect(ids(a, B2)).toEqual([])
+    expect(a.book(B1).find((l: any) => l._id === 'l0').note).toBe('edited with the deletes')
+    expect(await b.syncNow()).toBe('done')
+  })
+
+  it('device names and last seen travel inside the batches; an announce is an empty batch', async () => {
+    const relay = new MemoryRelay()
+    const a = await MemoryDevice.start('phone', relay, { deviceName: 'My phone' })
+    const b = await MemoryDevice.start('tablet', relay, { deviceName: 'My tablet' })
+    await a.sync.create()
+    await a.sync.announce()
+    await a.syncNow()
+    await b.sync.join()
+    await b.sync.announce()
+    await b.syncNow()
+    await a.syncNow()
+    expect(b.sync.state.devices?.[a.sync.state.deviceId]?.name).toBe('My phone')
+    expect(a.sync.state.devices?.[b.sync.state.deviceId]?.name).toBe('My tablet')
+    expect(a.sync.state.devices?.[a.sync.state.deviceId]).toBeUndefined()
+    expect(relay.batches.every((x: any) => Array.isArray(x.data.changes))).toBe(true)
+  })
+
+  it('outbox entries stay under the byte budget: one batch can never exceed what a relay takes', async () => {
+    const relay = new MemoryRelay()
+    const a = await MemoryDevice.start('phone', relay, { maxEntryBytes: 20000 })
+    await a.sync.create()
+    const big = 'x'.repeat(3000)
+    a.write(`data/books/${B1}`, Array.from({ length: 40 }, (_, i) => log(`b${i}`, `${i} ${big}`)))
+    a.write(`data/books/${B2}`, [log('huge', 'y'.repeat(50000))]) // one change larger than the budget: alone
+    await a.sync.idle()
+    await a.syncNow()
+    const sizes = relay.batches.map((x: any) => JSON.stringify(x.data.changes).length)
+    expect(relay.batches.length).toBeGreaterThanOrEqual(8)
+    for (const s of sizes) expect(s < 20000 + 4000 || s > 50000).toBe(true)
+    expect(relay.batches.flatMap((x: any) => x.data.changes).length).toBe(41)
+    const b = await MemoryDevice.start('tablet', relay)
+    await b.sync.join()
+    expect(b.book(B1).length).toBe(40)
+    expect(ids(b, B2)).toEqual(['huge'])
+  })
+
   it('moving many entries to another day is not held', async () => {
     const { a, b } = await pair()
     for (let i = 0; i < 30; i++) a.addLog(B1, log(`l${i}`, `n${i}`))
