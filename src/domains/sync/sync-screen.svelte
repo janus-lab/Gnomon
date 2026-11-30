@@ -323,8 +323,9 @@
         {/if}
       </p>
     {:else if view === 'replace' && replacing}
-      <List solo className="mb-4 p-3" outside>
-        <div class="font-semibold mb-1" data-sync-replace>This device already has {summaryText(replacing)}</div>
+      <List solo className="mb-4" outside>
+        <div class="p-3">
+        <div class="font-semibold mb-1 text-gray-900 dark:text-white" data-sync-replace>This device already has {summaryText(replacing)}</div>
         <p class="text-sm text-gray-700 dark:text-gray-200 mb-3 leading-snug">
           Joining replaces it with the data from your other devices: the same trackers, tabs and entries as there. Nothing from
           this device is sent to them. A backup of this device is made first
@@ -333,6 +334,7 @@
         <div class="grid grid-cols-2 gap-2">
           <Button block disabled={busy} className="bg-primary-700 text-white" on:click={replaceAndJoin}>{busy ? 'Replacing…' : 'Back up and replace'}</Button>
           <Button block disabled={busy} className="bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white" on:click={() => (view = 'join')}>Cancel</Button>
+        </div>
         </div>
       </List>
     {:else if view === 'on'}
@@ -345,8 +347,9 @@
       </List>
 
       {#if waiting}
-        <List solo className="mb-4 p-3" outside>
-          <div class="font-semibold mb-1" data-sync-waiting>Tabs and settings: waiting for {waiting.name || 'the device that set up sync'}</div>
+        <List solo className="mb-4" outside>
+        <div class="p-3">
+          <div class="font-semibold mb-1 text-gray-900 dark:text-white" data-sync-waiting>Tabs and settings: waiting for {waiting.name || 'the device that set up sync'}</div>
           <p class="text-sm text-gray-700 dark:text-gray-200 mb-3 leading-snug">
             Your tabs, chart settings, writing prompts and plugin settings now sync too. They come from {waiting.name || 'that device'}
             once it has this update of Nomie; then they replace the ones here. Until then, changes to them here stay on this device.
@@ -354,12 +357,14 @@
           <Button block disabled={busy} className="bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white" on:click={useThisDevice}>
             Use this device's instead
           </Button>
-        </List>
+        </div>
+      </List>
       {/if}
 
       {#if held}
-        <List solo className="mb-4 p-3" outside>
-          <div class="font-semibold mb-1" data-sync-held>Another device deleted {heldText(held)}</div>
+        <List solo className="mb-4" outside>
+        <div class="p-3">
+          <div class="font-semibold mb-1 text-gray-900 dark:text-white" data-sync-held>Another device deleted {heldText(held)}</div>
           <p class="text-sm text-gray-700 dark:text-gray-200 mb-3 leading-snug">
             That's a lot at once, so nothing was deleted here yet. Delete them here too, or keep them: then they come back on the
             other devices.
@@ -368,7 +373,8 @@
             <Button block disabled={busy} className="bg-primary-700 text-white" on:click={() => answer(true)}>Delete here too</Button>
             <Button block disabled={busy} className="bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white" on:click={() => answer(false)}>Keep them</Button>
           </div>
-        </List>
+        </div>
+      </List>
       {/if}
 
       <List solo className="mb-4" outside>

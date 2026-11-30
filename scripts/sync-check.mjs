@@ -55,6 +55,7 @@ const browser = await chromium.launch()
 const device = async (label, theme = 'light', mobile = true) => {
   const context = await browser.newContext({
     serviceWorkers: 'block',
+    acceptDownloads: true,
     timezoneId: 'Europe/Athens',
     ...(mobile ? { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 820 } }),
   })
@@ -174,10 +175,23 @@ try {
   // ---- Sync off: nothing at all
   await phone.open()
   await phone.page.evaluate(async () => {
-    await window.NStorage.put('trackers.json', { coffee: { id: 't-coffee', tag: 'coffee', label: 'Coffee', type: 'tick', one_tap: true, color: '#a0522d', emoji: '☕' } })
+    await window.NStorage.put('trackers.json', {
+      coffee: { id: 't-coffee', tag: 'coffee', label: 'Coffee', type: 'tick', one_tap: true, color: '#a0522d', emoji: '☕' },
+      water: { id: 't-water', tag: 'water', label: 'Water', type: 'tick', one_tap: true, color: '#1e90ff', emoji: '💧' },
+    })
+    // The phone's own layout (round 18: tabs sync)
+    await window.NStorage.put('boards.json', [
+      { id: 'daily', label: 'Daily', elements: ['#water', '#coffee'] },
+      { id: 'main', label: 'Main', elements: ['#coffee'] },
+    ])
   })
   await phone.note('first on the phone, before sync')
   await desktop.open()
+  // The desktop has its own (template) data: joining must replace it, never send it
+  await desktop.page.evaluate(async () => {
+    await window.NStorage.put('trackers.json', { mood: { id: 't-mood', tag: 'mood', label: 'Mood', type: 'range', color: '#999', emoji: '🙂' } })
+    await window.NStorage.put('boards.json', [{ id: 'main', label: 'Main', elements: ['#mood'] }, { id: 'tpl', label: 'Template tab', elements: ['#mood'] }])
+  })
   await desktop.note('on the desktop before joining')
   await phone.page.waitForTimeout(3000)
   check('sync off: no request to a relay from either device', phone.relayCalls.length === 0 && desktop.relayCalls.length === 0, `${phone.relayCalls.length + desktop.relayCalls.length} calls`)
@@ -215,18 +229,85 @@ try {
   await desktop.page.locator('input[placeholder^="ABCDE"]').fill(code.toLowerCase())
   await desktop.shot('join')
   await desktop.page.locator('[data-sync-view] button', { hasText: /^\s*Join\s*$/ }).click()
-  const joined = await desktop.waitFor(async () => (await desktop.view()) === 'on', 20000)
+  const asked = await desktop.waitFor(async () => (await desktop.view()) === 'replace', 15000)
+  const askText = asked ? await desktop.page.locator('[data-sync-replace]').innerText() : ''
+  check('join with data here: asked first, with what is here', asked && /1 tracker/.test(askText) && /1 entry/.test(askText) && /2 tabs/.test(askText), askText || desktop.errors.join(' | '))
+  check('join with data here: nothing changed before the answer', (await desktop.notes()).includes('on the desktop before joining') && !(await desktop.get('sync/config')))
+  await desktop.shot('replace')
+  const download = desktop.page.waitForEvent('download', { timeout: 20000 }).catch(() => null)
+  await desktop.page.locator('[data-sync-view] button', { hasText: 'Back up and replace' }).click()
+  const file = await download
+  let backupOk = false
+  if (file) {
+    const saved = await file.path()
+    const archive = saved ? JSON.parse(fs.readFileSync(saved, 'utf8')) : null
+    backupOk = !!archive && JSON.stringify(archive.files || {}).includes('on the desktop before joining') && !!archive.files?.['trackers.json']?.mood
+  }
+  check("join with data here: a backup of the desktop's data is downloaded first", backupOk, file ? file.suggestedFilename() : 'no download')
+  const joined = await desktop.waitFor(async () => (await desktop.view()) === 'on', 30000)
   check('join: the Sync screen shows sync on', joined, desktop.errors.join(' | ') || (await desktop.page.locator('[data-sync-error]').textContent().catch(() => '')))
   await desktop.page.waitForTimeout(1500)
   await desktop.shot('on')
   const dNotes = await desktop.notes()
-  check("join: the phone's entry and tracker arrived", dNotes.includes('first on the phone, before sync') && !!(await desktop.get('trackers.json'))?.coffee, dNotes.join(' | '))
-  check("join: the desktop's own entry is kept", dNotes.includes('on the desktop before joining'))
-  // The phone gets the desktop's own data
+  check("join: the phone's entry and trackers arrived", dNotes.includes('first on the phone, before sync') && !!(await desktop.get('trackers.json'))?.coffee, dNotes.join(' | '))
+  check("join: the desktop's own data is replaced (entry, tracker, tabs)", !dNotes.includes('on the desktop before joining') && !(await desktop.get('trackers.json'))?.mood, Object.keys((await desktop.get('trackers.json')) || {}).join(','))
+  const sameTabs = (b) => JSON.stringify((b || []).map((t) => [t.id, t.label, t.elements]))
+  const phoneTabs = sameTabs(await phone.get('boards.json'))
+  check("join: the desktop has the phone's tabs exactly", sameTabs(await desktop.get('boards.json')) === phoneTabs, sameTabs(await desktop.get('boards.json')))
+  await desktop.page.goto(origin)
+  await desktop.boot()
+  const tabBar = await desktop.page.locator('body').innerText()
+  check("join: the desktop's Track screen shows the phone's tabs", /Daily/.test(tabBar) && !/Template tab/.test(tabBar))
+  // Nothing of the desktop's old data reaches the phone
   await phone.page.goto(origin)
   await phone.boot()
-  const gotOwn = await phone.waitFor(async () => (await phone.notes()).includes('on the desktop before joining'), 10000)
-  check("join: the desktop's own entry reaches the phone", gotOwn)
+  await phone.page.waitForTimeout(3000)
+  check("join: nothing of the desktop's old data reaches the phone", !(await phone.notes()).includes('on the desktop before joining') && !(await phone.get('trackers.json'))?.mood && sameTabs(await phone.get('boards.json')) === phoneTabs)
+
+  // ---- A fresh device joins without a question
+  const tablet = await device('tablet')
+  await tablet.open()
+  await tablet.openSync()
+  await clickText(tablet, 'Join with a code')
+  await tablet.page.locator('input[placeholder^="https://nomie-sync"]').fill(origin)
+  await tablet.page.locator('input[placeholder^="ABCDE"]').fill(code)
+  await tablet.press(tablet.page.locator('[data-sync-view] button', { hasText: /^\s*Join\s*$/ }))
+  const tJoined = await tablet.waitFor(async () => ['on', 'replace'].includes(await tablet.view()), 30000)
+  check('a fresh device joins without being asked', tJoined && (await tablet.view()) === 'on', (await tablet.view()) || '')
+  await tablet.page.waitForTimeout(1500)
+  check("the fresh device has the phone's tabs", sameTabs(await tablet.get('boards.json')) === phoneTabs, sameTabs(await tablet.get('boards.json')))
+  check("...and its Main holds only what the phone's Main holds (synced trackers aren't added)", JSON.stringify((await tablet.get('boards.json'))?.find((b) => b.id === 'main')?.elements) === JSON.stringify((await phone.get('boards.json'))?.find((b) => b.id === 'main')?.elements))
+  check('no device waits for tabs (a new group has them from the start)', !(await tablet.page.locator('[data-sync-waiting]').count()))
+
+  // ---- A tab made on the phone appears on the others' Track screens
+  await desktop.page.goto(origin)
+  await desktop.boot()
+  await tablet.page.goto(origin)
+  await tablet.boot()
+  const tTab = Date.now()
+  await phone.page.evaluate(async () => {
+    const b = await window.NStorage.get('boards.json')
+    await window.NStorage.put('boards.json', [...b.slice(0, 1), { id: 'food', label: 'Food', elements: ['#water'] }, ...b.slice(1)])
+  })
+  const tabLive = await desktop.waitFor(async () => /Food/.test(await desktop.page.locator('body').innerText()), 10000)
+  check("a new tab on the phone appears on the desktop's Track screen (on screen)", tabLive, `${Date.now() - tTab} ms`)
+  const tabTablet = await tablet.waitFor(async () => /Food/.test(await tablet.page.locator('body').innerText()), 10000)
+  check('...and on the tablet', tabTablet)
+  check('...in the same place', JSON.stringify((await desktop.get('boards.json')).map((b) => b.id)) === JSON.stringify(['daily', 'food', 'main']))
+  // ---- A device updated from Preview 17 whose first device hasn't updated: it waits (§24.6)
+  await tablet.page.evaluate(async () => {
+    const st = await window.NStorage.get('sync/state')
+    await window.NStorage.put('sync/state', { ...st, level: 1, groupLevel: 1, firstDev: 'not-updated' })
+  })
+  await tablet.openSync()
+  const waits = await tablet.waitFor(async () => (await tablet.page.locator('[data-sync-waiting]').count()) > 0, 10000)
+  check('a device waiting for its first device says so, with a way out', waits && (await tablet.page.getByText("Use this device's instead").count()) === 1)
+  await tablet.shot('waiting')
+  await tablet.press(tablet.page.getByText("Use this device's instead"))
+  await tablet.press(tablet.page.getByText('Use this device', { exact: true }).last())
+  const seeded = await tablet.waitFor(async () => (await tablet.page.locator('[data-sync-waiting]').count()) === 0, 10000)
+  check("'Use this device's instead': it stops waiting, and the tabs stay the same everywhere", seeded && (await tablet.get('sync/state'))?.level === 2 && sameTabs(await phone.get('boards.json')) === sameTabs(await tablet.get('boards.json')))
+  await tablet.context.close()
   const devices = await (async () => {
     await phone.openSync()
     await phone.page.waitForTimeout(800)
