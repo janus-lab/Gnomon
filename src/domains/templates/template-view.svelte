@@ -71,7 +71,7 @@
     </h1>
   </div>
   {#if template.description}
-    <p class="text-sm text-gray-500 dark:text-gray-400">
+    <p class="text-sm text-gray-600 dark:text-gray-400">
       <span>{template.description}</span>
     </p>
   {/if}
@@ -87,7 +87,7 @@
     <Button on:click={() => copyToBuild()} primary clear size="sm" className="w-full max-w-xs -mt-2 mb-3">Copy to Build</Button>
   {/if}
   {#if alreadyHere.length}
-    <p class="text-sm text-gray-500 dark:text-gray-400 mb-3" data-already-here>Already on this phone, kept as they are: {alreadyHere.join(', ')}</p>
+    <p class="text-sm text-gray-600 dark:text-gray-400 mb-3" data-already-here>Already on this phone, kept as they are: {alreadyHere.join(', ')}</p>
   {/if}
   <hr class="mt-2 mb-4 dark:border-gray-700" />
   {#if template.trackables.length}
@@ -104,9 +104,10 @@
     <section>
       <Title className="mb-2">Workout routines</Title>
       {#each routineView as x (x.r.id)}
-        <div class="tv-routine" data-preview-routine={x.r.id}>
-          <div class="ntitle">{x.timer?.emoji || '🏋️'} {x.timer?.label || `#${x.r.timer.tag}`}</div>
-          <div class="text-xs text-gray-500 dark:text-gray-400">{x.exercises.map((t) => t.label || t.tag).join(' · ') || 'No exercises'}</div>
+        <!-- What the routine contains: a card, not a control (no chevron or button look) -->
+        <div class="tv-routine bg-white dark:bg-gray-900 rounded-xl px-3 py-2 mb-2" data-preview-routine={x.r.id}>
+          <div class="ntitle text-gray-900 dark:text-white">{x.timer?.emoji || '🏋️'} {x.timer?.label || `#${x.r.timer.tag}`}</div>
+          <div class="text-xs text-gray-600 dark:text-gray-400">{x.exercises.map((t) => t.label || t.tag).join(' · ') || 'No exercises'}</div>
           {#if x.skipped}
             <div class="text-xs text-red-600 dark:text-red-400 font-medium">Won't be added: {x.skipped.reason}</div>
           {/if}
@@ -179,9 +180,5 @@
 <style scoped>
   .template-view section {
     @apply mb-2;
-  }
-  /* A routine: what it contains (not a control, so no chevron or button look) */
-  .template-view .tv-routine {
-    @apply bg-white dark:bg-gray-900 rounded-xl px-3 py-2 mb-2;
   }
 </style>

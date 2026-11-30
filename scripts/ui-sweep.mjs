@@ -340,6 +340,8 @@ const states = [
   ['track-add-task', async () => { await go('/track'); await tap(page.locator('#add-menu-button-button')); await tap(page.getByText('Add New Task', { exact: true }), 1200) }],
   ['workout', async () => go('/workout')],
   ['routine-editor', async () => { await go('/workout'); await tap(page.locator('[data-routine-new]'), 1200) }],
+  // before workout-running, which leaves a workout running (the routine list is then hidden)
+  ['template-from-routine', async () => { await go('/workout'); await tap(page.locator('[data-routine="r1"] button'), 1000); await tap(page.locator('[data-routine-template]'), 1300) }],
   ['more', async () => { await go('/track'); await tap(page.locator('#app-tabs .tab-wrap').last(), 1200) }],
   ['workout-running', async () => {
     await go('/track')
@@ -352,6 +354,9 @@ const states = [
   }],
   ['pop-menu-sheet', async () => { await go('/track'); await tap(page.locator('.button-wrapper .more')) }],
   ['settings', async () => go('/settings')],
+  // Round 14: templates (Available, a built-in's preview with routines, Save as template)
+  ['templates', async () => { await go('/settings'); await tap(page.locator('.n-item:has(.title:text-is("Templates"))'), 1200) }],
+  ['template-preview', async () => { await go('/settings'); await tap(page.locator('.n-item:has(.title:text-is("Templates"))'), 1200); await tap(page.locator('.n-item', { hasText: 'Push · Pull · Legs' }), 1800) }],
   ['history', async () => go('/history')],
 ]
 
