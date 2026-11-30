@@ -371,7 +371,12 @@ export const syncDevices = (): Array<{ id: string; name: string; seen: number; m
 export const readHeld = (): Promise<HeldBatch | null> => (runner ? runner.device.readHeld() : Promise.resolve(null))
 export const answerHeld = async (apply: boolean) => {
   if (!runner) return
-  if (apply) await runner.device.applyHeld()
+  if (apply) {
+    // Android: an on-device snapshot first, so even a mass delete from another device can be undone
+    const { safetySnapshot } = await import('../backup/native-snapshots')
+    if (!(await safetySnapshot('pre-sync-delete'))) throw new Error('A safety snapshot could not be made first, so nothing was deleted. Try again.')
+    await runner.device.applyHeld()
+  }
   else await runner.device.keepHeld()
   await runner.kick()
 }

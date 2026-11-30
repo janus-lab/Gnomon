@@ -31,7 +31,7 @@ export const SNAPSHOT_DIR = 'nomie-snapshots'
 export const KEEP_RECENT = 7
 export const KEEP_WEEKS = 8
 
-export type SnapshotReason = 'daily' | 'activity' | 'manual' | 'pre-restore' | 'pre-delete-all' | 'startup'
+export type SnapshotReason = 'daily' | 'activity' | 'manual' | 'pre-restore' | 'pre-delete-all' | 'pre-sync-delete' | 'startup'
 
 export type SnapshotEntry = {
   name: string
