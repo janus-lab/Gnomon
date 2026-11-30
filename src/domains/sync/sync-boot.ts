@@ -18,7 +18,8 @@ export const startSyncWhenOn = () => {
   idle(async () => {
     try {
       // The flag is the fast path; the stored setting catches a cleared localStorage
-      if (!syncWasOn() && !(await Storage.get('sync/config'))) return
+      // (sync/replacing: a replacing join a crash interrupted, finished now)
+      if (!syncWasOn() && !(await Storage.get('sync/config')) && !(await Storage.get('sync/replacing'))) return
       const { startFromConfig } = await import('./sync-runner')
       await startFromConfig()
     } catch (e) {

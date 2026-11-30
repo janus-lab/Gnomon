@@ -17,6 +17,15 @@ import { setSyncStopper, SYNC_DIRTY_KEY, SYNC_ON_KEY } from './sync-hooks'
 import { SyncStatusStore, SYNC_OFF, type SyncStatus } from './sync-status'
 
 export const SYNC_CONFIG = 'sync/config'
+/**
+ * A replacing join between "backed up" and "sync settings saved" (§25): if Nomie is killed
+ * while this device's old data is being cleared, the next start finishes the clearing and
+ * the join instead of leaving the device half cleared with sync off. Holds the group secret,
+ * so it lives under sync/ (never in backups).
+ */
+export const SYNC_REPLACING = 'sync/replacing'
+type ReplacingJob = { v: 1; relayUrl: string; secret: string; deviceName: string; at: number }
+const isJob = (j: any): j is ReplacingJob => !!j && j.v === 1 && typeof j.secret === 'string' && typeof j.relayUrl === 'string'
 
 export type SyncConfig = {
   v: 1
@@ -228,6 +237,13 @@ export const currentRunner = () => runner
 
 /** At start-up (after the app is interactive): start sync when this device has it on */
 export const startFromConfig = async (): Promise<boolean> => {
+  const job = await Storage.getStrict(SYNC_REPLACING).catch(() => null)
+  if (isJob(job) && !runner) {
+    await replaceAndStart(job)
+    setStatus({ phase: 'starting', progress: 'Finishing joining: fetching your data from the other devices…' })
+    runner?.kick()
+    return true
+  }
   const config = await readConfig()
   if (!config) {
     // Sync was turned off or never on: make sure nothing watches writes
@@ -259,7 +275,7 @@ const saveConfig = async (config: SyncConfig) => {
 /** Remove this device's sync bookkeeping (kept copies stay: they are the owner's data) */
 const clearBookkeeping = async () => {
   const keys: Array<string> = ((await Storage.list()) || []).filter(
-    (k: string) => typeof k === 'string' && k.startsWith('sync/') && k !== 'sync/kept',
+    (k: string) => typeof k === 'string' && k.startsWith('sync/') && k !== 'sync/kept' && k !== SYNC_REPLACING,
   )
   for (const k of keys) await Storage.delete(k)
   try {
@@ -340,17 +356,37 @@ export const joinGroup = async (
     const backedUp = await (options.backup || backupBeforeReplace)()
     if (!backedUp) throw new Error('The backup of this device could not be made, so nothing was changed. Try again.')
   }
-  await stopSyncAndWait()
-  await clearSyncedData()
-  await clearBookkeeping()
-  await saveConfig({ v: 1, relayUrl: base, secret: toB64url(secret), deviceName, since: Date.now() })
-  if (typeof navigator !== 'undefined' && navigator.storage?.persist) navigator.storage.persist().catch(() => undefined)
-  runner = new Runner()
-  await runner.start((await readConfig())!)
+  const job: ReplacingJob = { v: 1, relayUrl: base, secret: toB64url(secret), deviceName, at: Date.now() }
+  await Storage.put(SYNC_REPLACING, job)
+  await replaceAndStart(job)
   setStatus({ phase: 'starting', progress: 'Fetching your data from the other devices…' })
   const r = (await runner.device.join()) as 'joined' | 'held' | 'blocked'
   await runner.kick()
   return r
+}
+
+/**
+ * Clear this device's synced data and bookkeeping, save the sync settings, then start the runner
+ * (which finishes the join, also after a restart). Runs again from the start after a crash:
+ * clearing is the same whatever was cleared before, and nothing is sent until the settings exist.
+ */
+const replaceAndStart = async (job: ReplacingJob) => {
+  runner?.stop()
+  runner = null
+  await stopSyncAndWait()
+  // Sync is loaded at the next start even if Nomie is killed in the middle of this
+  try {
+    localStorage.setItem(SYNC_ON_KEY, '1')
+  } catch (e) {}
+  setStatus({ phase: 'starting', progress: "Replacing this device's data…" })
+  await clearSyncedData()
+  await clearBookkeeping()
+  await saveConfig({ v: 1, relayUrl: job.relayUrl, secret: job.secret, deviceName: job.deviceName, since: Date.now() })
+  // From here the runner finishes the join by itself (it joins whenever the device hasn't)
+  await Storage.delete(SYNC_REPLACING)
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) navigator.storage.persist().catch(() => undefined)
+  runner = new Runner()
+  await runner.start((await readConfig())!)
 }
 
 /** Stop syncing here. All data stays; this device can join again later */

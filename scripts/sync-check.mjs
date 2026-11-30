@@ -308,6 +308,28 @@ try {
   const seeded = await tablet.waitFor(async () => (await tablet.page.locator('[data-sync-waiting]').count()) === 0, 10000)
   check("'Use this device's instead': it stops waiting, and the tabs stay the same everywhere", seeded && (await tablet.get('sync/state'))?.level === 2 && sameTabs(await phone.get('boards.json')) === sameTabs(await tablet.get('boards.json')))
   await tablet.context.close()
+
+  // ---- A replacing join interrupted while clearing (Nomie killed): the next start finishes it (§25)
+  const laptop = await device('laptop', 'dark', false)
+  await laptop.open()
+  await laptop.page.evaluate(async (job) => {
+    await window.NStorage.put('trackers.json', { oldlaptop: { id: 't-old', tag: 'oldlaptop', label: 'Old laptop tracker', type: 'tick' } })
+    await window.NStorage.put('boards.json', [{ id: 'main', label: 'Main', elements: ['#oldlaptop'] }, { id: 'lap', label: 'Laptop tab', elements: [] }])
+    // As joinGroup leaves it right after the backup, before the clearing finished
+    await window.NStorage.put('sync/replacing', job)
+  }, { v: 1, relayUrl: origin, secret: config.secret, deviceName: 'Laptop', at: Date.now() })
+  await laptop.note('on the laptop before the interrupted join', false)
+  await laptop.page.goto(origin)
+  await laptop.boot()
+  const finished = await laptop.waitFor(async () => !!(await laptop.get('sync/config')) && !(await laptop.get('sync/replacing')) && !!(await laptop.get('trackers.json'))?.coffee, 30000)
+  check('an interrupted replacing join is finished at the next start', finished, JSON.stringify(Object.keys((await laptop.get('trackers.json')) || {})))
+  await laptop.page.waitForTimeout(2000)
+  check("...the laptop's old data is gone and it has the phone's tabs", !(await laptop.get('trackers.json'))?.oldlaptop && !(await laptop.notes()).includes('on the laptop before the interrupted join') && sameTabs(await laptop.get('boards.json')) === sameTabs(await phone.get('boards.json')))
+  await phone.page.goto(origin)
+  await phone.boot()
+  await phone.page.waitForTimeout(3000)
+  check("...and none of it reached the phone", !(await phone.get('trackers.json'))?.oldlaptop && !(await phone.notes()).includes('on the laptop before the interrupted join') && !(await phone.get('boards.json')).some((b) => b.id === 'lap'))
+  await laptop.context.close()
   const devices = await (async () => {
     await phone.openSync()
     await phone.page.waitForTimeout(800)
