@@ -20,6 +20,10 @@ import { PivotStore } from '../analytics/PivotStore'
 import { PluginStore } from '../plugins/PluginStore'
 import is from '../../utils/is/is'
 import { navigate } from '../../vendor/svelte-navigator'
+import { get } from 'svelte/store'
+import { TrackerStore } from '../tracker/TrackerStore'
+import { loadExercise, updateExercise } from '../exercise/ExerciseStore'
+import { addTemplateRoutines, describeRoutineProblems, normalizeTemplateRoutines, planRoutineInstall, type RoutineInstallPlan } from './template-routines'
 
 /* Creating a store for the templates. */
 export const TemplateStore = createArrayStore(NPaths.storage.templates(), {
@@ -95,7 +99,7 @@ export const openTemplateRef = async (url: string) => {
         )
       }
       const template = new Template(payload)
-      return openTemplatePreview(template)
+      return openTemplatePreview(template, true)
     } else {
       throw new Error('Invalid Template Type')
     }
@@ -108,12 +112,13 @@ export const openTemplateRef = async (url: string) => {
  * It opens a modal with the template preview component
  * @param {Template | undefined} [template] - The template to preview.
  */
-export const openTemplatePreview = (template?: Template | undefined) => {
+export const openTemplatePreview = (template?: Template | undefined, copyable: boolean = false) => {
   openModal({
     id: 'template-preview',
     component: templatePreviewModalSvelte,
     componentProps: {
       template,
+      copyable,
     },
   })
 }
@@ -139,30 +144,57 @@ export const closeTemplateEditor = () => {
 }
 
 /**
- * It takes a template object, asks the user if they want to install it, and if they do, it converts
- * the template to an importable archive, imports it, and closes the modal
+ * Asks, then installs the template (installTemplate) and says what happened
  * @param {Template} template - Template - this is the template object that is passed to the function.
  * @param {string} closeModalId - Optional modal ID to close after import (defaults to 'template-preview')
  */
 export const useTemplate = async (template: Template, closeModalId: string = 'template-preview') => {
   const confirmed = await Interact.confirm(`Install the ${template.name} template?`)
   if (confirmed) {
-    const backup: any = TemplateToImport(template, getRawPrefs().useMetric)
-    const installed = await importStorageArchive(backup, { silent: true, addMissingOnly: true })
-    if (!installed) {
-      await Interact.alert(`${template.name} could not be fully installed`, 'Some items could not be saved. Check the console for details.')
+    const result = await installTemplate(template)
+    if (!result.ok) {
+      await Interact.alert(`${template.name} could not be fully installed`, `${result.error} Nothing already on this phone was changed; installing again completes it.`)
       return
     }
-    showToast({ message: `${template.name} installed` })
+    const problems = result.routines ? describeRoutineProblems(result.routines) : []
+    if (problems.length) await Interact.alert(`${template.name} installed`, problems.join('\n'))
+    else showToast({ message: `${template.name} installed` })
     closeModal(closeModalId)
+  }
+}
 
-    // Reinitialize all stores to load newly imported data
-    let trackables = await InitTrackableStore();
-    initializeDashStore();
-    initUniboardStore(trackables);
-    LocationStore.init();
-    GoalStore.init();
-    PivotStore.init();
-    PluginStore.init();
+export type InstallResult = { ok: boolean; error?: string; routines?: RoutineInstallPlan }
+
+/**
+ * Install a template, adding only what is missing, in a fixed order:
+ * 1. trackers, tabs, dashboards, goals, pivots, locations, plugins (the backup importer);
+ * 2. workout routines, through the exercise queue (exercise.json is never written whole),
+ *    only after step 1 succeeded, so their trackers exist.
+ * Installing again is safe: what is already there is kept, so it finishes the job.
+ */
+export const installTemplate = async (template: Template): Promise<InstallResult> => {
+  const backup: any = TemplateToImport(template, getRawPrefs().useMetric)
+  const installed = await importStorageArchive(backup, { silent: true, addMissingOnly: true })
+  if (!installed) return { ok: false, error: 'Some items could not be saved.' }
+
+  // Reinitialize all stores to load newly imported data
+  let trackables = await InitTrackableStore();
+  initializeDashStore();
+  initUniboardStore(trackables);
+  LocationStore.init();
+  GoalStore.init();
+  PivotStore.init();
+  PluginStore.init();
+
+  const routines = normalizeTemplateRoutines((template as any).routines)
+  if (!routines.length) return { ok: true }
+  try {
+    const file = await loadExercise()
+    const plan = planRoutineInstall(routines, file, get(TrackerStore) as any)
+    if (plan.add.length) await updateExercise((f) => addTemplateRoutines(f, plan.add, Date.now()))
+    return { ok: true, routines: plan }
+  } catch (e: any) {
+    console.error('Template routines could not be saved', e)
+    return { ok: false, error: `Its trackers were added, but its workout routines could not be saved (${e?.message || e}).` }
   }
 }

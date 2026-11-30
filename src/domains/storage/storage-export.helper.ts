@@ -1,4 +1,5 @@
 import { AppVersion } from "../../modules/app-version/app-version"
+import { cleanTemplateTracker, exerciseInUnits } from '../templates/template-routines'
 import type { IPeople, ITrackers } from "../../modules/import/import"
 import TrackerClass from "../../modules/tracker/TrackerClass"
 import type AwardConfig from "../awards/helpers/award.class"
@@ -34,7 +35,9 @@ export const TemplateToImport = (template:Template, useMetric:boolean = false):S
   let trackers:ITrackers = {};
   let people:IPeople = {};
   template.trackables.filter(t=>t.type=='tracker').forEach((t)=>{
-    trackers[t.tracker.tag] = convertTrackerValue(new TrackerClass(t.tracker), useMetric);
+    // No running Timer state or exercise history date; Exercise trackers in the phone's units
+    const tracker = exerciseInUnits(cleanTemplateTracker({ ...(t.tracker as any) }), useMetric);
+    trackers[t.tracker.tag] = convertTrackerValue(new TrackerClass(tracker), useMetric);
   })
   return {
     version:AppVersion,
