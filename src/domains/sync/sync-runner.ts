@@ -10,7 +10,7 @@
  */
 import Storage from '../storage/storage'
 import { SyncDevice, type HeldBatch, type KeptCopy } from './sync-device'
-import { createAppSyncIO, localDirty, startSync, stopSync, stopSyncAndWait } from './sync-app'
+import { clearSyncedData, createAppSyncIO, hasLocalData, localDataSummary, localDirty, startSync, stopSync, stopSyncAndWait, type LocalDataSummary } from './sync-app'
 import { codeToSecret, deriveKeys, fromB64url, newSecret, pairingLink, secretToCode, toB64url, type SyncKeys } from './sync-crypto'
 import { EncryptedRelay, HttpRelay, normaliseRelayUrl, openLive, RelayError } from './sync-http'
 import { setSyncStopper, SYNC_DIRTY_KEY, SYNC_ON_KEY } from './sync-hooks'
@@ -285,9 +285,29 @@ export const setUpNewGroup = async (relayUrl: string, deviceName: string): Promi
   await runner.kick()
 }
 
-/** Join with a pairing code: take in the group's data, then add this device's own */
-export const joinGroup = async (relayUrl: string, code: string, deviceName: string): Promise<'joined' | 'held' | 'blocked'> => {
+/**
+ * Before joining (§24.5): the code and relay are checked, then what this device has is counted.
+ * When there is anything, the Sync screen asks before it is replaced.
+ */
+export const checkJoin = async (relayUrl: string, code: string): Promise<{ summary: LocalDataSummary; hasData: boolean }> => {
   if (runner) throw new Error('Sync is already on: turn it off on this device first')
+  await reachGroup(relayUrl, code)
+  const summary = await localDataSummary()
+  return { summary, hasData: hasLocalData(summary) }
+}
+
+/** A backup of this device before joining replaces its data: on Android a snapshot, on the web a download */
+const backupBeforeReplace = async (): Promise<boolean> => {
+  const { isNative } = await import('../../modules/native/native')
+  if (isNative()) {
+    const { safetySnapshot } = await import('../backup/native-snapshots')
+    return safetySnapshot('pre-sync-join')
+  }
+  const { exportStorage } = await import('../storage/import-export')
+  return exportStorage()
+}
+
+const reachGroup = async (relayUrl: string, code: string) => {
   const secret = codeToSecret(code)
   if (!secret) throw new RelayError('protocol', 'That is not a pairing code (26 letters and digits)')
   const { base } = await checkRelay(relayUrl)
@@ -299,6 +319,29 @@ export const joinGroup = async (relayUrl: string, code: string, deviceName: stri
     if (e instanceof RelayError && (e.kind === 'no-group' || e.kind === 'auth')) throw new RelayError(e.kind, 'This code is not known on that relay. Check both.')
     throw e
   }
+  return { base, secret }
+}
+
+/**
+ * Join with a pairing code. This device's data is replaced by the group's (§24.5, the owner:
+ * merging would send this device's old data to the others): a backup first when there is
+ * anything, then the synced files are emptied (sync is off, so nothing is sent), then the
+ * group's data is taken in. The backup failing changes nothing.
+ */
+export const joinGroup = async (
+  relayUrl: string,
+  code: string,
+  deviceName: string,
+  options: { backup?: () => Promise<boolean> } = {}
+): Promise<'joined' | 'held' | 'blocked'> => {
+  if (runner) throw new Error('Sync is already on: turn it off on this device first')
+  const { base, secret } = await reachGroup(relayUrl, code)
+  if (hasLocalData(await localDataSummary())) {
+    const backedUp = await (options.backup || backupBeforeReplace)()
+    if (!backedUp) throw new Error('The backup of this device could not be made, so nothing was changed. Try again.')
+  }
+  await stopSyncAndWait()
+  await clearSyncedData()
   await clearBookkeeping()
   await saveConfig({ v: 1, relayUrl: base, secret: toB64url(secret), deviceName, since: Date.now() })
   if (typeof navigator !== 'undefined' && navigator.storage?.persist) navigator.storage.persist().catch(() => undefined)
@@ -366,6 +409,19 @@ export const syncDevices = (): Array<{ id: string; name: string; seen: number; m
   const list = Object.entries(st.devices || {}).map(([id, d]: [string, any]) => ({ id, name: d.name || 'Unnamed device', seen: d.seen || 0, me: false }))
   list.push({ id: st.deviceId, name: runner.config.deviceName, seen: Date.now(), me: true })
   return list.sort((a, b) => Number(b.me) - Number(a.me) || b.seen - a.seen)
+}
+
+/** Waiting for the group's first device to send the tabs and settings (§24.6), or null */
+export const syncWaitingFor = (): { name: string } | null => {
+  const w = runner?.device.waitingFor()
+  return w ? { name: w.name } : null
+}
+
+/** The owner chose this device's tabs and settings for every device (its first device is gone) */
+export const seedFromHere = async () => {
+  if (!runner) return
+  await runner.device.seedFromHere()
+  await runner.kick()
 }
 
 export const readHeld = (): Promise<HeldBatch | null> => (runner ? runner.device.readHeld() : Promise.resolve(null))

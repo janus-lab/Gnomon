@@ -20,6 +20,9 @@
   import { SyncStatusStore, syncSubtitle } from './sync-status'
   import * as Sync from './sync-runner'
   import type { HeldBatch, KeptCopy } from './sync-device'
+  import { isNative } from '../../modules/native/native'
+
+  const native = isNative()
 
   const { mode: startMode = undefined, relayUrl: startRelay = '', code: startCode = '' } = $props<{
     mode?: 'join'
@@ -27,7 +30,7 @@
     code?: string
   }>()
 
-  type View = 'loading' | 'off' | 'setup' | 'join' | 'on' | 'pair' | 'kept'
+  type View = 'loading' | 'off' | 'setup' | 'join' | 'replace' | 'on' | 'pair' | 'kept'
   let view = $state<View>('loading')
   let relayUrl = $state(startRelay)
   let code = $state(startCode)
@@ -40,6 +43,8 @@
   let devices = $state<Array<{ id: string; name: string; seen: number; me: boolean }>>([])
   let config = $state<Sync.SyncConfig | null>(null)
   let now = $state(Date.now())
+  let replacing = $state<Awaited<ReturnType<typeof Sync.checkJoin>>['summary'] | null>(null)
+  let waiting = $state<{ name: string } | null>(null)
 
   const close = () => closeModal('sync-screen')
 
@@ -48,6 +53,7 @@
     if (config) {
       if (!Sync.currentRunner()) await Sync.startFromConfig()
       devices = Sync.syncDevices()
+      waiting = Sync.syncWaitingFor()
       held = await Sync.readHeld()
       kept = await Sync.readKept()
     }
@@ -69,6 +75,7 @@
     const unsub = SyncStatusStore.subscribe(async (s) => {
       if (!config) return
       devices = Sync.syncDevices()
+      waiting = Sync.syncWaitingFor()
       if (s.phase === 'held') held = await Sync.readHeld()
       else if (held && s.phase === 'ok') held = null
     })
@@ -98,13 +105,55 @@
       view = 'on'
     })
 
+  // Joining replaces this device's data (docs/specs/SYNC.md §24.5): asked first when there is any
   const join = () =>
     run(async () => {
-      const r = await Sync.joinGroup(relayUrl, code, deviceName.trim() || Sync.defaultDeviceName())
-      await refresh()
-      view = 'on'
-      if (r === 'held') held = await Sync.readHeld()
+      const check = await Sync.checkJoin(relayUrl, code)
+      if (check.hasData) {
+        replacing = check.summary
+        view = 'replace'
+        return
+      }
+      await joinNow()
     })
+
+  const joinNow = async () => {
+    const r = await Sync.joinGroup(relayUrl, code, deviceName.trim() || Sync.defaultDeviceName())
+    replacing = null
+    await refresh()
+    view = 'on'
+    if (r === 'held') held = await Sync.readHeld()
+  }
+
+  const replaceAndJoin = () => run(joinNow)
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const summaryText = (r: NonNullable<typeof replacing>) =>
+    [
+      r.trackers && plural(r.trackers, 'tracker', 'trackers'),
+      r.people && plural(r.people, 'person', 'people'),
+      r.entries && plural(r.entries, 'entry', 'entries'),
+      r.tabs && plural(r.tabs, 'tab', 'tabs'),
+      r.goals && plural(r.goals, 'goal', 'goals'),
+      r.dashboards && plural(r.dashboards, 'dashboard', 'dashboards'),
+      r.plan && plural(r.plan, 'Plan item', 'Plan items'),
+      r.workouts && plural(r.workouts, 'workout item', 'workout items'),
+    ]
+      .filter(Boolean)
+      .join(', ')
+
+  const useThisDevice = async () => {
+    const ok = await Interact.confirm(
+      "Use this device's tabs and settings?",
+      `They replace the tabs, chart settings, writing prompts and plugin settings on all your devices${waiting?.name ? `, including ${waiting.name}` : ''}. Their versions are kept under Kept copies there. Only do this if that device is gone or won't be updated.`,
+      'Use this device'
+    )
+    if (!ok) return
+    await run(async () => {
+      await Sync.seedFromHere()
+      await refresh()
+    })
+  }
 
   const showPairing = () =>
     run(async () => {
@@ -189,13 +238,16 @@
     'goals.json': 'goal',
     'templates.json': 'template',
     'locations.json': 'location',
-    'uniboards.json': 'tab',
+    'boards.json': 'tab',
+    'chart-options.json': 'chart setting',
+    'writing-prompts.json': 'writing prompt',
     'dashboards.json': 'dashboard',
     'plan.json': 'Plan item',
     'exercise.json': 'workout item',
   }
   const describeKey = (c: KeptCopy) => {
     if (c.path.includes('/books/')) return 'entry'
+    if (/^plugins\/.+\/prefs\.json$/.test(c.path)) return 'plugin setting'
     return KINDS[c.path] || c.path.replace(/\.json$/, '')
   }
   const keptTitle = (c: KeptCopy) => {
@@ -217,9 +269,10 @@
         slot="left"
         primary
         clear
-        on:click={() => (view === 'pair' || view === 'kept' ? (view = 'on') : view === 'setup' || view === 'join' ? (view = 'off') : close())}
+        on:click={() =>
+          view === 'pair' || view === 'kept' ? (view = 'on') : view === 'replace' ? (view = 'join') : view === 'setup' || view === 'join' ? (view = 'off') : close()}
       >
-        {view === 'pair' || view === 'kept' || ((view === 'setup' || view === 'join') && !config) ? 'Back' : 'Close'}
+        {view === 'pair' || view === 'kept' || ((view === 'setup' || view === 'join' || view === 'replace') && !config) ? 'Back' : 'Close'}
       </Button>
       <Title>Sync</Title>
     </ToolbarGrid>
@@ -265,10 +318,23 @@
         {#if view === 'setup'}
           Everything on this device becomes the starting point. Next, add your other devices with the code shown.
         {:else}
-          Your data here is kept and added to the group. Where both have the same item, the group's version is used and this
-          device's is kept under Kept copies.
+          This device gets the data of your other devices. If it already has data of its own, you're asked first: it is backed
+          up, then replaced. Nothing from it is sent to your other devices.
         {/if}
       </p>
+    {:else if view === 'replace' && replacing}
+      <List solo className="mb-4 p-3" outside>
+        <div class="font-semibold mb-1" data-sync-replace>This device already has {summaryText(replacing)}</div>
+        <p class="text-sm text-gray-700 dark:text-gray-200 mb-3 leading-snug">
+          Joining replaces it with the data from your other devices: the same trackers, tabs and entries as there. Nothing from
+          this device is sent to them. A backup of this device is made first
+          {#if native}(an on-device snapshot, under On-device snapshots){:else}(a backup file is downloaded){/if}.
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <Button block disabled={busy} className="bg-primary-700 text-white" on:click={replaceAndJoin}>{busy ? 'Replacing…' : 'Back up and replace'}</Button>
+          <Button block disabled={busy} className="bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white" on:click={() => (view = 'join')}>Cancel</Button>
+        </div>
+      </List>
     {:else if view === 'on'}
       <List solo className="mb-4" outside>
         <ListItem title={syncSubtitle($SyncStatusStore, now)} description={$SyncStatusStore.error || (config ? `Relay: ${config.relayUrl}` : '')}>
@@ -277,6 +343,19 @@
           </div>
         </ListItem>
       </List>
+
+      {#if waiting}
+        <List solo className="mb-4 p-3" outside>
+          <div class="font-semibold mb-1" data-sync-waiting>Tabs and settings: waiting for {waiting.name || 'the device that set up sync'}</div>
+          <p class="text-sm text-gray-700 dark:text-gray-200 mb-3 leading-snug">
+            Your tabs, chart settings, writing prompts and plugin settings now sync too. They come from {waiting.name || 'that device'}
+            once it has this update of Nomie; then they replace the ones here. Until then, changes to them here stay on this device.
+          </p>
+          <Button block disabled={busy} className="bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white" on:click={useThisDevice}>
+            Use this device's instead
+          </Button>
+        </List>
+      {/if}
 
       {#if held}
         <List solo className="mb-4 p-3" outside>
