@@ -1,4 +1,4 @@
 node_modules/
 .wrangler/
-web/*
-!web/index.html
+# The web version, made by npm run relay:web (deploy needs it)
+web/
