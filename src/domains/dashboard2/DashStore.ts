@@ -189,6 +189,20 @@ export const saveDashboard = async (dashboard: DashboardClass) => {
 }
 
 /**
+ * Sync (docs/specs/SYNC.md §7): change the dashboards with what another device sent. Reads the
+ * stored file, writes it, then reloads the store (which keeps the open dashboard when it still exists).
+ */
+export const applyRemoteDashboards = async (change: (current: any) => any): Promise<boolean> => {
+  const stored = await Storage.getStrict(NPaths.storage.dashboards())
+  const next = change(stored)
+  if (next === stored) return false
+  if (!Array.isArray(next)) throw new Error('dashboards.json: a list was expected')
+  await writeDashboardsToStorage(next)
+  await initializeDashStore()
+  return true
+}
+
+/**
  * Write Dashboard data to storage
  * @param dashboards
  * @returns

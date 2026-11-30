@@ -28,6 +28,8 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
    * the real data. A later successful init() clears it.
    */
   let loadError: Error | null = null
+  /** True after a successful init(): only then is the state in memory the whole file */
+  let loaded = false
   const assertLoaded = () => {
     if (loadError) {
       throw new Error(`${path} could not be loaded (${loadError.message}), so it was not changed.`)
@@ -44,6 +46,7 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
     try {
       storageData = (await Storage.get(path)) || []
       loadError = null
+      loaded = true
     } catch (e) {
       loadError = e instanceof Error ? e : new Error(String(e))
       console.error(`Could not load ${path}; writes to it are blocked until it loads`, e)
@@ -73,15 +76,12 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
    * @param state
    * @returns
    */
+  const serialize = (state: ArrayStoreState): ArrayStoreState =>
+    state.map((item) => (props.itemSerializer ? props.itemSerializer(item) : item))
+
   const _write = async (state: ArrayStoreState): Promise<ArrayStoreState> => {
     assertLoaded()
-    // Clone State
-    // const fromStorage = await init();
-    const stateToWrite = state.map((item) => {
-      const i = props.itemSerializer ? props.itemSerializer(item) : item
-      return i
-    })
-    await Storage.put(path, stateToWrite)
+    await Storage.put(path, serialize(state))
     return state
   }
 
@@ -167,6 +167,28 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
   }
 
   /**
+   * Sync (docs/specs/SYNC.md §7): change the file with what another device sent, through this
+   * store (same rules as KVStore.applyRemote).
+   */
+  const applyRemote = async (change: (current: ArrayStoreState) => ArrayStoreState): Promise<boolean> => {
+    if (!loaded) await init()
+    assertLoaded()
+    const before = rawState()
+    const current = serialize(before)
+    const next = change(current)
+    if (next === current) return false
+    if (!Array.isArray(next)) throw new Error(`${path}: a list was expected`)
+    set(next.map((item) => (props.itemInitializer ? props.itemInitializer(item) : item)))
+    try {
+      await Storage.put(path, next)
+    } catch (e) {
+      set(before)
+      throw e
+    }
+    return true
+  }
+
+  /**
    * Get Raw State
    * @returns ArrayStoreState
    */
@@ -187,6 +209,7 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
     remove,
     update,
     updateSync,
+    applyRemote,
     subscribe,
     set,
     rawState,

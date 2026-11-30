@@ -329,6 +329,24 @@ export const saveBoardsToStorage = async (boards: Array<UniboardType>) => {
   })
 }
 
+/**
+ * Sync (docs/specs/SYNC.md §7): change the tabs with what another device sent. Reads the stored
+ * file, writes it (a failed write throws, unlike saveBoardsToStorage), then shows it.
+ */
+export const applyRemoteBoards = async (change: (current: any) => any): Promise<boolean> => {
+  const stored = await Storage.getStrict(NPaths.storage.boards())
+  const next = change(stored)
+  if (next === stored) return false
+  if (!Array.isArray(next)) throw new Error('uniboards.json: a list was expected')
+  await Storage.put(NPaths.storage.boards(), next)
+  UniboardStore.update((s) => {
+    s.boards = next
+    s.hash = objectHash(next)
+    return s
+  })
+  return true
+}
+
 export const saveBoardsToStorageAndUpdate = async (boards: Array<UniboardType>): Promise<boolean> => {
   try {
     await saveBoardsToStorage(boards)

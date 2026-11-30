@@ -36,6 +36,8 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
    * the real data. A later successful init() clears it.
    */
   let loadError: Error | null = null
+  /** True after a successful init(): only then is the state in memory the whole file */
+  let loaded = false
   const assertLoaded = () => {
     if (loadError) {
       throw new Error(`${path} could not be loaded (${loadError.message}), so it was not changed.`)
@@ -51,6 +53,7 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
     try {
       map = (await Storage.get(path)) || {}
       loadError = null
+      loaded = true
     } catch (e) {
       loadError = e instanceof Error ? e : new Error(String(e))
       console.error(`Could not load ${path}; writes to it are blocked until it loads`, e)
@@ -92,18 +95,22 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
    * @param state
    * @returns
    */
-  const _write = async (state: KVStoreState): Promise<KVStoreState> => {
-    assertLoaded()
-    // Serialize into a new object: the store keeps its items (e.g. TrackerClass instances).
-    // Writing the serialized copies back into the state made the next write serialize plain
-    // objects (no asObject getter), which dropped every other item from the file.
+  // Serialize into a new object: the store keeps its items (e.g. TrackerClass instances).
+  // Writing the serialized copies back into the state made the next write serialize plain
+  // objects (no asObject getter), which dropped every other item from the file.
+  const serialize = (state: KVStoreState): KVStoreState => {
     const out: KVStoreState = {}
     Object.keys(state).forEach((key) => {
       const item = state[key]
       const serialized = props.itemSerializer && item ? props.itemSerializer(item) : item
       out[key] = serialized === undefined ? item : serialized
     })
-    await Storage.put(path, out)
+    return out
+  }
+
+  const _write = async (state: KVStoreState): Promise<KVStoreState> => {
+    assertLoaded()
+    await Storage.put(path, serialize(state))
     return state
   }
 
@@ -176,6 +183,34 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
   }
 
   /**
+   * Sync (docs/specs/SYNC.md §7): change the file with what another device sent, through this
+   * store, so memory and storage stay the same and a later local change can't write an old copy
+   * back. `change` gets the file as it would be stored and returns the next one (the same object
+   * when nothing changes). Loads the file first if it isn't loaded. On a failed write the state in
+   * memory goes back and the error is passed on.
+   */
+  const applyRemote = async (change: (current: KVStoreState) => KVStoreState): Promise<boolean> => {
+    if (!loaded) await init()
+    assertLoaded()
+    const before = rawState()
+    const current = serialize(before)
+    const next = change(current)
+    if (next === current) return false
+    const items: KVStoreState = {}
+    Object.keys(next).forEach((key) => {
+      items[key] = props.itemInitializer ? props.itemInitializer(next[key], key) : next[key]
+    })
+    set(items)
+    try {
+      await Storage.put(path, next)
+    } catch (e) {
+      set(before)
+      throw e
+    }
+    return true
+  }
+
+  /**
    * Get Raw State
    * @returns KVStoreState
    */
@@ -196,6 +231,7 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
     remove,
     update,
     updateSync,
+    applyRemote,
     subscribe,
     set,
     rawState,

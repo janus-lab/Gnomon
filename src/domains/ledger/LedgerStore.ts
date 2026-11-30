@@ -287,6 +287,41 @@ const ledgerInit = () => {
     exclusive<T>(task: () => Promise<T>): Promise<T> {
       return ledgerLock.run(task)
     },
+
+    /**
+     * Sync (docs/specs/SYNC.md §7): change one book with what another device sent. Runs in the
+     * ledger lock and reads the stored book (never the copy in memory), like every book write.
+     * `change` throws on a stored value that is not a list, so such a book is never overwritten.
+     * The rows are written as they came (they are another device's stored rows). Views are told
+     * through the same hooks an edit or a delete uses.
+     */
+    async applyRemoteBook(bookId: string, change: (current: any) => any): Promise<{ upserted: Array<NLog>; removed: Array<string> }> {
+      const path = NPaths.storage.book(bookId)
+      const result = await ledgerLock.run(async () => {
+        const stored = await Storage.getStrict(path)
+        const next = change(stored)
+        if (next === stored) return { upserted: [], removed: [] }
+        if (!Array.isArray(next)) throw new Error(`Book ${bookId}: a list was expected`)
+        await Storage.put(path, next)
+        const before = new Map<string, string>((Array.isArray(stored) ? stored : []).map((l: any) => [l?._id, JSON.stringify(l)]))
+        const nextIds = new Set(next.map((l: any) => l?._id))
+        const rows = next.map((l: any) => new NLog(l))
+        const upserted = rows.filter((l: NLog, i: number) => before.get(next[i]?._id) !== JSON.stringify(next[i]))
+        const removed = [...before.keys()].filter((id) => id && !nextIds.has(id))
+        update((s) => {
+          s.books[bookId] = rows
+          s.hash = methods.getHash(s)
+          return s
+        })
+        return { upserted, removed }
+      })
+      result.upserted.forEach((log) => methods.hooks.run('onLogUpdate', log))
+      if (result.removed.length) {
+        methods.hooks.run('onLogsDeleted', [])
+        methods.hooks.run('onLogIdsDeleted', result.removed)
+      }
+      return result
+    },
     /**
      * Prepare a log
      */
