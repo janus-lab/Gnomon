@@ -26,7 +26,12 @@ import { itemHash, jsonCopy } from './sync-hash'
 import { ORDER, applyToFile, isStructuralKey, splitFile } from './sync-items'
 import { SYNC_LEVEL, deleteGroupOf, isBookSyncPath, isSyncedPath, syncKind, syncLevelOf } from './sync-paths'
 
-export const SYNC_FORMAT = 1
+/**
+ * Batch format. 2 (round 20, Also Include 2): trackers can hold formulas, chains and quick
+ * amounts that Preview 19 and earlier would save unworked or drop when editing a tracker, so
+ * those devices stop with "update Nomie" instead. Format 1 batches are still applied.
+ */
+export const SYNC_FORMAT = 2
 
 /** One item change. p = path, k = item key, c = clock, b = the clock of the version it replaced */
 export type Change = { p: string; k: string; c: ClockValue; b?: ClockValue | null; v?: any; d?: 1 }

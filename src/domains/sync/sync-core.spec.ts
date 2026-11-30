@@ -1,3 +1,4 @@
+import { SYNC_FORMAT } from './sync-device'
 import { describe, expect, it } from 'vitest'
 import { HybridClock, compareClocks, parseClock } from './sync-clock'
 import { itemHash, stableStringify } from './sync-hash'
@@ -496,11 +497,22 @@ describe('two devices', () => {
 
   it('a batch in a newer format stops applying (nothing after it is applied)', async () => {
     const { relay, a, b } = await pair()
-    relay.batches.push({ seq: relay.batches.length + 1, id: 'future:1', data: { v: 2, dev: 'future', changes: [] }, at: 0 })
+    relay.batches.push({ seq: relay.batches.length + 1, id: 'future:1', data: { v: SYNC_FORMAT + 1, dev: 'future', changes: [] }, at: 0 })
     a.addLog(B1, log('x', 'after the new format'))
     await a.syncNow()
     expect(await b.syncNow()).toBe('blocked')
     expect(b.book(B1)).toEqual([])
+  })
+
+  it('batches from Preview 19 and earlier (format 1) are still applied (round 20)', async () => {
+    const { relay, b } = await pair()
+    relay.batches.push({
+      seq: relay.batches.length + 1,
+      id: 'old:1',
+      data: { v: 1, dev: 'old-phone', changes: [] },
+      at: 0,
+    })
+    expect(await b.syncNow()).toBe('done')
   })
 
   it('a device whose clock is behind still wins with a later edit', async () => {
