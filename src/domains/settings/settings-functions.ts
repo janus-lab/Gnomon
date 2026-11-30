@@ -1,5 +1,5 @@
 import localforage from 'localforage'
-import { setSyncHooks } from '../sync/sync-hooks'
+import { stopAllSync } from '../sync/sync-hooks'
 import { CheckmarkCircle, CircleOutline } from '../../components/icon/nicons'
 import { openPopMenu } from '../../components/pop-menu/usePopmenu'
 import Storage, { availableStorageEngines } from '../../domains/storage/storage'
@@ -107,8 +107,6 @@ export const deleteEverything = async () => {
       )
       await wait(200)
       if (res) {
-        // Sync stops watching first, so deleting everything here is never sent to other devices
-        setSyncHooks(null)
         Interact.blocker(`${Lang.t('settings.deleting-data', 'Deleting data...')}`)
         // Android: keep an on-device snapshot, so even this can be undone from Settings
         // (imported here, not at the top: storage.ts imports this file, and a static import
@@ -121,6 +119,9 @@ export const deleteEverything = async () => {
           Interact.blocker(`${Lang.t('settings.deleting-data', 'Deleting data...')}`)
         }
         await wait(200)
+        // Sync stops first (watching, sending, applying), so deleting everything here is never
+        // sent to other devices. Only now: before this point the owner can still cancel.
+        stopAllSync()
         let files = await Storage.list()
 
         let promises = []
