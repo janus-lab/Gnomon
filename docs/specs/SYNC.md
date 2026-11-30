@@ -1,0 +1,298 @@
+# Sync between devices (specification, draft for approval)
+
+Status: **draft, not approved.** No code has been written. Discussed with the owner on 2026-11-30.
+
+## 0. In one paragraph
+
+You log something on the tablet, and it is on the phone the next time you open Nomie there (within a second or two), or at once if Nomie is already open. Neither device has to be open at the same time as the other. The devices talk through a small **relay** that only holds encrypted changes: it cannot read your data, and it never holds the only copy. The relay runs on a free Cloudflare account **or on your own home server**, from day one, speaking the same protocol, so moving between them means changing an address in Settings. Sync is off until you turn it on; without it Nomie is exactly today's offline app.
+
+## 1. What you get
+
+| Situation | What happens |
+|---|---|
+| Phone in the other room, you log `#coffee` on the tablet | The tablet sends the change to the relay at once. Phone off, asleep or offline doesn't matter |
+| You pick up the phone and open Nomie (or turn the screen on with Nomie open) | It fetches what is waiting; the entry appears within a second or two |
+| Both devices open | A change shows on the other in about a second |
+| A device is offline when you log | Saved on that device as always; sent when it is back online |
+| You log on both devices while they can't reach each other | Both sets of entries survive and merge |
+| You delete an entry on one device | It is deleted on the other and never comes back |
+| A desktop browser | The same app as a web page you install once; it joins like the tablet (§14) |
+
+Not included: the phone updating while Nomie is completely closed (that needs Google's push service or waking the app every 15 minutes; you see nothing of it until you open the app anyway).
+
+## 2. Rules this design keeps
+
+1. **Data integrity first.** A sync can add, update or delete items, never whole files. When in doubt it keeps both versions ("duplicates, never loses", as `updateLog` already does).
+2. **The storage format does not change.** All paths and values stay as they are; sync keeps its own bookkeeping under new keys (`sync/…`, §16). A device that never turns sync on runs no sync code.
+3. **Writes go through the existing doors.** Incoming changes are applied through the stores that own the data (LedgerStore's lock, the plan and exercise queues, the KV/Array stores), never by writing storage behind their backs.
+4. **Opt-in, and only while visible.** Nothing leaves the device until you pair it. Network activity happens only while Nomie is on screen (I35 stays true: nothing runs while hidden).
+5. **The host is replaceable.** Nomie talks to a relay through one protocol (§10). Two relay hosts are built and tested in the first networked round: Cloudflare and a home server (§11). Moving = new address, the devices re-upload.
+6. **Publishable.** No addresses, accounts or keys in the code; every user runs their own relay (§15).
+7. **Never a false "synced".** "Up to date" only when the relay has confirmed every change.
+
+## 3. How it fits together
+
+```
+ Store write ─► Storage.put(path) ─► engine (IndexedDB)       [unchanged]
+                     │ after success
+                     ▼
+              change detector ─► item index (sync/idx/<path>) ─► outbox (sync/out/…)
+                                                                     │ encrypt
+                                                                     ▼
+                                       relay (Cloudflare | home server): numbered encrypted batches
+                                                                     │ decrypt
+                                                                     ▼
+              merge (per item, newest wins, deletes remembered) ─► appliers ─► the owning store ─► Storage.put
+```
+
+Because the detector sits behind `Storage.put` (the only door to persisted data, STORAGE_ARCHITECTURE §3), every existing feature syncs without being changed: taps, edits, the mass editor, imports, restores, templates, Plan, workouts.
+
+## 4. What syncs, item by item
+
+Nomie stores whole files (a 10-day book, `trackers.json`). Sync splits each file into **items** with a stable key, so two devices changing different items of the same file never overwrite each other.
+
+| Path | Item key | Applied through |
+|---|---|---|
+| `data/books/YYYY-MM-D` | log `_id` | `LedgerStore.applyRemote(book, puts, deletes)` inside `ledgerLock`, reading the stored book |
+| `trackers.json`, `people.json`, `context.json` | map key | the KV store (`createKVStore` gains `applyRemote`) |
+| `goals.json`, `templates.json`, `locations.json`, `pivots.json`, `plugins.json`, `csv-templates.json` | `id` | the Array store (`createArrayStore` gains `applyRemote`) |
+| `pointers.json` | `tag` | the Array store |
+| `uniboards.json` (tabs), `dashboards.json` | `id`, plus an `@order` item for their order | `UniboardStore`, `DashStore` |
+| `plan.json` | `activities.<id>`, `tasks.<id>`, plus `@rest` | Plan queue |
+| `exercise.json` | `sessions.<id>`, `routines.<id>`, `recent.<trackerId>`, `deletedRoutines.<id>`, `settings` | `updateExercise` |
+| `awards.json`, `searches.json`, `uoms.json`, `writing-prompts.json` | the whole file as one item (`@file`), newest wins | their stores |
+
+**Not synced:**
+- `data/books/*_last` and `trackable-usage.json`: each device works these out itself, and usage is rebuilt for the days a sync touched.
+- Snapshots, and `sync/…` itself.
+- Everything in localStorage: theme, full screen, bottom tabs, font size, PIN, drafts. These are device settings (assumption: data only, §21).
+- Plugin storage, for now.
+
+**An entry moved to another day** is removed from one book and added to another, so it syncs as one delete and one add. If the same entry is edited on the other device meanwhile, both copies survive: a duplicate, never a loss.
+
+## 5. Noticing local changes
+
+- After a successful `Storage.put(path, value)` of a synced path, the detector:
+  1. splits the value into items;
+  2. hashes each item (stable JSON, fast hash);
+  3. compares the hashes with that path's index (`sync/idx/<path>`: `{ key: [hash, clock] }`);
+  4. turns every difference into a change (`put` with the item, or `delete`);
+  5. appends the changes to the outbox, then updates the index.
+- **It runs off the critical path.** It is queued after the write and coalesced per path, so a tap → Saved does not wait for it (budget §17).
+- **Crash safety:**
+  - The path is marked dirty (in localStorage, synchronously) before the write and cleared after the index update. At start, dirty paths are checked again.
+  - The outbox is written before the index, so a crash at worst sends a change twice. Applying is idempotent, so that is harmless.
+- **Deletes:** an item that was in the index but is gone from the file becomes a **delete record** (a tombstone: key + time, no content). It is kept, so a device that was offline can never bring the item back.
+
+## 6. Ordering and merging
+
+- **Clock:** each change carries a hybrid logical clock (wall time, a counter and the device id). It orders changes correctly even when the two devices' clocks disagree by minutes.
+- **Merge, per item:**
+
+| Situation | Result |
+|---|---|
+| Changed on one device only | That change |
+| Changed on both devices | The **newer** change wins. The other version is **kept** in Sync → Kept copies (§13), where you can restore it |
+| Deleted on one, edited on the other | Newer wins. If the edit is newer the item stays; if the delete is newer the edit is kept in Kept copies |
+| The same change arrives twice | Applied once (idempotent) |
+
+- Logs have random ids, so the same log is only ever "changed on both" when you edit one entry on both devices before they sync. In practice conflicts are about settings: a tracker edited on both devices.
+
+## 7. Applying incoming changes
+
+- Incoming items are grouped per path and handed to that path's applier (§4). Each applier writes through its store and updates the store's memory, so a later local edit cannot overwrite the incoming change with a stale copy.
+- **Order:** the data is written first, then the index. The detector is paused for that path while its own write happens. A crash in between makes the change look local on the next start, so it is sent again with the same content: an echo, which is harmless, never a revert.
+- **Afterwards:**
+  - Usage is rebuilt for the affected days.
+  - Open screens refresh (the stores already notify them).
+  - A day-dependent screen updates the same way a day change does (I38: never a boot).
+
+## 8. Safeguards
+
+| Risk | Safeguard |
+|---|---|
+| A bug or mistake deletes a lot on one device | An incoming batch that would delete more than 20 items, or 5% of a kind, is **held**: "The tablet deleted 340 entries. Apply / Not now". Nothing is applied until you choose |
+| Something goes wrong in the first sync | On Android a safety snapshot is taken before joining, and before a held batch is applied |
+| "Delete everything" on one device | It turns sync off on that device first, so the deletion never spreads |
+| Restoring a backup | Spreads like any other change. Both restore modes only add or update (never delete), so a restore cannot remove data on the other devices |
+| Two versions of one item | The losing version is kept (§6), never thrown away |
+| The relay is wrong or tampered with | Every batch is authenticated by its encryption (§9). A batch that fails is refused and reported, never applied |
+| Relay unreachable | Changes wait in the outbox (kept across restarts). The status says "3 changes waiting", never "up to date" |
+
+## 9. Encryption, pairing, lost devices
+
+- **The secret:** turning sync on creates a 128-bit secret on the device. Three values are derived from it (HKDF-SHA256):
+  - the **group id**: public, part of the relay address;
+  - an **access token**: the relay keeps only its hash;
+  - an **encryption key**: AES-256-GCM, through the browser's built-in WebCrypto. Nothing homemade.
+- **What the relay sees:** batch sizes and times. It cannot see contents, tracker names or device names.
+- **Pairing a device**, on the first device under Settings → Sync → Add a device:
+  - **QR code:** scan it with the tablet's normal camera app, which opens Nomie through a link. Nomie needs no camera permission.
+  - **Pairing code** (26 characters, grouped like `ABCDE-FGHJK-…`), with the relay address, for typing on a desktop.
+  - Treat both like a password.
+- **Joining with data already there** (assumption, §21): the tablet's own entries are added to the group; nothing is replaced. Where both have the same item (e.g. a `#water` tracker set up differently), the group's version wins and the tablet's is kept in Kept copies.
+- **A lost or sold device:** Settings → Sync → Start over with a new key, on a device you still have.
+  - It creates a new secret, uploads everything and deletes the old group from the relay.
+  - The other devices pair again.
+  - The lost device keeps what it already had (the PIN protects it) but can read nothing new.
+- **Turning sync off** on a device keeps all its data and stops syncing there.
+
+## 10. The relay protocol (v1)
+
+The relay is a mailbox: numbered encrypted batches, plus one encrypted snapshot for new devices. All logic (merge, encryption, clocks) is in the app, so any host that speaks these few calls works.
+
+| Call | Purpose |
+|---|---|
+| `GET /v1/info` | `{ protocol: 1, live: true\|false, maxBatchBytes }`. Nomie checks this when you enter an address |
+| `POST /v1/g/<group>` | Create the group (first use); the relay stores the token's hash |
+| `POST /v1/g/<group>/batches` | Append batches `{ id, data }`. **Idempotent by batch id**: a retry after a lost reply never makes a duplicate. Returns their numbers |
+| `GET /v1/g/<group>/batches?after=<n>` | Batches after number n, in order, paged |
+| `PUT` / `GET /v1/g/<group>/snapshot` | Encrypted full state "up to batch n", in chunks. Used by new devices and to let the relay drop old batches |
+| `GET /v1/g/<group>/live` (WebSocket) | Optional: "batch n arrived" pings. Without it, Nomie fetches on open, on resume and on a timer while on screen |
+| `DELETE /v1/g/<group>` | Delete the group (start over) |
+
+- **Rules:**
+  - Every call except `info` needs the token (`Authorization: Bearer`).
+  - CORS is open, because access is by token and there are no cookies.
+  - JSON errors; size limits come from `info`.
+- **Versioning:** the protocol number is part of the path, and every batch carries a format version inside the encryption. A newer app reads older batches. A batch from a newer format is held (not applied) with "Update Nomie on this device".
+- **Retention:**
+  - The relay keeps batches until a snapshot covers them, and for at least 30 days after.
+  - A device away longer than that loads the snapshot instead and merges it by clock, so delete records are part of the snapshot.
+
+## 11. Hosts, from the first networked round
+
+The protocol logic is in one shared module (`relay/core/`) with a small storage interface. Every host is a thin wrapper, and **one conformance test suite runs against each host**. A host counts as supported only when it passes.
+
+| Host | What it is | Setup | Notes |
+|---|---|---|---|
+| **Cloudflare** (`relay/cloudflare/`) | A Worker plus one SQLite Durable Object per group, using WebSocket hibernation | Free account → `npx wrangler login`, `npx wrangler deploy` (or I deploy with a token you store as a secure credential). About 15 min, once | Free plan: 100,000 requests a day, 1 GB per group, 5 GB per account (checked 2026-11-30). Personal use needs a few hundred requests a day |
+| **Home server** (`relay/node/`) | One Node.js file, no database (append-only files with checksums, snapshots written then renamed), plus a Dockerfile | Raspberry Pi, NAS or any always-on computer: `node relay/node/server.mjs --data ./relay-data`, or `docker run` | Can also serve the web version (§14) |
+| *Later:* storage you already have (WebDAV/Nextcloud, an S3 bucket) | A connector that stores batch files, with no server code | Address + password | No live pings: Nomie checks on open and resume |
+
+**HTTPS is required.** Nomie runs as `https://localhost`, and Android blocks plain `http://` from such a page. For a home server, the guide offers:
+- **Tailscale** (free for personal use; `tailscale serve` gives the Pi a real `https://…ts.net` address that only your devices reach; the tablet needs the Tailscale app). This is my recommendation.
+- **Caddy** with your own domain (automatic certificates, a port opened on the router).
+- **Cloudflare Tunnel** (the data stays on your server; Cloudflare only forwards it).
+
+**Moving between hosts:** Settings → Sync → Change relay → new address. The device uploads a snapshot to the new relay, and the other devices change the address too, or pair again. Nothing is lost, because every device holds the full data.
+
+## 12. When Nomie talks to the relay
+
+| Moment | What happens |
+|---|---|
+| A local change | Sent about 0.5 s later, several changes in one batch |
+| Nomie comes on screen (open, resume, screen on) | Fetches what is waiting, then listens on the live connection |
+| Network comes back (`online`) | Sends and fetches |
+| Nomie goes to the background | Tries to send what is waiting (briefly), closes the connection. **Nothing while hidden** |
+| The relay is unreachable | Retries with growing gaps, only while on screen |
+
+## 13. What you see
+
+- **Settings → Data → Sync**, one row. Its subtitle reads "Off", "Up to date · 2 min ago", "3 changes waiting" or "Needs attention". There's no indicator anywhere else and no toasts. A held batch (§8) shows its question when you open the app.
+- **The Sync screen:**
+  - When off: a short explanation, **Set up on this device** (relay address → check → create) and **Join with a code**.
+  - When on:
+    - status and **Sync now**;
+    - **Add a device** (QR code + pairing code);
+    - **Devices**: names and last seen, from inside the encrypted batches, so the relay doesn't know them;
+    - **Kept copies (n)**: view, or restore one;
+    - **Change relay**, **Start over with a new key**, **Turn off on this device**.
+- **Built from Nomie's existing parts:** lists (`.n-item`), buttons and alerts. No new visual language, and the `primary-700`/`gray-*` tokens for contrast.
+
+## 14. The desktop (web) version
+
+- **It is the web build of the same code** (`npm run build`, with the service worker so it works offline). It needs no build per platform: Windows, Mac and Linux get the same files.
+- **Hosting:** it is static files. Where it can live:
+  - in the Cloudflare relay's Worker (static files are free and unlimited), giving one address for both;
+  - on the home server (`--web ./dist`);
+  - on any static host.
+- **Install:** open the address in Chrome or Edge and choose Install app. It runs in its own window from its own copy, and the host is only needed for installing and updating.
+- **Joining:** Settings → Sync → Join with a code, then type the pairing code. Nomie asks the browser for persistent storage. If the browser ever clears it anyway, joining again downloads everything.
+- **Phone-only features** (native snapshots, full screen) don't appear.
+
+## 15. Ready to publish
+
+- No relay address, account, key or token is in the code or the repository; each user enters their own.
+- Each user deploys their own relay. A public repository would get a **Deploy to Cloudflare** button and the home-server guide.
+- **Advised against:** a shared relay run for everyone (one free quota shared by all, abuse, responsibility for other people's data).
+- The protocol and the batch format are documented in `STORAGE_ARCHITECTURE.md`, so others can write hosts and connectors; the conformance suite tells them when they are right.
+- The docs state what the relay can see (sizes, times) and what it cannot (anything you wrote).
+- Separate from sync, a public release needs its own app id and signing key (yours stay yours).
+
+## 16. New storage (additive only)
+
+| Key | Content |
+|---|---|
+| `sync/config` | Device id and name, relay address, group id, last batch number fetched. **The secret is stored here too, and is excluded from backups and snapshots** (like the PIN today) |
+| `sync/idx/<path>` | Per synced path: `{ itemKey: [hash, clock] }`, and delete records `[null, clock]` |
+| `sync/out/<n>` | Outbox: changes not yet confirmed by the relay |
+| `sync/kept` | Kept copies (§6) |
+| `sync/held` | A held batch waiting for your answer (§8) |
+| localStorage `nomie-sync-dirty` | Paths being written (crash recovery, §5) |
+
+Expected sizes for three years of entries: an index of about 1–2 MB, split per book. The relay: around 10 MB a year of encrypted changes, plus one snapshot of a few MB.
+
+## 17. Performance budgets (measured against the previous release, as always)
+
+- **Sync off:** no change at all. The sync code is a separate chunk that is never loaded.
+- **Sync on:**
+  - Tap → Saved unchanged (the detector runs after the write).
+  - Detecting the changes in a book: ≤ 15 ms at 4× CPU throttle.
+  - Start-up to interactive: at most +50 ms; the connection opens after interactive.
+  - The first full upload of three years of data: under a minute, in the background, with progress shown.
+- **Energy:** hidden = 0 network and 0 wake-ups (`idle-energy.mjs`). On screen, the live connection is idle between changes.
+
+## 18. How it will be tested
+
+- **Unit tests:**
+  - splitting and joining every file type in §4;
+  - hashing and the detector, including crash recovery through the dirty paths;
+  - the clock and every merge row in §6;
+  - delete records (no resurrection) and idempotent apply;
+  - encryption round trip, and a tampered batch refused;
+  - the held-batch rule, and Kept copies.
+- **Two simulated devices** (in memory, with an in-memory relay):
+  - random sequences of adds, edits, deletes, moves, going offline and conflicts;
+  - afterwards both devices must hold exactly the same data, and no entry may be missing unless it was deleted.
+  - This is the main proof, and the first networked round depends on it.
+- **Relay conformance:** one suite run against the in-memory relay, the home-server relay and the Cloudflare relay (run locally with Wrangler). It covers idempotent append, paging, snapshots, auth, CORS and live pings.
+- **Browser check `scripts/sync-check.mjs`:** two browser profiles and a local home-server relay. Every check reads what was stored.
+  - A tap on A appears on B.
+  - B is closed while A logs; B opens and has the entry.
+  - Both offline, both edit; they merge.
+  - A delete doesn't come back.
+  - Joining with existing data.
+  - The web build as a third device.
+  - Sync off = no network at all.
+- **Existing suites:** all unchanged, run with sync off and with sync on. Plus speed and energy against the previous release.
+- **Your phone and tablet:** a checklist in TESTING.md with real relays (Cloudflare, and the home server if you set one up).
+
+## 19. Rounds
+
+| Round | Contents | You can try |
+|---|---|---|
+| 15: sync core, no network | Items, index, detector, clock, merge, appliers, delete records, safeguards, Kept copies, in-memory relay, the two-device simulation | Nothing visible: an APK that behaves exactly like 14 |
+| 16: relays and transport | Protocol v1, `relay/core`, Cloudflare host, home-server host (+ Docker), conformance suite, encryption, the connector, the connection lifecycle, setup guides for both hosts | Deploying a relay (Cloudflare or home server); a hidden developer switch to sync two devices |
+| 17: in the app | The Sync screen, pairing (QR via the camera app, code), Devices, held batches, the web version and its hosting, docs, APK | The real thing: phone + tablet (+ desktop) |
+| 18 | Fixes from your use | |
+
+Each round follows the usual workflow: branch, tests that fail on the old code, build, APK, docs, report.
+
+## 20. Not included
+
+- Real-time co-editing of the same note, and sharing with other people.
+- Accounts, a shared public relay, any Nomie-run server.
+- Syncing device settings or plugin storage (possible later).
+- Background updates while Nomie is closed.
+- Re-enabling the old CouchDB or Nomie Server engines (they stay hidden and untouched).
+
+## 21. Questions for you (my assumption in brackets)
+
+1. **Conflicts:** newer wins, and the other version is kept in Kept copies? (yes)
+2. **The tablet has its own data when it joins:** add it to the group? (yes, nothing replaced)
+3. **Held deletes:** more than 20 items, or 5% of a kind, asks you first? (yes)
+4. **Pairing by QR** through the camera app, with no camera permission for Nomie, plus a typed code for the desktop? (yes)
+5. **Devices list** with names and last seen? (yes; small, and helps when something looks wrong)
+6. **Your setup:** an Android tablet; the desktop in any browser; data only, no device settings. (as stated)
+7. **Which relay you'll use first** (both are built in round 16): Cloudflare or a home server? Do you already run something at home (Pi, NAS, Tailscale)?
