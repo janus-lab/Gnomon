@@ -295,7 +295,11 @@ const ledgerInit = () => {
      * The rows are written as they came (they are another device's stored rows). Views are told
      * through the same hooks an edit or a delete uses.
      */
-    async applyRemoteBook(bookId: string, change: (current: any) => any): Promise<{ upserted: Array<NLog>; removed: Array<string> }> {
+    async applyRemoteBook(
+      bookId: string,
+      change: (current: any) => any,
+      options: { deferDeleteHooks?: boolean } = {}
+    ): Promise<{ upserted: Array<NLog>; removed: Array<string> }> {
       const path = NPaths.storage.book(bookId)
       const result = await ledgerLock.run(async () => {
         const stored = await Storage.getStrict(path)
@@ -316,11 +320,16 @@ const ledgerInit = () => {
         return { upserted, removed }
       })
       result.upserted.forEach((log) => methods.hooks.run('onLogUpdate', log))
-      if (result.removed.length) {
-        methods.hooks.run('onLogsDeleted', [])
-        methods.hooks.run('onLogIdsDeleted', result.removed)
-      }
+      // Sync applies a whole batch first and then reports the deletes, without the ids that
+      // moved to another book (a move arrives as a put in one book and a delete in the other)
+      if (result.removed.length && !options.deferDeleteHooks) methods.notifyRemoteDeletes(result.removed)
       return result
+    },
+    /** Logs another device deleted: what depends on them (tasks, Timeline) follows */
+    notifyRemoteDeletes(ids: Array<string>) {
+      if (!ids.length) return
+      methods.hooks.run('onLogsDeleted', [])
+      methods.hooks.run('onLogIdsDeleted', ids)
     },
     /**
      * Prepare a log

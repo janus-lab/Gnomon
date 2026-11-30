@@ -70,6 +70,7 @@ import { updateLastUsed, updateAllLastUsed } from '../usage/UsageStore'
 import { loadToday } from '../usage/today/TodayStore'
 import { InitTrackableStore } from '../trackable/TrackableStore'
 import { MemoryRelay } from './memory-relay'
+import { startPlanTasks } from '../plan/plan-task-store'
 import { MemoryDevice } from './testing/memory-device'
 import { createAppSyncIO, startSync, stopSync } from './sync-app'
 import { syncHooksActive } from './sync-hooks'
@@ -134,6 +135,53 @@ describe('sync with the real stores', () => {
     expect(notes).toContain('first, checked by the old engine')
     expect(notes).toContain('second, by the new engine')
     expect(notes).toContain('third, after a restart')
+  })
+
+  it('A1: a note moved to another day on the tablet does not reopen the task it finished on the phone', async () => {
+    const stopTasks = startPlanTasks()
+    const relay = new MemoryRelay()
+    const phone = await startSync(relay, {}, createAppSyncIO())
+    await phone.create()
+    const tablet = await MemoryDevice.start('tablet', relay)
+    await tablet.sync.join()
+    const end = 1764300000000
+    tablet.addLog('2026-11-2', { _id: 'note0001', note: 'Called mum', end, start: end })
+    tablet.write('plan.json', { schema: 1, activities: {}, tasks: { t1: { id: 't1', text: 'Call mum', on: '2026-11-25', created: 1, updated: 1, result: { kind: 'done', at: end, logId: 'note0001' } } } })
+    await tablet.syncNow()
+    await phone.syncNow()
+    expect(stored('plan.json').tasks.t1.result.logId).toBe('note0001')
+    tablet.moveLog('2026-11-2', '2026-12-0', 'note0001', (l: any) => ({ ...l, end: 1764600000000, start: 1764600000000 }))
+    await tablet.syncNow()
+    await phone.syncNow()
+    await new Promise((r) => setTimeout(r, 20))
+    await phone.idle()
+    expect(stored(bookPath('2026-12-0')).map((l: any) => l._id)).toEqual(['note0001'])
+    await phone.syncNow()
+    await tablet.syncNow()
+    expect(stored('plan.json').tasks.t1.result?.logId).toBe('note0001')
+    expect(tablet.read('plan.json').tasks.t1.result?.logId).toBe('note0001')
+    if (typeof stopTasks === 'function') stopTasks()
+  })
+
+  it('A1b: a note really deleted on the tablet still reopens its task on the phone', async () => {
+    const stopTasks = startPlanTasks()
+    const relay = new MemoryRelay()
+    const phone = await startSync(relay, {}, createAppSyncIO())
+    await phone.create()
+    const tablet = await MemoryDevice.start('tablet', relay)
+    await tablet.sync.join()
+    const end = 1764300000000
+    tablet.addLog('2026-11-2', { _id: 'note0002', note: 'Called dad', end, start: end })
+    tablet.write('plan.json', { schema: 1, activities: {}, tasks: { t2: { id: 't2', text: 'Call dad', on: '2026-11-25', created: 1, updated: 1, result: { kind: 'done', at: end, logId: 'note0002' } } } })
+    await tablet.syncNow()
+    await phone.syncNow()
+    tablet.deleteLog('2026-11-2', 'note0002')
+    await tablet.syncNow()
+    await phone.syncNow()
+    await new Promise((r) => setTimeout(r, 20))
+    await phone.idle()
+    expect(stored('plan.json').tasks.t2.result).toBeFalsy()
+    if (typeof stopTasks === 'function') stopTasks()
   })
 
   it('is off until started: writes are not watched', async () => {

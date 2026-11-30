@@ -36,11 +36,15 @@ export const localDirty = (storage: Pick<globalThis.Storage, 'getItem' | 'setIte
   }
 }
 
+/** Log ids removed from books during the current apply; reported once it's done (moves left out) */
+const removedLogIds = new Set<string>()
+
 /** Change a synced file through the store that owns it */
 export const applyThroughStore = async (path: string, change: (current: any) => any): Promise<void> => {
   if (isBookSyncPath(path)) {
     const { LedgerStore } = await import('../ledger/LedgerStore')
-    await LedgerStore.applyRemoteBook(bookIdOfPath(path), change)
+    const { removed } = await LedgerStore.applyRemoteBook(bookIdOfPath(path), change, { deferDeleteHooks: true })
+    for (const id of removed) removedLogIds.add(id)
     return
   }
   switch (path) {
@@ -87,6 +91,16 @@ export const refreshAfterApply = async (summary: ApplySummary) => {
   if (trackablesChanged || paths.has('uniboards.json')) {
     const { initUniboardStore } = await import('../board/UniboardStore')
     await initUniboardStore(trackables)
+  }
+  // Deletes are reported after every book was applied: a log moved to another day is in one
+  // book's puts and another's deletes, and must not count as deleted (a task it finished stays done)
+  if (removedLogIds.size) {
+    const { LedgerStore } = await import('../ledger/LedgerStore')
+    const stillThere = new Set(books.flatMap((b) => b.puts))
+    for (const b of books) for (const id of LedgerStore.getState().books?.[bookIdOfPath(b.path)]?.map((l: any) => l._id) || []) stillThere.add(id)
+    const gone = [...removedLogIds].filter((id) => !stillThere.has(id))
+    removedLogIds.clear()
+    LedgerStore.notifyRemoteDeletes(gone)
   }
   if (books.length) {
     const { LedgerStore } = await import('../ledger/LedgerStore')
