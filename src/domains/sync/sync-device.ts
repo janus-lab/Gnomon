@@ -15,19 +15,23 @@
  *   index, so the item can't come back. Changes are applied through the owning store (io.apply),
  *   then the index is updated; the detector then finds nothing new (no echo).
  * - Held: a batch that would delete many items waits for the owner (§8).
+ * - Levels (§24.6): a file that starts syncing in an update is taken up from the group's first
+ *   device. Until its marker batch (`seeded`) arrives, a device doesn't send those files, and
+ *   what arrives for them replaces its own (kept copies); then its own leftovers are removed.
  *
  * All work on stored data runs on one queue, so detection and applying never interleave.
  */
 import { HybridClock, compareClocks, type ClockValue } from './sync-clock'
 import { itemHash, jsonCopy } from './sync-hash'
 import { ORDER, applyToFile, isStructuralKey, splitFile } from './sync-items'
-import { deleteGroupOf, isBookSyncPath, isSyncedPath, syncKind } from './sync-paths'
+import { SYNC_LEVEL, deleteGroupOf, isBookSyncPath, isSyncedPath, syncKind, syncLevelOf } from './sync-paths'
 
 export const SYNC_FORMAT = 1
 
 /** One item change. p = path, k = item key, c = clock, b = the clock of the version it replaced */
 export type Change = { p: string; k: string; c: ClockValue; b?: ClockValue | null; v?: any; d?: 1 }
-export type BatchData = { v: number; dev: string; changes: Array<Change>; name?: string; at?: number }
+/** seeded: the sender has taken up this level, and sent its files of it before this batch (§24.6) */
+export type BatchData = { v: number; dev: string; changes: Array<Change>; name?: string; at?: number; seeded?: number }
 export type RelayBatch = { seq: number; id: string; data: any }
 
 export interface RelayConnector {
@@ -89,6 +93,12 @@ export type SyncState = {
   devices?: { [deviceId: string]: { name: string; seen: number } }
   /** When this device last told the others it's still here */
   announcedAt?: number
+  /** The level of files this device syncs (absent: 1, the round-15 files) (§24.6) */
+  level?: number
+  /** The highest level the group has seeded, as far as this device has seen */
+  groupLevel?: number
+  /** The sender of the group's batch 1: the device a new level is taken up from */
+  firstDev?: string
 }
 
 export type SyncOptions = {
@@ -104,6 +114,8 @@ export type SyncOptions = {
   deviceName?: string
   /** Called after local changes were queued (the runner sends them shortly after) */
   onOutbox?: () => void
+  /** The highest level this app syncs (tests open older devices with a lower one) */
+  level?: number
 }
 
 const STATE = 'sync/state'
@@ -128,6 +140,8 @@ export const randomDeviceId = (): string => {
 
 export class SyncDevice {
   readonly opts: Required<Omit<SyncOptions, 'deviceName' | 'onOutbox'>> & Pick<SyncOptions, 'deviceName' | 'onOutbox'>
+  /** The group's first device was looked up on the relay (once per engine, when it wasn't known) */
+  private firstLookedUp = false
   state: SyncState
   clock: HybridClock
   lastError: string | null = null
@@ -162,6 +176,7 @@ export class SyncDevice {
       maxEntryBytes: opts.maxEntryBytes || 300_000,
       deviceName: opts.deviceName,
       onOutbox: opts.onOutbox,
+      level: Math.min(opts.level || SYNC_LEVEL, SYNC_LEVEL),
     }
     this.state = state
     this.clock = new HybridClock(state.deviceId, state.clock)
@@ -185,6 +200,27 @@ export class SyncDevice {
 
   private now() {
     return this.io.now ? this.io.now() : Date.now()
+  }
+
+  /** The level this device syncs now */
+  get level(): number {
+    return Math.min(this.state.level || 1, this.opts.level)
+  }
+
+  /** Whether this device checks and sends a path (its level is taken up) */
+  isActive(path: string): boolean {
+    const l = syncLevelOf(path)
+    return l > 0 && l <= this.level
+  }
+
+  /**
+   * Waiting for the group's first device to send the files of a newer level: who that is
+   * (its name, as far as known), or null when nothing waits.
+   */
+  waitingFor(): { level: number; deviceId: string | null; name: string } | null {
+    if (!this.state.joined || this.level >= this.opts.level) return null
+    const id = this.state.firstDev || null
+    return { level: this.opts.level, deviceId: id, name: (id && this.state.devices?.[id]?.name) || '' }
   }
 
   private async saveState() {
@@ -303,6 +339,11 @@ export class SyncDevice {
     if (!this.detecting) return 0
     const kind = syncKind(path)
     if (!kind) return 0
+    // A file of a level not taken up yet: never sent from here (it is checked when it is)
+    if (!this.isActive(path)) {
+      this.io.dirty.remove(path)
+      return 0
+    }
     const generation = this.gen.get(path) || 0
     const value = await this.io.read(path)
     const items = splitFile(kind, value)
@@ -333,7 +374,7 @@ export class SyncDevice {
     return changes.length
   }
 
-  private async appendOutbox(changes: Array<Change>) {
+  private async appendOutbox(changes: Array<Change>, seeded?: number) {
     // Entries of at most maxChangesPerEntry changes and maxEntryBytes of JSON (a single larger
     // change gets an entry of its own)
     const entries: Array<Array<Change>> = []
@@ -356,7 +397,7 @@ export class SyncDevice {
       this.state.outSeq++
       const n = this.state.outSeq
       await this.saveState()
-      await this.io.meta.put(outKey(n), { changes: entry })
+      await this.io.meta.put(outKey(n), seeded ? { changes: entry, seeded } : { changes: entry })
     }
     if (this.opts.onOutbox) {
       try {
@@ -391,9 +432,14 @@ export class SyncDevice {
   /** The first device of a group: everything here becomes the group's starting point */
   async create(): Promise<void> {
     this.state.joined = true
+    this.state.level = this.opts.level
+    this.state.groupLevel = this.opts.level
+    this.state.firstDev = this.state.deviceId
     this.detecting = true
     await this.run(() => this.saveState())
     await this.scanAll()
+    // After everything was checked: the files of every level are in the outbox before the marker
+    await this.run(() => this.appendOutbox([], this.opts.level))
   }
 
   /**
@@ -405,10 +451,89 @@ export class SyncDevice {
     const result = await this.pullAll()
     if (result === 'held' || result === 'blocked') return result
     this.state.joined = true
+    // The group's level: what its devices have seeded (a group from before levels: 1)
+    this.state.level = Math.min(this.opts.level, this.state.groupLevel || 1)
     this.detecting = true
     await this.run(() => this.saveState())
     await this.scanAll()
     return 'joined'
+  }
+
+  /**
+   * Take up the newest level from this device: its files of that level become the group's
+   * (the owner chose this device, or it is the group's first device). The files are checked
+   * and sent first, then the marker.
+   */
+  seedFromHere(): Promise<void> {
+    return this.run(async () => {
+      if (!this.state.joined || this.level >= this.opts.level) return
+      this.state.level = this.opts.level
+      this.state.groupLevel = Math.max(this.state.groupLevel || 1, this.opts.level)
+      await this.saveState()
+      const paths = await this.pathsAbove(1)
+      for (const p of paths) await this.detect(p)
+      await this.appendOutbox([], this.opts.level)
+    })
+  }
+
+  /** Stored or indexed paths of a level above `level` (up to this app's) */
+  private async pathsAbove(level: number): Promise<Array<string>> {
+    const stored = ((await this.io.list()) || []).filter(isSyncedPath)
+    const indexed = (await this.io.meta.list(IDX)).map((k) => k.slice(IDX.length)).filter(isSyncedPath)
+    return Array.from(new Set([...stored, ...indexed]))
+      .filter((p) => syncLevelOf(p) > level && syncLevelOf(p) <= this.opts.level)
+      .sort()
+  }
+
+  /**
+   * The group seeded a level this device hadn't taken up: what arrived for those files is the
+   * group's; this device's own items the group doesn't have are removed (to Kept copies), never
+   * sent. Then the level is taken up.
+   */
+  private async adoptLevel(level: number, summary: ApplySummary) {
+    const kept: Array<KeptCopy> = []
+    for (const path of await this.pathsAbove(this.level)) {
+      if (syncLevelOf(path) > level) continue
+      const kind = syncKind(path)!
+      const idx = await this.loadIndex(path)
+      const own = (items: Map<string, any>) => [...items.keys()].filter((k) => !isStructuralKey(k) && !(idx[k] && idx[k][0] !== null))
+      const before = splitFile(kind, await this.io.read(path))
+      const extra = own(before)
+      if (!extra.length) continue
+      for (const k of extra) kept.push({ path, key: k, value: jsonCopy(before.get(k)), at: this.now(), replacedBy: this.clock.tick(this.now()), deleted: true })
+      if (kept.length) await this.addKept(kept.splice(0))
+      const removed: Array<string> = []
+      await this.io.apply(path, (current: any) => {
+        removed.length = 0
+        const items = splitFile(kind, current)
+        const dels = new Set(own(items))
+        if (!dels.size) return current
+        removed.push(...dels)
+        return applyToFile(kind, current, new Map(), dels)
+      })
+      if (removed.length) summary.paths.push({ path, puts: [], deletes: [...removed] })
+    }
+    this.state.level = Math.min(level, this.opts.level)
+    await this.saveState()
+  }
+
+  /**
+   * An updated device that isn't sure who seeds: find the group's first device (batch 1) once,
+   * and seed if that is this device.
+   */
+  private async seedIfFirst(): Promise<void> {
+    if (!this.state.joined || this.level >= this.opts.level || this.closed) return
+    if ((this.state.groupLevel || 1) >= this.opts.level) return
+    if (!this.state.firstDev && !this.firstLookedUp) {
+      this.firstLookedUp = true
+      const res = await this.relay.pull(0, 1)
+      const first = res.batches[0]
+      if (first && first.data && typeof first.data.dev === 'string') {
+        this.state.firstDev = first.data.dev
+        await this.run(() => this.saveState())
+      }
+    }
+    if (this.state.firstDev === this.state.deviceId) await this.seedFromHere()
   }
 
   // ---------------------------------------------------------------- sending
@@ -438,6 +563,7 @@ export class SyncDevice {
                 v: SYNC_FORMAT,
                 dev: this.state.deviceId,
                 changes: x.entry.changes,
+                ...(typeof x.entry.seeded === 'number' ? { seeded: x.entry.seeded } : {}),
                 ...(this.opts.deviceName ? { name: this.opts.deviceName } : {}),
                 at: this.now(),
               } as BatchData,
@@ -469,11 +595,13 @@ export class SyncDevice {
           if (this.state.blockedAt) return 'blocked'
           const before = this.state.lastSeq
           const res = await this.relay.pull(before, this.opts.pullLimit)
-          if (!res.batches.length) return 'done'
+          if (!res.batches.length) break
           const outcome = await this.run(() => this.applyBatches(res.batches))
           if (outcome !== 'done') return outcome
-          if (!res.more || this.state.lastSeq === before) return 'done'
+          if (!res.more || this.state.lastSeq === before) break
         }
+        await this.seedIfFirst()
+        return 'done'
       } finally {
         this.pulling = null
       }
@@ -509,7 +637,9 @@ export class SyncDevice {
         break
       }
       toSeq = b.seq
+      if (b.seq === 1 && d && typeof d.dev === 'string' && d.dev && !this.state.firstDev) this.state.firstDev = d.dev
       if (!d || d.dev === this.state.deviceId || !Array.isArray(d.changes)) continue
+      if (typeof d.seeded === 'number' && d.seeded > (this.state.groupLevel || 1)) this.state.groupLevel = Math.min(d.seeded, SYNC_LEVEL)
       if (typeof d.dev === 'string' && d.dev) {
         const devices = (this.state.devices = this.state.devices || {})
         const seen = typeof d.at === 'number' ? d.at : this.now()
@@ -527,6 +657,18 @@ export class SyncDevice {
         return 'held'
       }
       await this.applyChanges(changes)
+    }
+    // A level the group seeded in these batches (its files were applied above, they came first)
+    if (this.state.joined && this.level < Math.min(this.state.groupLevel || 1, this.opts.level)) {
+      const summary: ApplySummary = { paths: [] }
+      await this.adoptLevel(Math.min(this.state.groupLevel || 1, this.opts.level), summary)
+      if (summary.paths.length && this.io.afterApply) {
+        try {
+          await this.io.afterApply(summary)
+        } catch (e) {
+          console.error('sync: refreshing after taking up a level failed', e)
+        }
+      }
     }
     this.state.lastSeq = toSeq
     if (blocked) this.state.blockedAt = blocked
@@ -641,7 +783,8 @@ export class SyncDevice {
       const e = idx[k]
       if (e && compareClocks(c.c, e[1]) <= 0) continue
       const cur = before.get(k)
-      if (this.detecting && hashOf(cur) !== (e ? e[0] : null)) continue
+      // (A file of a level not taken up yet: what arrives is the group's and replaces this device's)
+      if (this.detecting && this.isActive(path) && hashOf(cur) !== (e ? e[0] : null)) continue
       if (cur !== undefined && k !== ORDER) {
         const sawOurs = !!e && c.b === e[1]
         if (!sawOurs && itemHash(cur) !== (c.d ? null : itemHash(c.v))) {

@@ -199,21 +199,22 @@ describe('two devices', () => {
     expect(ids(b, B2)).toEqual(['x'])
   })
 
+  // Tabs are boards.json (round 18: round 15 listed uniboards.json, which nothing writes)
   it('trackers and tabs merge per item', async () => {
     const { a, b } = await pair()
     a.write('trackers.json', { water: { tag: 'water', uom: 'ml' }, mood: { tag: 'mood' } })
-    a.write('uniboards.json', [{ id: 'main', elements: ['water'] }])
+    a.write('boards.json', [{ id: 'main', elements: ['water'] }])
     await a.syncNow()
     await b.syncNow()
     a.online = b.online = false
     a.write('trackers.json', { ...a.read('trackers.json'), water: { tag: 'water', uom: 'l' } })
     b.write('trackers.json', { ...b.read('trackers.json'), coffee: { tag: 'coffee' } })
-    b.write('uniboards.json', [...b.read('uniboards.json'), { id: 'gym', elements: [] }])
+    b.write('boards.json', [...b.read('boards.json'), { id: 'gym', elements: [] }])
     a.online = b.online = true
     for (const d of [a, b, a, b]) await d.syncNow()
     for (const d of [a, b]) {
       expect(d.read('trackers.json')).toEqual({ water: { tag: 'water', uom: 'l' }, mood: { tag: 'mood' }, coffee: { tag: 'coffee' } })
-      expect(d.read('uniboards.json').map((x: any) => x.id)).toEqual(['main', 'gym'])
+      expect(d.read('boards.json').map((x: any) => x.id)).toEqual(['main', 'gym'])
     }
   })
 
@@ -417,13 +418,15 @@ describe('two devices', () => {
 
   it('a reply lost on the way: sending again makes no duplicate', async () => {
     const { relay, a, b } = await pair()
+    await a.syncNow() // the new group's level marker (round 18) goes first
+    const before = relay.batches.filter((x) => x.data.dev === a.sync.state.deviceId).length
     a.addLog(B1, log('x', 'once'))
     await a.sync.idle()
     ;(relay as MemoryRelay).loseReplies = 1
     expect(await a.syncNow()).toMatch(/^error/)
     expect(await a.sync.outboxSize()).toBe(1)
     await a.syncNow()
-    expect(relay.batches.filter((x) => x.data.dev === a.sync.state.deviceId).length).toBe(1)
+    expect(relay.batches.filter((x) => x.data.dev === a.sync.state.deviceId).length - before).toBe(1)
     await b.syncNow()
     expect(b.book(B1)).toEqual([log('x', 'once')])
   })
