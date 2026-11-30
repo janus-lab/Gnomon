@@ -14,10 +14,9 @@ import { PeopleStore } from '../../domains/people/PeopleStore'
 import { TrackerStore } from '../../domains/tracker/TrackerStore'
 import type { UniboardType } from '../../domains/board/UniboardStore'
 import { dedupArray } from '../../utils/array/array_utils'
-import { getBoardsFromStorage } from '../../domains/board/UniboardStore'
 // import { DashboardStore } from '../../store/dashboard-store'
 import math from '../../utils/math/math'
-import { saveBoardsToStorageAndUpdate } from '../../domains/board/UniboardStore'
+import { updateBoards } from '../../domains/board/UniboardStore'
 import { GoalStore } from '../../domains/goals/GoalStore'
 import { PivotStore } from '../../domains/analytics/PivotStore'
 import Storage from '../../domains/storage/storage'
@@ -109,21 +108,24 @@ export default class ImportLoader {
   }
 
   public async importBoards() {
-    const boards: Array<UniboardType> = (await getBoardsFromStorage()) || []
-    const newBoards: Array<UniboardType> = this.normalized.boards || []
+    const newBoards0: Array<UniboardType> = this.normalized.boards || []
+    // Queued with every other tab write, on the tabs as stored at that moment
+    await updateBoards((boards) => {
+      const newBoards: Array<UniboardType> = newBoards0
 
-    const updatedBoards = this.keepDevice
-      ? [...boards, ...newBoards.filter((nb) => !boards.find((b) => b.id == nb.id))]
-      : [...boards.filter((b) => !newBoards.find((nb) => nb.id == b.id)), ...newBoards]
-    const allBoardIndex = updatedBoards.findIndex((b) => b.id == 'all' || b.id == '_all')
-    if (allBoardIndex > -1) {
-      if (updatedBoards[allBoardIndex]) {
-        updatedBoards[allBoardIndex].id = 'v5-all'
-        updatedBoards[allBoardIndex].label = 'All'
+      const updatedBoards = this.keepDevice
+        ? [...boards, ...newBoards.filter((nb) => !boards.find((b) => b.id == nb.id))]
+        : [...boards.filter((b) => !newBoards.find((nb) => nb.id == b.id)), ...newBoards]
+      const allBoardIndex = updatedBoards.findIndex((b) => b.id == 'all' || b.id == '_all')
+      if (allBoardIndex > -1) {
+        if (updatedBoards[allBoardIndex]) {
+          updatedBoards[allBoardIndex].id = 'v5-all'
+          updatedBoards[allBoardIndex].label = 'All'
+        }
       }
-    }
-    let deduped = dedupArray(updatedBoards, 'id')
-    await saveBoardsToStorageAndUpdate(deduped)
+      let deduped = dedupArray(updatedBoards, 'id')
+      return deduped
+    })
     return this
   }
 

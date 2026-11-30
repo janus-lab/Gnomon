@@ -18,9 +18,8 @@ import {
   addNewBoard,
   getBoardsFromStorage,
   getLastBoardId,
-  saveBoardsToStorage,
-  saveBoardsToStorageAndUpdate,
   toggleBoardEditMode,
+  updateBoards,
 } from './UniboardStore'
 
 import type { Dayjs } from 'dayjs'
@@ -178,16 +177,11 @@ export const removeTrackableFromBoard = async (trackable: Trackable, boardId?: s
   const currentBoardId = boardId || getLastBoardId()
   const confirmed = await Interact.confirm(`Remove ${trackable.tag} from this board?`, 'You can always re-add it later')
   if (confirmed) {
-    const boards = await getBoardsFromStorage()
-    const workingBoard = boards.find((b) => b.id === currentBoardId)
-    if (workingBoard) {
+    await updateBoards((boards) => {
+      const workingBoard = boards.find((b) => b.id === currentBoardId)
+      if (!workingBoard || !workingBoard.elements.includes(trackable.tag)) return null
       workingBoard.elements = workingBoard.elements.filter((e) => e !== trackable.tag)
-    }
-    await saveBoardsToStorage(boards)
-    UniboardStore.update((s) => {
-      s.boards = boards
-      s.hash = objectHash(boards)
-      return s
+      return boards
     })
   }
 }
@@ -198,15 +192,18 @@ export const removeTrackableFromBoard = async (trackable: Trackable, boardId?: s
  * @returns
  */
 export const saveBoard = async (board: UniboardType) => {
-  const boards = await getBoardsFromStorage()
-  const foundIndex = boards.findIndex((b) => b.id == board.id)
-  if (foundIndex > -1) {
-    boards[foundIndex] = board
-  } else {
-    boards.push(board)
+  try {
+    await updateBoards((boards) => {
+      const foundIndex = boards.findIndex((b) => b.id == board.id)
+      if (foundIndex > -1) boards[foundIndex] = board
+      else boards.push(board)
+      return boards
+    })
+    return true
+  } catch (e) {
+    console.error(e)
+    return false
   }
-
-  return saveBoardsToStorageAndUpdate(boards)
 }
 
 export const browseLibrary = async () => {}
@@ -217,12 +214,7 @@ export const browseLibrary = async () => {}
  * @returns
  */
 export const removeBoard = async (board: UniboardType): Promise<any> => {
-  const boards = await getBoardsFromStorage()
-  return saveBoardsToStorage(
-    (boards || []).filter((b) => {
-      return b.id !== board.id
-    })
-  )
+  return updateBoards((boards) => boards.filter((b) => b.id !== board.id))
 }
 
 /**

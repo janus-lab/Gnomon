@@ -125,19 +125,35 @@ export const getDashboards = async (): Promise<Array<DashboardClass>> => {
   return dashboards
 }
 
-export const deleteDashboard = async (dashboard:DashboardClass)=>{
-  const exist = await getDashboards();
-  let final:Array<DashboardClass> = [];
-  DashStore.update((state: InitialState) => {
-    // Loop over existing, replace with new boards if exist
-    final = exist.filter((dash) => {
-      return dash.id !== dashboard.id;
+/**
+ * Every write of dashboards.json runs here, one at a time, on what is stored at that moment
+ * (docs/specs/SYNC.md §25): two saves close together (an edit and a dashboard arriving from
+ * another device) could otherwise undo each other. A failed read or write throws.
+ */
+let dashQueue: Promise<unknown> = Promise.resolve()
+const queueDashboards = <T>(task: () => Promise<T>): Promise<T> => {
+  const result = dashQueue.then(task, task)
+  dashQueue = result.catch(() => undefined)
+  return result
+}
+
+/** The stored dashboards, read strictly (a read error must not become an empty list that is saved) */
+const readDashboardsStrict = async (): Promise<Array<DashboardClass>> => {
+  const stored = await Storage.getStrict(NPaths.storage.dashboards())
+  let dashboards: Array<DashboardClass> = (Array.isArray(stored) ? stored : []).map((dashboard: any) => new DashboardClass(dashboard))
+  if (dashboards.length === 0) dashboards = [new DashboardClass({ id: 'mystats-first-board', label: 'My Stats', widgets: [] })]
+  return dashboards
+}
+
+export const deleteDashboard = async (dashboard: DashboardClass) => {
+  return queueDashboards(async () => {
+    const final = (await readDashboardsStrict()).filter((dash) => dash.id !== dashboard.id)
+    await writeDashboardsToStorage(final)
+    DashStore.update((state: InitialState) => {
+      state.dashboards = final
+      return state
     })
-    state.dashboards = final;
-    return state;
-  });
-  
-  return await writeDashboardsToStorage(final);
+  })
 }
 
 /**
@@ -146,37 +162,29 @@ export const deleteDashboard = async (dashboard:DashboardClass)=>{
  * existing state and then save those to storage
  * @param dashboards
  */
-export const saveDashboards = async (dashboards: Array<DashboardClass>) => {
-  const existing = await getDashboards()
-
-  DashStore.update((state: InitialState) => {
-    // Loop over existing, replace with new boards if exist
-    const final = existing.map((dash) => {
-      const found = dashboards.find((d) => d.id == dash.id)
-      if (found) return found
-      return dash
-    })
-
-    // Loop over new boards
-    // if not found, then push it
+export const saveDashboards = (dashboards: Array<DashboardClass>) =>
+  queueDashboards(async () => {
+    const existing = await readDashboardsStrict()
+    // Replace the changed dashboards in what is stored now, then add the new ones
+    const final = existing.map((dash) => dashboards.find((d) => d.id == dash.id) || dash)
     dashboards.forEach((dash) => {
-      const found = final.find((d) => d.id == dash.id)
-      if (!found) final.push(dash)
+      if (!final.find((d) => d.id == dash.id)) final.push(dash)
     })
+    // Stored before it is shown and before the caller goes on (it was not awaited before)
+    await writeDashboardsToStorage(final)
 
-    state.dashboards = final
-    state.dashboardHash = objectHash(state.dashboards)
+    DashStore.update((state: InitialState) => {
+      state.dashboards = final
+      state.dashboardHash = objectHash(state.dashboards)
 
-    // Set the active Dashbaord
-    // this way we see changes right away
-    if (state.activeDashboard) {
-      state.activeDashboard = final.find((d) => d.id == state.activeDashboard.id) || state.activeDashboard
-    }
-
-    writeDashboardsToStorage(final)
-    return state
+      // Set the active Dashbaord
+      // this way we see changes right away
+      if (state.activeDashboard) {
+        state.activeDashboard = final.find((d) => d.id == state.activeDashboard.id) || state.activeDashboard
+      }
+      return state
+    })
   })
-}
 
 /**
  * Save a Dashboard
@@ -193,13 +201,16 @@ export const saveDashboard = async (dashboard: DashboardClass) => {
  * stored file, writes it, then reloads the store (which keeps the open dashboard when it still exists).
  */
 export const applyRemoteDashboards = async (change: (current: any) => any): Promise<boolean> => {
-  const stored = await Storage.getStrict(NPaths.storage.dashboards())
-  const next = change(stored)
-  if (next === stored) return false
-  if (!Array.isArray(next)) throw new Error('dashboards.json: a list was expected')
-  await writeDashboardsToStorage(next)
-  await initializeDashStore()
-  return true
+  const changed = await queueDashboards(async () => {
+    const stored = await Storage.getStrict(NPaths.storage.dashboards())
+    const next = change(stored)
+    if (next === stored) return false
+    if (!Array.isArray(next)) throw new Error('dashboards.json: a list was expected')
+    await writeDashboardsToStorage(next)
+    return true
+  })
+  if (changed) await initializeDashStore()
+  return changed
 }
 
 /**

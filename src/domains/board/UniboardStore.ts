@@ -59,14 +59,7 @@ export const saveLastBoardId = (id: string) => {
 }
 
 export const deleteUniboard = async (board: UniboardType) => {
-  let state: UniboardStoreProps
-  UniboardStore.update((s) => {
-    s.boards = s.boards.filter((b) => b.id !== board.id)
-    s.hash = objectHash(s.boards)
-    state = s
-    return s
-  })
-  return await saveBoardsToStorage(state.boards)
+  return await updateBoards((boards) => boards.filter((b) => b.id !== board.id))
 }
 
 /**
@@ -132,7 +125,12 @@ export const disableBoardEditMode = () => {
  * @returns
  */
 export const getBoardsFromStorage = async (): Promise<Array<UniboardType>> => {
-  let uniboards: SavedBoards = (await Storage.get(NPaths.storage.boards())) || []
+  return normalizeBoards(await Storage.get(NPaths.storage.boards()))
+}
+
+/** The stored tabs as the app uses them: a Main tab when there is none, old formats converted */
+const normalizeBoards = (stored: any): Array<UniboardType> => {
+  let uniboards: SavedBoards = Array.isArray(stored) ? JSON.parse(JSON.stringify(stored)) : []
   if (!uniboards.length) {
     const mainBoard: UniboardType = {
       id: 'main',
@@ -320,71 +318,99 @@ const runMainBoardSync = async (knownTrackables: ITrackables) => {
   // Every trackable known here counts as seen (people and context too: see the drop rule below)
   localStorage.setItem(MAIN_SEEN_TRACKERS_KEY, JSON.stringify([...new Set([...(seen || []), ...all.map((t) => t.tag).filter(Boolean)])]))
 
-  const boards = await getBoardsFromStorage()
-  let changed = false
+  await updateBoards((boards) => {
+    let changed = false
 
-  // Drop elements whose trackable has been deleted: it was here before and is gone now. An
-  // element whose trackable was never here stays: a tab synced from another device can arrive
-  // before its trackers (the Track screen skips it until then). Without a seen list (the very
-  // first run), unknown elements are dropped as before.
-  boards.forEach((board) => {
-    const kept = board.elements.filter((tag) => known.has(tag) || (seen !== null && !seenSet.has(tag)))
-    if (kept.length !== board.elements.length) {
-      board.elements = kept
-      changed = true
+    // Drop elements whose trackable has been deleted: it was here before and is gone now. An
+    // element whose trackable was never here stays: a tab synced from another device can arrive
+    // before its trackers (the Track screen skips it until then). Without a seen list (the very
+    // first run), unknown elements are dropped as before.
+    boards.forEach((board) => {
+      const kept = board.elements.filter((tag) => known.has(tag) || (seen !== null && !seenSet.has(tag)))
+      if (kept.length !== board.elements.length) {
+        board.elements = kept
+        changed = true
+      }
+    })
+
+    if (newTags.length) {
+      const existingMain = boards.find((b) => b.id === 'main')
+      const main: UniboardType = existingMain || { id: 'main', label: 'Main', elements: [] }
+      if (!existingMain) boards.push(main)
+      const toAdd = newTags.filter((t) => !main.elements.includes(t))
+      if (toAdd.length) {
+        main.elements = [...main.elements, ...toAdd]
+        changed = true
+      }
     }
+
+    return changed ? boards : null
   })
-
-  if (newTags.length) {
-    const existingMain = boards.find((b) => b.id === 'main')
-    const main: UniboardType = existingMain || { id: 'main', label: 'Main', elements: [] }
-    if (!existingMain) boards.push(main)
-    const toAdd = newTags.filter((t) => !main.elements.includes(t))
-    if (toAdd.length) {
-      main.elements = [...main.elements, ...toAdd]
-      changed = true
-    }
-  }
-
-  if (changed) await saveBoardsToStorageAndUpdate(boards)
 }
 
 /**
  * Save Board Payload to Storage
  * @param boards
  */
+/**
+ * Every change to the stored tabs runs here, one at a time, on what is stored at that moment
+ * (docs/specs/SYNC.md §25). Before, each writer read the file (or used the list on screen) and
+ * wrote it back later, so two writes close together (a tap and a tab arriving from another
+ * device) could undo each other. `change` gets a fresh copy of the stored tabs and returns the
+ * next list, or null for no change. A failed read or write throws and changes nothing.
+ */
+let boardsQueue: Promise<unknown> = Promise.resolve()
+const queueBoards = <T>(task: () => Promise<T>): Promise<T> => {
+  const result = boardsQueue.then(task, task)
+  boardsQueue = result.catch(() => undefined)
+  return result
+}
+
+const showBoards = (boards: Array<UniboardType>) => {
+  UniboardStore.update((s) => {
+    s.boards = boards
+    s.hash = objectHash(boards)
+    return s
+  })
+}
+
+export const updateBoards = (change: (boards: Array<UniboardType>) => Array<UniboardType> | null): Promise<Array<UniboardType> | null> =>
+  queueBoards(async () => {
+    const boards = normalizeBoards(await Storage.getStrict(NPaths.storage.boards()))
+    const next = change(boards)
+    if (!next) return null
+    await Storage.put(NPaths.storage.boards(), next)
+    showBoards(next)
+    return next
+  })
+
+/** Replace the stored tabs with this list (an import, a restore); queued like every other write */
 export const saveBoardsToStorage = async (boards: Array<UniboardType>) => {
-  return await Storage.put(NPaths.storage.boards(), boards).catch((e) => {
-    console.error(e.message)
+  return await updateBoards(() => boards).catch((e) => {
+    console.error(e?.message || e)
+    return null
   })
 }
 
 /**
  * Sync (docs/specs/SYNC.md §7): change the tabs with what another device sent. Reads the stored
- * file, writes it (a failed write throws, unlike saveBoardsToStorage), then shows it.
+ * file, writes it (a failed write throws, unlike saveBoardsToStorage), then shows it. Queued with
+ * the local writes.
  */
-export const applyRemoteBoards = async (change: (current: any) => any): Promise<boolean> => {
-  const stored = await Storage.getStrict(NPaths.storage.boards())
-  const next = change(stored)
-  if (next === stored) return false
-  if (!Array.isArray(next)) throw new Error('boards.json: a list was expected')
-  await Storage.put(NPaths.storage.boards(), next)
-  UniboardStore.update((s) => {
-    s.boards = next
-    s.hash = objectHash(next)
-    return s
+export const applyRemoteBoards = (change: (current: any) => any): Promise<boolean> =>
+  queueBoards(async () => {
+    const stored = await Storage.getStrict(NPaths.storage.boards())
+    const next = change(stored)
+    if (next === stored) return false
+    if (!Array.isArray(next)) throw new Error('boards.json: a list was expected')
+    await Storage.put(NPaths.storage.boards(), next)
+    showBoards(next)
+    return true
   })
-  return true
-}
 
 export const saveBoardsToStorageAndUpdate = async (boards: Array<UniboardType>): Promise<boolean> => {
   try {
-    await saveBoardsToStorage(boards)
-    UniboardStore.update((s) => {
-      s.boards = boards
-      s.hash = objectHash(boards)
-      return s
-    })
+    await updateBoards(() => boards)
     return true
   } catch (e) {
     console.error(e)
@@ -392,24 +418,23 @@ export const saveBoardsToStorageAndUpdate = async (boards: Array<UniboardType>):
   }
 }
 
+/**
+ * The tabs in a new order (the tab bar, the sort screen). Only the order is taken from the list
+ * on screen: the tabs themselves are the stored ones, and a tab missing from the list (it arrived
+ * from another device after the list was shown) keeps its place after the sorted ones.
+ */
+export const saveBoardOrder = (ids: Array<string>) =>
+  updateBoards((boards) => {
+    const rank = new Map(ids.filter((id) => !`${id}`.startsWith('_')).map((id, i) => [id, i]))
+    const next = boards
+      .map((b, i) => ({ b, i, r: rank.get(b.id) }))
+      .sort((x, y) => (x.r ?? Infinity) - (y.r ?? Infinity) || x.i - y.i)
+      .map((x) => x.b)
+    return next.map((b) => b.id).join(',') === boards.map((b) => b.id).join(',') ? null : next
+  })
+
 export const saveSortedBoards = async (boards: Array<UniboardType>) => {
-  const existing = await getBoardsFromStorage()
-  const updated: Array<UniboardType> = boards.filter((b) => {
-    return b.id !== '_all'
-  })
-  const missing = existing.filter((eb) => {
-    return !updated.find((ub) => ub.id === eb.id)
-  })
-  if (!missing.length) {
-    const updatedKey = updated.map((b) => b.id).join(',')
-    const existingKey = existing.map((b) => b.id).join(',')
-    if (updatedKey != existingKey) {
-      await saveBoardsToStorageAndUpdate(updated)
-    }
-  } else {
-    console.error('Cannot save the boards, we have missing data')
-    console.table(missing)
-  }
+  await saveBoardOrder(boards.filter((b) => b && b.id !== '_all').map((b) => b.id)).catch((e) => console.error(e))
   return false
 }
 
@@ -425,20 +450,13 @@ export const addNewBoard = async (name: string) => {
     label: name,
     elements: [],
   }
-  return new Promise((resolve, reject) => {
-    UniboardStore.update((s) => {
-      s.boards.push(boardStub)
-      s.hash = objectHash(s.boards)
-      s.activeId = boardStub.id
-      saveLastBoardId(boardStub.id)
-      Storage.put(NPaths.storage.boards(), s.boards)
-        .then(() => {
-          resolve(boardStub)
-        })
-        .catch(reject)
-      return s
-    })
+  await updateBoards((boards) => [...boards, boardStub])
+  saveLastBoardId(boardStub.id)
+  UniboardStore.update((s) => {
+    s.activeId = boardStub.id
+    return s
   })
+  return boardStub
 }
 
 /**
@@ -447,34 +465,15 @@ export const addNewBoard = async (name: string) => {
  * @param _board
  */
 export const addTrackablesToBoard = async (trackables: Array<Trackable>, _board: UniboardType) => {
-  let trackableTags = trackables.map((t) => t.tag)
-  const savedBoards = await getBoardsFromStorage()
-
-  // Get the boards with updated elements
-  const boards: Array<UniboardType> = savedBoards
-    .filter((b) => b)
-    .map((board: UniboardType) => {
-      if (board.id == _board?.id) {
-        trackableTags.map((tag) => {
-          if (board.elements.indexOf(tag) === -1) {
-            board.elements.push(tag)
-          }
-          return tag
-        })
-      }
-      return board
-    })
-
-  // Save to Storage
-  if (boards && boards.length) {
-    await saveBoardsToStorage(boards)
-
-    UniboardStore.update((s) => {
-      s.boards = boards
-      s.hash = objectHash(boards)
-      return s
-    })
-  }
+  const trackableTags = trackables.map((t) => t.tag)
+  await updateBoards((boards) => {
+    const board = boards.find((b) => b.id == _board?.id)
+    if (!board) return null
+    const toAdd = trackableTags.filter((tag) => tag && !board.elements.includes(tag))
+    if (!toAdd.length) return null
+    board.elements = [...board.elements, ...toAdd]
+    return boards
+  })
 }
 
 /**

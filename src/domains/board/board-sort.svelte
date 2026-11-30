@@ -15,7 +15,7 @@
 
   import Text from '../../components/text/text.svelte'
 
-  import { saveBoardsToStorage, UniboardStore } from './UniboardStore'
+  import { saveBoardOrder, UniboardStore } from './UniboardStore'
 
   import { CloseOutline, MenuOutline, RemoveCircleOutline } from '../../components/icon/nicons'
   import IonIcon from '../../components/icon/ion-icon.svelte'
@@ -30,12 +30,9 @@
 
   function boardsSorted(evt) {
     if (evt.detail instanceof Array) {
-      const boards = evt.detail
-      saveBoardsToStorage(boards)
-      UniboardStore.update((b) => {
-        b.boards = boards
-        return b
-      })
+      // Only the order is taken from this list: the tabs are re-read when saving (a tab that
+      // arrived from another device meanwhile is kept)
+      saveBoardOrder(evt.detail.map((b) => b.id)).catch((e) => showToast({ message: `The new order could not be saved: ${e?.message || e}` }))
     }
   }
   async function deleteBoard(board) {

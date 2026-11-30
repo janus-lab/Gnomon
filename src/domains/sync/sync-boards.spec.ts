@@ -4,23 +4,30 @@
  * store, through the appliers sync uses; and joining, which replaces this device's data. Every
  * check reads what was stored.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
   ;(globalThis as any).window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
 })
 
-const mem = vi.hoisted(() => ({ files: new Map<string, string>(), writes: [] as Array<string> }))
+const mem = vi.hoisted(() => ({ files: new Map<string, string>(), writes: [] as Array<string>, readDelay: 0 }))
 
 vi.mock('../storage/storage', async () => {
   const hooks = await import('./sync-hooks')
   const read = (p: string) => (mem.files.has(p) ? JSON.parse(mem.files.get(p) as string) : null)
+  // Real storage (IndexedDB, files) answers after a few ms; 0 keeps the older tests as they were
+  // (the value is what was stored when the read was asked for, as in IndexedDB)
+  const slow = async (p: string) => {
+    const v = read(p)
+    if (mem.readDelay) await new Promise((r) => setTimeout(r, mem.readDelay))
+    return v
+  }
   const S: any = {
     storageType: () => 'local',
     engine: 'local',
     list: async () => Array.from(mem.files.keys()),
-    get: async (p: string) => read(p),
-    getStrict: async (p: string) => read(p),
+    get: slow,
+    getStrict: slow,
     put: async (p: string, c: any) => {
       hooks.syncWillWrite(p)
       try {
@@ -206,5 +213,68 @@ describe('round 18: joining replaces this device data', () => {
     expect(localStorage.getItem('state')).toBe(JSON.stringify({ theme: 'dark' }))
     expect(JSON.parse(localStorage.getItem(SEEN) as string)).toEqual([])
     expect(hasLocalData(await localDataSummary())).toBe(false)
+  })
+})
+
+describe('round 19: tab and dashboard writes never overwrite each other', () => {
+  beforeEach(async () => {
+    stopSync()
+    mem.files.clear()
+    localStorage.clear()
+    put('trackers.json', { water: { tag: 'water' }, tea: { tag: 'tea' } })
+    put('boards.json', [
+      { id: 'daily', label: 'Daily', elements: ['#water'] },
+      { id: 'main', label: 'Main', elements: ['#water', '#tea'] },
+    ])
+    localStorage.setItem(SEEN, JSON.stringify(['#water', '#tea']))
+    await TrackerStore.init()
+    await initUniboardStore(await InitTrackableStore())
+    await settle()
+    mem.readDelay = 3
+  })
+  afterEach(() => {
+    mem.readDelay = 0
+  })
+
+  it('adding a tracker to a tab while a tab arrives from another device: both stay', async () => {
+    const { addTrackablesToBoard } = await import('../board/UniboardStore')
+    await Promise.all([
+      addTrackablesToBoard([{ tag: '#tea' } as any], { id: 'daily' } as any),
+      applyThroughStore('boards.json', (cur) => [...cur, { id: 'food', label: 'Food', elements: [] }]),
+    ])
+    expect(stored('boards.json')).toEqual([
+      { id: 'daily', label: 'Daily', elements: ['#water', '#tea'] },
+      { id: 'main', label: 'Main', elements: ['#water', '#tea'] },
+      { id: 'food', label: 'Food', elements: [] },
+    ])
+  })
+
+  it('a new tab and deleting another tab at the same time: both happen', async () => {
+    const { addNewBoard, deleteUniboard, UniboardStore } = await import('../board/UniboardStore')
+    await Promise.all([addNewBoard('Gym'), deleteUniboard({ id: 'daily' } as any)])
+    expect(stored('boards.json').map((b: any) => b.label)).toEqual(['Main', 'Gym'])
+    expect(get(UniboardStore).boards.map((b: any) => b.label)).toEqual(['Main', 'Gym'])
+  })
+
+  it('reordering tabs from a screen opened before a tab arrived keeps the arrived tab', async () => {
+    const { saveSortedBoards } = await import('../board/UniboardStore')
+    const onScreen = stored('boards.json') // the tab bar's list, then a tab arrives
+    await applyThroughStore('boards.json', (cur) => [...cur, { id: 'food', label: 'Food', elements: ['#tea'] }])
+    await saveSortedBoards([onScreen[1], onScreen[0]])
+    expect(stored('boards.json').map((b: any) => b.id)).toEqual(['main', 'daily', 'food'])
+    expect(stored('boards.json')[2].elements).toEqual(['#tea'])
+  })
+
+  it('editing a widget while a dashboard arrives: both stay, and the save is stored before it resolves', async () => {
+    const { saveDashboard, applyRemoteDashboards } = await import('../dashboard2/DashStore')
+    put('dashboards.json', [{ id: 'd1', label: 'Stats', widgets: [] }])
+    await Promise.all([
+      saveDashboard({ id: 'd1', label: 'Stats (edited)', widgets: [] } as any),
+      applyRemoteDashboards((cur) => [...cur, { id: 'd2', label: 'From the tablet', widgets: [] }]),
+    ])
+    expect(stored('dashboards.json').map((d: any) => [d.id, d.label])).toEqual([
+      ['d1', 'Stats (edited)'],
+      ['d2', 'From the tablet'],
+    ])
   })
 })
