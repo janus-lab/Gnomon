@@ -49,7 +49,7 @@ vi.mock('../../components/toast/ToastStore', () => ({ showToast: vi.fn() }))
 vi.mock('../usage/UsageStore', () => ({ UsageStore: { updateSync: vi.fn() }, updateLastUsed: vi.fn(async () => ({})), updateAllLastUsed: vi.fn(async () => ({})) }))
 vi.mock('../usage/today/TodayStore', () => ({ loadToday: vi.fn(async () => undefined) }))
 vi.mock('../trackable/TrackableStore', () => ({ MasterTrackables: {}, InitTrackableStore: vi.fn(async () => ({})) }))
-vi.mock('../board/UniboardStore', () => ({ initUniboardStore: vi.fn(async () => undefined), applyRemoteBoards: vi.fn() }))
+vi.mock('../board/UniboardStore', () => ({ initUniboardStore: vi.fn(async () => undefined), applyRemoteBoards: vi.fn(), markTrackablesSeen: vi.fn(), forgetSeenTrackables: vi.fn() }))
 vi.mock('../ledger/ledger-add-location', () => ({
   logAppendLocationIfNeeded: async (l: any) => l,
   needsLocationAfterSave: () => false,

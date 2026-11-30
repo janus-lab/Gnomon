@@ -270,10 +270,36 @@ export const initUniboardStore = async (knownTrackables: ITrackables) => {
 
 const MAIN_SEEN_TRACKERS_KEY = 'main-board-seen-trackers'
 
+const readSeen = (): Array<string> | null => {
+  try {
+    const v = JSON.parse(localStorage.getItem(MAIN_SEEN_TRACKERS_KEY) || 'null')
+    return Array.isArray(v) ? v : null
+  } catch (e) {
+    return null
+  }
+}
+
 /**
- * Main board gets every tracker, once. Trackers that have not been seen before
- * (created, imported or synced) are added to it. A tracker removed from Main
- * stays removed, because it has been seen already.
+ * Sync (docs/specs/SYNC.md §24.2): trackers that arrive from another device are placed by that
+ * device's tabs, so they count as seen here and are never added to Main. Called before the
+ * tracker store shows them.
+ */
+export const markTrackablesSeen = (tags: Array<string>) => {
+  if (!tags.length) return
+  const seen = readSeen() || []
+  const next = [...new Set([...seen, ...tags])]
+  if (next.length !== seen.length) localStorage.setItem(MAIN_SEEN_TRACKERS_KEY, JSON.stringify(next))
+}
+
+/** Joining a group replaces this device's data (§24.5): nothing of it counts as seen any more */
+export const forgetSeenTrackables = () => {
+  localStorage.setItem(MAIN_SEEN_TRACKERS_KEY, '[]')
+}
+
+/**
+ * Main board gets every tracker created or imported here, once. Trackers that have not been seen
+ * before are added to it (one that arrived by sync was marked seen on arrival). A tracker removed
+ * from Main stays removed, because it has been seen already.
  */
 // Runs are queued: they read and write the same stored boards, and overlapping runs overwrite each other
 let mainBoardSyncQueue: Promise<void> = Promise.resolve()
@@ -288,17 +314,21 @@ const runMainBoardSync = async (knownTrackables: ITrackables) => {
   const known = new Set(all.map((t) => t.tag))
   const tags = all.filter((t) => t.type === 'tracker').map((t) => t.tag)
 
-  const seenRaw = localStorage.getItem(MAIN_SEEN_TRACKERS_KEY)
-  const seen: Array<string> | null = seenRaw ? JSON.parse(seenRaw) : null
-  const newTags = seen ? tags.filter((t) => !seen.includes(t)) : tags
-  localStorage.setItem(MAIN_SEEN_TRACKERS_KEY, JSON.stringify([...new Set([...(seen || []), ...tags])]))
+  const seen = readSeen()
+  const seenSet = new Set(seen || [])
+  const newTags = seen ? tags.filter((t) => !seenSet.has(t)) : tags
+  // Every trackable known here counts as seen (people and context too: see the drop rule below)
+  localStorage.setItem(MAIN_SEEN_TRACKERS_KEY, JSON.stringify([...new Set([...(seen || []), ...all.map((t) => t.tag).filter(Boolean)])]))
 
   const boards = await getBoardsFromStorage()
   let changed = false
 
-  // Drop elements whose trackable has been deleted
+  // Drop elements whose trackable has been deleted: it was here before and is gone now. An
+  // element whose trackable was never here stays: a tab synced from another device can arrive
+  // before its trackers (the Track screen skips it until then). Without a seen list (the very
+  // first run), unknown elements are dropped as before.
   boards.forEach((board) => {
-    const kept = board.elements.filter((tag) => known.has(tag))
+    const kept = board.elements.filter((tag) => known.has(tag) || (seen !== null && !seenSet.has(tag)))
     if (kept.length !== board.elements.length) {
       board.elements = kept
       changed = true
@@ -337,7 +367,7 @@ export const applyRemoteBoards = async (change: (current: any) => any): Promise<
   const stored = await Storage.getStrict(NPaths.storage.boards())
   const next = change(stored)
   if (next === stored) return false
-  if (!Array.isArray(next)) throw new Error('uniboards.json: a list was expected')
+  if (!Array.isArray(next)) throw new Error('boards.json: a list was expected')
   await Storage.put(NPaths.storage.boards(), next)
   UniboardStore.update((s) => {
     s.boards = next

@@ -150,6 +150,25 @@ export const initializeBuildinPlugins = () => {
 }
 
 /**
+ * Sync (docs/specs/SYNC.md §24.4): a plugin's settings changed on another device. Written like
+ * any other settings save, then the plugin is told (as for a change from the old CouchDB sync).
+ */
+export const applyRemotePluginPrefs = async (pluginId: string, change: (current: any) => any): Promise<boolean> => {
+  const prefsPath = `plugins/${pluginId}/prefs.json`
+  const stored = await Storage.getStrict(prefsPath)
+  const next = change(stored)
+  if (next === stored) return false
+  if (!next || typeof next !== 'object' || Array.isArray(next)) throw new Error(`${prefsPath}: an object was expected`)
+  await Storage.put(prefsPath, next)
+  try {
+    broadcastPluginMessage({ action: 'preferencesUpdated', data: { pluginId, preferences: next } }, pluginId, 'auto')
+  } catch (e) {
+    console.error(e)
+  }
+  return true
+}
+
+/**
  * Register change listeners for plugin preferences to enable real-time sync
  * When plugin preferences are updated on other devices via CouchDB,
  * this function ensures the app detects and handles those changes.

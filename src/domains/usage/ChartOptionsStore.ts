@@ -67,3 +67,18 @@ export const registerChartOptionsListener = async () => {
 }
 
 export const ChartOptionsStore = writable<ChartOptionsStoreState>(chartOptionsCache)
+
+/**
+ * Sync (docs/specs/SYNC.md §24.4): change the chart settings with what another device sent.
+ * Reads the stored file, writes it (a failed write throws), then shows it.
+ */
+export const applyRemoteChartOptions = async (change: (current: any) => any): Promise<boolean> => {
+  const stored = await Storage.getStrict('chart-options.json')
+  const next = change(stored)
+  if (next === stored) return false
+  if (!next || typeof next !== 'object' || Array.isArray(next)) throw new Error('chart-options.json: an object was expected')
+  await Storage.put('chart-options.json', next)
+  chartOptionsCache = next
+  ChartOptionsStore.set(chartOptionsCache)
+  return true
+}

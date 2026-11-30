@@ -8,7 +8,8 @@
 import Storage from '../storage/storage'
 import { setSyncHooks, SYNC_DIRTY_KEY } from './sync-hooks'
 import { SyncDevice, type ApplySummary, type RelayConnector, type SyncIO, type SyncOptions } from './sync-device'
-import { bookIdOfPath, isBookSyncPath } from './sync-paths'
+import { bookIdOfPath, isBookSyncPath, isPluginPrefsPath, isSyncedPath, syncKind } from './sync-paths'
+import { applyToFile, isStructuralKey, splitFile } from './sync-items'
 
 const DIRTY_KEY = SYNC_DIRTY_KEY
 
@@ -47,9 +48,22 @@ export const applyThroughStore = async (path: string, change: (current: any) => 
     for (const id of removed) removedLogIds.add(id)
     return
   }
+  if (isPluginPrefsPath(path)) {
+    const id = path.slice('plugins/'.length, -'/prefs.json'.length)
+    return void (await (await import('../plugins/PluginStore')).applyRemotePluginPrefs(id, change))
+  }
   switch (path) {
-    case 'trackers.json':
-      return void (await (await import('../tracker/TrackerStore')).TrackerStore.applyRemote(change))
+    case 'trackers.json': {
+      // Trackers from another device are placed by its tabs, never added to Main here (§24.2):
+      // they count as seen before the store shows them
+      const { markTrackablesSeen } = await import('../board/UniboardStore')
+      return void (await (await import('../tracker/TrackerStore')).TrackerStore.applyRemote((current: any) => {
+        const next = change(current)
+        if (next && typeof next === 'object' && next !== current)
+          markTrackablesSeen(Object.keys(next).filter((k) => !current || !(k in current)).map((k) => `#${k}`))
+        return next
+      }))
+    }
     case 'people.json':
       return void (await (await import('../people/PeopleStore')).PeopleStore.applyRemote(change))
     case 'context.json':
@@ -68,8 +82,12 @@ export const applyThroughStore = async (path: string, change: (current: any) => 
       return void (await (await import('../import/csv/csv-import-helper')).CsvTemplateStore.applyRemote(change))
     case 'pointers.json':
       return void (await (await import('../pointers/pointer-store')).PointerStore.applyRemote(change))
-    case 'uniboards.json':
+    case 'boards.json':
       return void (await (await import('../board/UniboardStore')).applyRemoteBoards(change))
+    case 'chart-options.json':
+      return void (await (await import('../usage/ChartOptionsStore')).applyRemoteChartOptions(change))
+    case 'writing-prompts.json':
+      return void (await (await import('../writing-prompts/useWritingPrompts')).WritingPromptStore.applyRemote(change))
     case 'dashboards.json':
       return void (await (await import('../dashboard2/DashStore')).applyRemoteDashboards(change))
     case 'plan.json':
@@ -88,7 +106,7 @@ export const refreshAfterApply = async (summary: ApplySummary) => {
   const { MasterTrackables, InitTrackableStore } = await import('../trackable/TrackableStore')
   let trackables = MasterTrackables
   if (trackablesChanged) trackables = await InitTrackableStore()
-  if (trackablesChanged || paths.has('uniboards.json')) {
+  if (trackablesChanged || paths.has('boards.json')) {
     const { initUniboardStore } = await import('../board/UniboardStore')
     await initUniboardStore(trackables)
   }
@@ -123,6 +141,86 @@ export const refreshAfterApply = async (summary: ApplySummary) => {
       await loadToday({ knownTrackables: trackables })
     }
   }
+}
+
+/** What this device has in its synced files: shown before joining replaces it (§24.5) */
+export type LocalDataSummary = {
+  trackers: number
+  people: number
+  entries: number
+  tabs: number
+  goals: number
+  dashboards: number
+  plan: number
+  workouts: number
+  other: number
+}
+
+const count = (path: string, value: any): number => {
+  try {
+    return [...splitFile(syncKind(path)!, value).keys()].filter((k) => !isStructuralKey(k)).length
+  } catch (e) {
+    return 0
+  }
+}
+
+export const localDataSummary = async (): Promise<LocalDataSummary> => {
+  const s: LocalDataSummary = { trackers: 0, people: 0, entries: 0, tabs: 0, goals: 0, dashboards: 0, plan: 0, workouts: 0, other: 0 }
+  const paths: Array<string> = ((await Storage.list()) || []).filter((p: string) => typeof p === 'string' && isSyncedPath(p))
+  for (const p of paths) {
+    const v = await Storage.getStrict(p)
+    if (isBookSyncPath(p)) s.entries += Array.isArray(v) ? v.length : 0
+    else if (p === 'trackers.json') s.trackers += count(p, v)
+    else if (p === 'people.json') s.people += count(p, v)
+    // A tab counts when it holds something (a fresh install has an empty Main)
+    else if (p === 'boards.json') s.tabs += Array.isArray(v) ? v.filter((b: any) => b && Array.isArray(b.elements) && b.elements.length).length : 0
+    else if (p === 'goals.json') s.goals += count(p, v)
+    else if (p === 'dashboards.json') s.dashboards += count(p, v)
+    else if (p === 'plan.json') s.plan += count(p, v)
+    else if (p === 'exercise.json') s.workouts += count(p, v)
+    else s.other += count(p, v)
+  }
+  return s
+}
+
+/** Anything worth asking about before it is replaced (the "other" files alone are defaults and settings) */
+export const hasLocalData = (s: LocalDataSummary): boolean =>
+  s.trackers + s.people + s.entries + s.tabs + s.goals + s.dashboards + s.plan + s.workouts > 0
+
+/**
+ * Joining replaces this device's data (§24.5): every synced file is emptied through the store
+ * that owns it, as an incoming change would. Must run before sync is switched on here, so no
+ * delete is recorded or sent. Other files (preferences, awards, sync's kept copies) stay.
+ */
+export const clearSyncedData = async (): Promise<number> => {
+  if (running) throw new Error('sync: turn sync off before clearing')
+  const paths: Array<string> = ((await Storage.list()) || []).filter((p: string) => typeof p === 'string' && isSyncedPath(p))
+  const summary: ApplySummary = { paths: [] }
+  let removed = 0
+  for (const p of paths.sort()) {
+    const kind = syncKind(p)!
+    let keys: Array<string> = []
+    await applyThroughStore(p, (current: any) => {
+      keys = [...splitFile(kind, current).keys()].filter((k) => !isStructuralKey(k))
+      if (!keys.length) return current
+      return applyToFile(kind, current, new Map(), new Set(keys))
+    })
+    if (keys.length) {
+      removed += keys.length
+      summary.paths.push({ path: p, puts: [], deletes: keys })
+    }
+  }
+  // Nothing was deleted by the owner: Plan tasks finished by these entries are cleared with Plan itself
+  removedLogIds.clear()
+  const { forgetSeenTrackables } = await import('../board/UniboardStore')
+  forgetSeenTrackables()
+  if (summary.paths.length) {
+    await refreshAfterApply(summary)
+    const { MasterTrackables } = await import('../trackable/TrackableStore')
+    const { updateAllLastUsed } = await import('../usage/UsageStore')
+    await updateAllLastUsed(MasterTrackables)
+  }
+  return removed
 }
 
 export const createAppSyncIO = (): SyncIO => ({
