@@ -237,8 +237,9 @@ export default class LedgerTools {
   listBooks() {
     return this.storage.list().then((files) => {
       return files.filter((f) => {
-        // Extract only the files with books/ books_ or books-, and not with _last
-        return f.search(/books(-|_|\/)/g) > -1 && f.search(`_last`) === -1
+        // Extract only the files with books/ books_ or books-, and not with _last.
+        // Sync's own bookkeeping (sync/idx/data/books/…) is never a book.
+        return typeof f === 'string' && !f.startsWith('sync/') && f.search(/books(-|_|\/)/g) > -1 && f.search(`_last`) === -1
       })
     })
   }
