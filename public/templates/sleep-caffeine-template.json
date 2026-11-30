@@ -1,0 +1,434 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-sleep-caffeine",
+  "name": "Sleep & caffeine lab",
+  "description": "What your coffee does to your nights. Every drink button adds its caffeine in mg (typical amounts, change them in each button's \"Also include\"). \"Last caffeine\" on the dashboard shows how long ago your last cup was. Caffeine has a half-life of about 5 hours, so try a cut-off and compare. In the morning, Morning check-in records hours slept, quality and energy in one go. Goal: at most 400 mg of caffeine a day (the EFSA safe amount).",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#caffeine",
+      "tracker": {
+        "id": "5bc1d0705005f801483603a3f9d22bfa",
+        "tag": "caffeine",
+        "label": "Caffeine",
+        "emoji": "⚡",
+        "color": "#6D4C41",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "mg",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "value",
+        "default": 60
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#espresso",
+      "tracker": {
+        "id": "7159e83ffe18d150fd1433fe0d322678",
+        "tag": "espresso",
+        "label": "Espresso",
+        "emoji": "☕",
+        "color": "#6D4C41",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(63)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#double_espresso",
+      "tracker": {
+        "id": "292c6f2c7f315238e60cb9066db66a7e",
+        "tag": "double_espresso",
+        "label": "Double / Freddo espresso",
+        "emoji": "🧊",
+        "color": "#6D4C41",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(126)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#filter_coffee",
+      "tracker": {
+        "id": "d3acaaa9bf9b4bc6d25bdfe3a216f29c",
+        "tag": "filter_coffee",
+        "label": "Filter coffee",
+        "emoji": "☕",
+        "color": "#FB8C00",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(95)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#greek_coffee",
+      "tracker": {
+        "id": "43c0c5353db9f8e6dad90f2e47f0036c",
+        "tag": "greek_coffee",
+        "label": "Greek coffee",
+        "emoji": "🫖",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(60)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#black_tea",
+      "tracker": {
+        "id": "bf1c99996aed782583d2e57ff0a062eb",
+        "tag": "black_tea",
+        "label": "Black tea",
+        "emoji": "🍵",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(47)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#green_tea",
+      "tracker": {
+        "id": "7dc0b15657e4c50a43abfe4e494dba35",
+        "tag": "green_tea",
+        "label": "Green tea",
+        "emoji": "🍵",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(28)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#cola",
+      "tracker": {
+        "id": "0e8d2a8d62c2d175edab5bc844c50ebf",
+        "tag": "cola",
+        "label": "Cola 330 ml",
+        "emoji": "🥤",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(34)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#energy_drink",
+      "tracker": {
+        "id": "e050c536b796bd0f393747d35c733ff1",
+        "tag": "energy_drink",
+        "label": "Energy drink 250 ml",
+        "emoji": "🔋",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#caffeine(80)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#sleep",
+      "tracker": {
+        "id": "da4fa9f859b858c22c05d88029621f61",
+        "tag": "sleep",
+        "label": "Sleep",
+        "emoji": "😴",
+        "color": "#3949AB",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "hour",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "value",
+        "default": 7.5
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#sleep_quality",
+      "tracker": {
+        "id": "98cab33a78d31e6bcf426b687b896000",
+        "tag": "sleep_quality",
+        "label": "Sleep quality",
+        "emoji": "🛌",
+        "color": "#7E57C2",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "percent",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 0,
+        "max": 100,
+        "minLabel": "Awful",
+        "maxLabel": "Perfect",
+        "step": 5,
+        "default": 80
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#energy",
+      "tracker": {
+        "id": "73333c8ed5edd14d703e7bbf59b2e247",
+        "tag": "energy",
+        "label": "Energy",
+        "emoji": "🔋",
+        "color": "#64DD17",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 1,
+        "max": 5,
+        "minLabel": "Low",
+        "maxLabel": "High",
+        "step": 1,
+        "default": 3
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#morning_check_in",
+      "tracker": {
+        "id": "c4ff7e5c160623ba19528bdc090d27ca",
+        "tag": "morning_check_in",
+        "label": "Morning check-in",
+        "emoji": "🌅",
+        "color": "#3949AB",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "note",
+        "note": "#sleep #sleep_quality #energy"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#woke_up",
+      "tracker": {
+        "id": "b97bb4baae56298652a5da3b2800df32",
+        "tag": "woke_up",
+        "label": "Woke up at night",
+        "emoji": "🌙",
+        "color": "#8E24AA",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick",
+        "score": "-1"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#screens_in_bed",
+      "tracker": {
+        "id": "58d1e2ea67b36d4e22d64d081b4357b8",
+        "tag": "screens_in_bed",
+        "label": "Screens in bed",
+        "emoji": "📱",
+        "color": "#546E7A",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick",
+        "score": "-1"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-sleep-caffeine-goal-1",
+      "tag": "#caffeine",
+      "duration": "day",
+      "comparison": "lte",
+      "target": 400
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-sleep-caffeine-tab",
+      "label": "Sleep & caffeine lab",
+      "elements": [
+        "#espresso",
+        "#double_espresso",
+        "#filter_coffee",
+        "#greek_coffee",
+        "#black_tea",
+        "#green_tea",
+        "#cola",
+        "#energy_drink",
+        "#caffeine",
+        "#morning_check_in",
+        "#woke_up",
+        "#screens_in_bed"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-sleep-caffeine-dashboard",
+      "label": "Sleep & caffeine lab",
+      "widgets": [
+        {
+          "id": "tpl-sleep-caffeine-widget-1",
+          "type": "value",
+          "token": {
+            "id": "caffeine",
+            "type": "tracker",
+            "value": null,
+            "raw": "#caffeine",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "today",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-sleep-caffeine-widget-2",
+          "type": "last-used",
+          "token": {
+            "id": "caffeine",
+            "type": "tracker",
+            "value": null,
+            "raw": "#caffeine",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-sleep-caffeine-widget-3",
+          "type": "barchart",
+          "token": {
+            "id": "caffeine",
+            "type": "tracker",
+            "value": null,
+            "raw": "#caffeine",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-sleep-caffeine-widget-4",
+          "type": "linechart",
+          "token": {
+            "id": "sleep_quality",
+            "type": "tracker",
+            "value": null,
+            "raw": "#sleep_quality",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-sleep-caffeine-widget-5",
+          "type": "min-max",
+          "token": {
+            "id": "sleep",
+            "type": "tracker",
+            "value": null,
+            "raw": "#sleep",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-sleep-caffeine-widget-6",
+          "type": "linechart",
+          "token": {
+            "id": "sleep",
+            "type": "tracker",
+            "value": null,
+            "raw": "#sleep",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}

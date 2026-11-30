@@ -1,0 +1,683 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-push-pull-legs",
+  "name": "Push · Pull · Legs",
+  "description": "A 3-day strength split. Start a day from the Workout page: its timer runs while you log each exercise, and Nomie fills in your previous sets next time. The weights are a first guess, so change them once and Nomie remembers yours. Goal: at least 30 minutes of each day every week.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#push_day",
+      "tracker": {
+        "id": "f5ae860e26a7ee1baac19ff20173f21d",
+        "tag": "push_day",
+        "label": "Push day",
+        "emoji": "🔺",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "timer",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "timer"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#pull_day",
+      "tracker": {
+        "id": "4be865f6e787584f155b12aba71503ac",
+        "tag": "pull_day",
+        "label": "Pull day",
+        "emoji": "🔻",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "timer",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "timer"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#leg_day",
+      "tracker": {
+        "id": "8e6a29d9d06bfd9d2ae59e9def522bd1",
+        "tag": "leg_day",
+        "label": "Leg day",
+        "emoji": "🦵",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "timer",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "timer"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#bench_press",
+      "tracker": {
+        "id": "e39dffbf82becc5221eeab0d829b93c4",
+        "tag": "bench_press",
+        "label": "Bench press",
+        "emoji": "🏋️",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 8,
+            "weight": 40
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#overhead_press",
+      "tracker": {
+        "id": "2e1c1fe72d246407e36b4ae9a57bd246",
+        "tag": "overhead_press",
+        "label": "Overhead press",
+        "emoji": "🙌",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 8,
+            "weight": 25
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#incline_db_press",
+      "tracker": {
+        "id": "d0bf724c10c4b25ab505a786670e2738",
+        "tag": "incline_db_press",
+        "label": "Incline dumbbell press",
+        "emoji": "📐",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 10,
+            "weight": 14
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#dips",
+      "tracker": {
+        "id": "3c95124bdfc1bd06d9ac4cd0fc7eb0ed",
+        "tag": "dips",
+        "label": "Dips",
+        "emoji": "⤵️",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 8
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#barbell_row",
+      "tracker": {
+        "id": "f1fcdc02053664cb98405d1b96260c3c",
+        "tag": "barbell_row",
+        "label": "Barbell row",
+        "emoji": "🚣",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 8,
+            "weight": 40
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#lat_pulldown",
+      "tracker": {
+        "id": "9f3a2bdd96609e4a4f387fd7c3f0a00a",
+        "tag": "lat_pulldown",
+        "label": "Lat pulldown",
+        "emoji": "⬇️",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 10,
+            "weight": 35
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#pull_ups",
+      "tracker": {
+        "id": "892201229e289554d69eb8378eb4ad0c",
+        "tag": "pull_ups",
+        "label": "Pull-ups",
+        "emoji": "🧗",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 5
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#biceps_curl",
+      "tracker": {
+        "id": "b7a461b5d34c67ed966549716aabe9ae",
+        "tag": "biceps_curl",
+        "label": "Biceps curl",
+        "emoji": "💪",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 10,
+            "weight": 10
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#squat",
+      "tracker": {
+        "id": "448c288b8885364261321922520a3cd6",
+        "tag": "squat",
+        "label": "Squat",
+        "emoji": "🏋️",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 5,
+            "weight": 50
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#romanian_deadlift",
+      "tracker": {
+        "id": "c7dbda0cdab50b9637df2f2882be63bd",
+        "tag": "romanian_deadlift",
+        "label": "Romanian deadlift",
+        "emoji": "🪝",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 8,
+            "weight": 50
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#calf_raise",
+      "tracker": {
+        "id": "cad37dfa24dd941721c2a2c9f41199e9",
+        "tag": "calf_raise",
+        "label": "Calf raise",
+        "emoji": "🦶",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps",
+            "weight"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "reps": 15,
+            "weight": 20
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#plank",
+      "tracker": {
+        "id": "574bc51fc11192b219c9dfd5e8dcdc67",
+        "tag": "plank",
+        "label": "Plank",
+        "emoji": "🪵",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "duration"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 3,
+            "duration": 45
+          }
+        }
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-push-pull-legs-goal-1",
+      "tag": "#push_day",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 1800
+    },
+    {
+      "id": "tpl-push-pull-legs-goal-2",
+      "tag": "#pull_day",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 1800
+    },
+    {
+      "id": "tpl-push-pull-legs-goal-3",
+      "tag": "#leg_day",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 1800
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-push-pull-legs-tab",
+      "label": "Push Pull Legs",
+      "elements": [
+        "#push_day",
+        "#pull_day",
+        "#leg_day"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-push-pull-legs-dashboard",
+      "label": "Push · Pull · Legs",
+      "widgets": [
+        {
+          "id": "tpl-push-pull-legs-widget-1",
+          "type": "workouts",
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-push-pull-legs-widget-2",
+          "type": "value",
+          "token": {
+            "id": "push_day",
+            "type": "tracker",
+            "value": null,
+            "raw": "#push_day",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-push-pull-legs-widget-3",
+          "type": "value",
+          "token": {
+            "id": "pull_day",
+            "type": "tracker",
+            "value": null,
+            "raw": "#pull_day",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-push-pull-legs-widget-4",
+          "type": "value",
+          "token": {
+            "id": "leg_day",
+            "type": "tracker",
+            "value": null,
+            "raw": "#leg_day",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-push-pull-legs-widget-5",
+          "type": "linechart",
+          "token": {
+            "id": "bench_press",
+            "type": "tracker",
+            "value": null,
+            "raw": "#bench_press",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm",
+          "data": {
+            "exerciseMetric": "topWeight"
+          }
+        },
+        {
+          "id": "tpl-push-pull-legs-widget-6",
+          "type": "linechart",
+          "token": {
+            "id": "squat",
+            "type": "tracker",
+            "value": null,
+            "raw": "#squat",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm",
+          "data": {
+            "exerciseMetric": "topWeight"
+          }
+        },
+        {
+          "id": "tpl-push-pull-legs-widget-7",
+          "type": "linechart",
+          "token": {
+            "id": "barbell_row",
+            "type": "tracker",
+            "value": null,
+            "raw": "#barbell_row",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm",
+          "data": {
+            "exerciseMetric": "topWeight"
+          }
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": [
+    {
+      "id": "tpl-ppl-push",
+      "timer": {
+        "trackerId": "f5ae860e26a7ee1baac19ff20173f21d",
+        "tag": "push_day"
+      },
+      "exercises": [
+        {
+          "trackerId": "e39dffbf82becc5221eeab0d829b93c4",
+          "tag": "bench_press"
+        },
+        {
+          "trackerId": "2e1c1fe72d246407e36b4ae9a57bd246",
+          "tag": "overhead_press"
+        },
+        {
+          "trackerId": "d0bf724c10c4b25ab505a786670e2738",
+          "tag": "incline_db_press"
+        },
+        {
+          "trackerId": "3c95124bdfc1bd06d9ac4cd0fc7eb0ed",
+          "tag": "dips"
+        },
+        {
+          "trackerId": "574bc51fc11192b219c9dfd5e8dcdc67",
+          "tag": "plank"
+        }
+      ]
+    },
+    {
+      "id": "tpl-ppl-pull",
+      "timer": {
+        "trackerId": "4be865f6e787584f155b12aba71503ac",
+        "tag": "pull_day"
+      },
+      "exercises": [
+        {
+          "trackerId": "f1fcdc02053664cb98405d1b96260c3c",
+          "tag": "barbell_row"
+        },
+        {
+          "trackerId": "9f3a2bdd96609e4a4f387fd7c3f0a00a",
+          "tag": "lat_pulldown"
+        },
+        {
+          "trackerId": "892201229e289554d69eb8378eb4ad0c",
+          "tag": "pull_ups"
+        },
+        {
+          "trackerId": "b7a461b5d34c67ed966549716aabe9ae",
+          "tag": "biceps_curl"
+        }
+      ]
+    },
+    {
+      "id": "tpl-ppl-legs",
+      "timer": {
+        "trackerId": "8e6a29d9d06bfd9d2ae59e9def522bd1",
+        "tag": "leg_day"
+      },
+      "exercises": [
+        {
+          "trackerId": "448c288b8885364261321922520a3cd6",
+          "tag": "squat"
+        },
+        {
+          "trackerId": "c7dbda0cdab50b9637df2f2882be63bd",
+          "tag": "romanian_deadlift"
+        },
+        {
+          "trackerId": "cad37dfa24dd941721c2a2c9f41199e9",
+          "tag": "calf_raise"
+        },
+        {
+          "trackerId": "574bc51fc11192b219c9dfd5e8dcdc67",
+          "tag": "plank"
+        }
+      ]
+    }
+  ]
+}

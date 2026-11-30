@@ -129,9 +129,7 @@ import AvailableTemplatesList from './available-templates-list.svelte'
         Build a custom Nomie Configuration that can be downloaded and shared with others
       </div>
     {:else}
-      <List solo>
-        <AvailableTemplatesList />
-      </List>
+      <AvailableTemplatesList />
       <div class="px-4 py-4 text-center note-muted">Use templates to quickly setup Nomie.</div>
     {/if}
   </main>

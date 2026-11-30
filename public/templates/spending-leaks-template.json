@@ -1,0 +1,363 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-spending-leaks",
+  "name": "Spending leaks",
+  "description": "The small spends that add up. Tap a category and type the amount: it is also added to Spent, your running total, with no extra tap. After an impulse buy, tap \"Worth it?\", and at the end of the month search +regret. Goals: at most €100 a week in total, €30 on takeaway a week and €40 on impulse buys a month.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#spent",
+      "tracker": {
+        "id": "16475ce183400fe559b2e88e7327d303",
+        "tag": "spent",
+        "label": "Spent",
+        "emoji": "💶",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "value",
+        "default": 0
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#coffee_out",
+      "tracker": {
+        "id": "889280919df55f133eb428a9fb5332da",
+        "tag": "coffee_out",
+        "label": "Coffee out",
+        "emoji": "☕",
+        "color": "#6D4C41",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 3
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#takeaway",
+      "tracker": {
+        "id": "1979eeb831c18e98f72c9f9605a2c3c5",
+        "tag": "takeaway",
+        "label": "Takeaway",
+        "emoji": "🥡",
+        "color": "#FB8C00",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 12
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#eating_out",
+      "tracker": {
+        "id": "aa746efad8979c2ec502e60bec2e844e",
+        "tag": "eating_out",
+        "label": "Eating out",
+        "emoji": "🍽️",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 25
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#taxi",
+      "tracker": {
+        "id": "fdd895552c5b1eaa695b56a25419632e",
+        "tag": "taxi",
+        "label": "Taxi",
+        "emoji": "🚕",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 10
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#impulse_buy",
+      "tracker": {
+        "id": "05d176f8803d1ff03104dd84d7bc0d30",
+        "tag": "impulse_buy",
+        "label": "Impulse buy",
+        "emoji": "🛍️",
+        "color": "#D81B60",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 20
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#treats",
+      "tracker": {
+        "id": "2cce8ecc7969d4ffbc03b512aeebece9",
+        "tag": "treats",
+        "label": "Treats",
+        "emoji": "🍫",
+        "color": "#8E24AA",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 4
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#other_spend",
+      "tracker": {
+        "id": "53dcecbadc3e0fc1e36e299c7352bdf9",
+        "tag": "other_spend",
+        "label": "Other",
+        "emoji": "🧾",
+        "color": "#546E7A",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "euro",
+        "one_tap": false,
+        "include": "#spent({value})",
+        "hidden": false,
+        "type": "value",
+        "default": 10
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#worth_it",
+      "tracker": {
+        "id": "b2676c53f057224d640295274705891e",
+        "tag": "worth_it",
+        "label": "Worth it?",
+        "emoji": "⚖️",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "picker",
+        "picks": [
+          "+worth_it",
+          "+meh",
+          "+regret"
+        ]
+      }
+    },
+    {
+      "type": "context",
+      "id": "+worth_it",
+      "ctx": {
+        "tag": "worth_it",
+        "label": "Worth it",
+        "emoji": "👍",
+        "color": "#43A047"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+meh",
+      "ctx": {
+        "tag": "meh",
+        "label": "Meh",
+        "emoji": "😐",
+        "color": "#546E7A"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+regret",
+      "ctx": {
+        "tag": "regret",
+        "label": "Regret",
+        "emoji": "😬",
+        "color": "#E53935"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-spending-leaks-goal-1",
+      "tag": "#spent",
+      "duration": "week",
+      "comparison": "lte",
+      "target": 100
+    },
+    {
+      "id": "tpl-spending-leaks-goal-2",
+      "tag": "#takeaway",
+      "duration": "week",
+      "comparison": "lte",
+      "target": 30
+    },
+    {
+      "id": "tpl-spending-leaks-goal-3",
+      "tag": "#impulse_buy",
+      "duration": "month",
+      "comparison": "lte",
+      "target": 40
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-spending-leaks-tab",
+      "label": "Spending leaks",
+      "elements": [
+        "#coffee_out",
+        "#takeaway",
+        "#eating_out",
+        "#taxi",
+        "#impulse_buy",
+        "#treats",
+        "#other_spend",
+        "#worth_it"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-spending-leaks-dashboard",
+      "label": "Spending leaks",
+      "widgets": [
+        {
+          "id": "tpl-spending-leaks-widget-1",
+          "type": "value",
+          "token": {
+            "id": "spent",
+            "type": "tracker",
+            "value": null,
+            "raw": "#spent",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-spending-leaks-widget-2",
+          "type": "value",
+          "token": {
+            "id": "spent",
+            "type": "tracker",
+            "value": null,
+            "raw": "#spent",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-month",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-spending-leaks-widget-3",
+          "type": "barchart",
+          "token": {
+            "id": "spent",
+            "type": "tracker",
+            "value": null,
+            "raw": "#spent",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-spending-leaks-widget-4",
+          "type": "value",
+          "token": {
+            "id": "takeaway",
+            "type": "tracker",
+            "value": null,
+            "raw": "#takeaway",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-spending-leaks-widget-5",
+          "type": "value",
+          "token": {
+            "id": "coffee_out",
+            "type": "tracker",
+            "value": null,
+            "raw": "#coffee_out",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-spending-leaks-widget-6",
+          "type": "value",
+          "token": {
+            "id": "impulse_buy",
+            "type": "tracker",
+            "value": null,
+            "raw": "#impulse_buy",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-month",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}

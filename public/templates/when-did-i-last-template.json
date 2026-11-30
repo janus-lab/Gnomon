@@ -1,0 +1,360 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-when-did-i-last",
+  "name": "When did I last…?",
+  "description": "For the things you do every few days or weeks and never remember when. Tap one when you do it; the dashboard shows how long ago each was. Goals: water the plants twice a week, change the sheets twice a month, and call family once a week.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#changed_sheets",
+      "tracker": {
+        "id": "a376a571f0367c9cd8ed2e12f09e85e3",
+        "tag": "changed_sheets",
+        "label": "Changed the sheets",
+        "emoji": "🛏️",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#watered_plants",
+      "tracker": {
+        "id": "0f1d050264f00c059b0be52af3274827",
+        "tag": "watered_plants",
+        "label": "Watered the plants",
+        "emoji": "🪴",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#cleaned_fridge",
+      "tracker": {
+        "id": "1405a63df2c957bdd59cbdfeff92c4fd",
+        "tag": "cleaned_fridge",
+        "label": "Cleaned the fridge",
+        "emoji": "🧊",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#descaled",
+      "tracker": {
+        "id": "af9a88f304c916b9262f2c32e3ea0213",
+        "tag": "descaled",
+        "label": "Descaled the coffee machine",
+        "emoji": "☕",
+        "color": "#6D4C41",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#new_toothbrush",
+      "tracker": {
+        "id": "952cc7f409ed9b155c62c22b247f217f",
+        "tag": "new_toothbrush",
+        "label": "New toothbrush",
+        "emoji": "🪥",
+        "color": "#D81B60",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#haircut",
+      "tracker": {
+        "id": "e22799ecaa83a8bb3723a9df31d72f5a",
+        "tag": "haircut",
+        "label": "Haircut",
+        "emoji": "💈",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#called_family",
+      "tracker": {
+        "id": "dd4947b9e69edfcebb97419cddb4b29b",
+        "tag": "called_family",
+        "label": "Called family",
+        "emoji": "📞",
+        "color": "#FB8C00",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#phone_backup",
+      "tracker": {
+        "id": "5372aa73d809ed9bc625b19b5317baaa",
+        "tag": "phone_backup",
+        "label": "Backed up the phone",
+        "emoji": "💾",
+        "color": "#3949AB",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#filled_up",
+      "tracker": {
+        "id": "6585310c99a5edd755459baed25cd903",
+        "tag": "filled_up",
+        "label": "Filled up the car",
+        "emoji": "⛽",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-when-did-i-last-goal-1",
+      "tag": "#watered_plants",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 2
+    },
+    {
+      "id": "tpl-when-did-i-last-goal-2",
+      "tag": "#changed_sheets",
+      "duration": "month",
+      "comparison": "gte",
+      "target": 2
+    },
+    {
+      "id": "tpl-when-did-i-last-goal-3",
+      "tag": "#called_family",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 1
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-when-did-i-last-tab",
+      "label": "When did I last",
+      "elements": [
+        "#changed_sheets",
+        "#watered_plants",
+        "#cleaned_fridge",
+        "#descaled",
+        "#new_toothbrush",
+        "#haircut",
+        "#called_family",
+        "#phone_backup",
+        "#filled_up"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-when-did-i-last-dashboard",
+      "label": "When did I last…?",
+      "widgets": [
+        {
+          "id": "tpl-when-did-i-last-widget-1",
+          "type": "last-used",
+          "token": {
+            "id": "changed_sheets",
+            "type": "tracker",
+            "value": null,
+            "raw": "#changed_sheets",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-2",
+          "type": "last-used",
+          "token": {
+            "id": "watered_plants",
+            "type": "tracker",
+            "value": null,
+            "raw": "#watered_plants",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-3",
+          "type": "last-used",
+          "token": {
+            "id": "cleaned_fridge",
+            "type": "tracker",
+            "value": null,
+            "raw": "#cleaned_fridge",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-4",
+          "type": "last-used",
+          "token": {
+            "id": "descaled",
+            "type": "tracker",
+            "value": null,
+            "raw": "#descaled",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-5",
+          "type": "last-used",
+          "token": {
+            "id": "new_toothbrush",
+            "type": "tracker",
+            "value": null,
+            "raw": "#new_toothbrush",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-6",
+          "type": "last-used",
+          "token": {
+            "id": "haircut",
+            "type": "tracker",
+            "value": null,
+            "raw": "#haircut",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-7",
+          "type": "last-used",
+          "token": {
+            "id": "called_family",
+            "type": "tracker",
+            "value": null,
+            "raw": "#called_family",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-8",
+          "type": "last-used",
+          "token": {
+            "id": "phone_backup",
+            "type": "tracker",
+            "value": null,
+            "raw": "#phone_backup",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-when-did-i-last-widget-9",
+          "type": "last-used",
+          "token": {
+            "id": "filled_up",
+            "type": "tracker",
+            "value": null,
+            "raw": "#filled_up",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}

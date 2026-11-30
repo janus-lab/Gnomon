@@ -1,0 +1,296 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-headache-detective",
+  "name": "Headache detective",
+  "description": "When a headache starts, rate it and pick what might have caused it. The triggers are contexts, so searching for one (+short_sleep) shows every headache it came with. Painkiller counts doses: taking painkillers on 10 or more days a month is where medication-overuse headache can begin, so the goal stays under that. Talk to a doctor about frequent headaches.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#headache",
+      "tracker": {
+        "id": "64f17603a5dc29ca84b9d031968e6412",
+        "tag": "headache",
+        "label": "Headache",
+        "emoji": "🤯",
+        "color": "#FF6900",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 1,
+        "max": 10,
+        "minLabel": "Slight",
+        "maxLabel": "Awful",
+        "step": 1,
+        "default": 4,
+        "score": "-1"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#possible_trigger",
+      "tracker": {
+        "id": "789334a09580b70ef053859210fe46d8",
+        "tag": "possible_trigger",
+        "label": "Possible trigger",
+        "emoji": "🔎",
+        "color": "#FB8C00",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "picker",
+        "picks": [
+          "Body:",
+          "+short_sleep",
+          "+skipped_meal",
+          "+dehydrated",
+          "+alcohol",
+          "Around me:",
+          "+screens",
+          "+bright_light",
+          "+weather",
+          "Mind:",
+          "+stress"
+        ]
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#painkiller",
+      "tracker": {
+        "id": "48eea2e86a3e9c746afd650707ebf669",
+        "tag": "painkiller",
+        "label": "Painkiller",
+        "emoji": "💊",
+        "color": "#D81B60",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#water",
+      "tracker": {
+        "id": "bcae355a93480cb73bc4b63fc31d96b0",
+        "tag": "water",
+        "label": "Water",
+        "emoji": "💧",
+        "color": "#2196F3",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "milliliter",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "value",
+        "default": 250
+      }
+    },
+    {
+      "type": "context",
+      "id": "+short_sleep",
+      "ctx": {
+        "tag": "short_sleep",
+        "label": "Short sleep",
+        "emoji": "😴",
+        "color": "#3949AB"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+skipped_meal",
+      "ctx": {
+        "tag": "skipped_meal",
+        "label": "Skipped meal",
+        "emoji": "🍽️",
+        "color": "#FB8C00"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+dehydrated",
+      "ctx": {
+        "tag": "dehydrated",
+        "label": "Dehydrated",
+        "emoji": "🏜️",
+        "color": "#FFB300"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+alcohol",
+      "ctx": {
+        "tag": "alcohol",
+        "label": "Alcohol",
+        "emoji": "🍷",
+        "color": "#8E24AA"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+screens",
+      "ctx": {
+        "tag": "screens",
+        "label": "Long screen time",
+        "emoji": "🖥️",
+        "color": "#546E7A"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+bright_light",
+      "ctx": {
+        "tag": "bright_light",
+        "label": "Bright light",
+        "emoji": "🔆",
+        "color": "#FFB300"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+weather",
+      "ctx": {
+        "tag": "weather",
+        "label": "Weather change",
+        "emoji": "🌦️",
+        "color": "#1E88E5"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+stress",
+      "ctx": {
+        "tag": "stress",
+        "label": "Stress",
+        "emoji": "😣",
+        "color": "#E53935"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-headache-detective-goal-1",
+      "tag": "#painkiller",
+      "duration": "month",
+      "comparison": "lte",
+      "target": 9
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-headache-detective-tab",
+      "label": "Headache detective",
+      "elements": [
+        "#headache",
+        "#possible_trigger",
+        "#painkiller",
+        "#water"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-headache-detective-dashboard",
+      "label": "Headache detective",
+      "widgets": [
+        {
+          "id": "tpl-headache-detective-widget-1",
+          "type": "value",
+          "token": {
+            "id": "painkiller",
+            "type": "tracker",
+            "value": null,
+            "raw": "#painkiller",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-month",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-headache-detective-widget-2",
+          "type": "last-used",
+          "token": {
+            "id": "painkiller",
+            "type": "tracker",
+            "value": null,
+            "raw": "#painkiller",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-headache-detective-widget-3",
+          "type": "linechart",
+          "token": {
+            "id": "headache",
+            "type": "tracker",
+            "value": null,
+            "raw": "#headache",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-headache-detective-widget-4",
+          "type": "min-max",
+          "token": {
+            "id": "headache",
+            "type": "tracker",
+            "value": null,
+            "raw": "#headache",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-headache-detective-widget-5",
+          "type": "barchart",
+          "token": {
+            "id": "water",
+            "type": "tracker",
+            "value": null,
+            "raw": "#water",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}

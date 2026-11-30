@@ -1,0 +1,359 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-desk-reset",
+  "name": "Desk reset",
+  "description": "Ten minutes that undo sitting: squats, push-ups, bridges, a wall sit and three stretches. Start it on the Workout page, between meetings. Rate your neck and back stiffness now and then, and watch the trend fall as the resets add up. Goal: 50 minutes a week (five resets).",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#desk_reset",
+      "tracker": {
+        "id": "f0c83ca31b3d656b8d91860c661f2095",
+        "tag": "desk_reset",
+        "label": "Desk reset",
+        "emoji": "🪑",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "timer",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "timer"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#bodyweight_squats",
+      "tracker": {
+        "id": "a623153817e096340d938eed921d90ff",
+        "tag": "bodyweight_squats",
+        "label": "Bodyweight squats",
+        "emoji": "🧎",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 2,
+            "reps": 15
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#push_ups",
+      "tracker": {
+        "id": "dd5f8b0ed0bbcd13407fc3eecd1d6bea",
+        "tag": "push_ups",
+        "label": "Push-ups",
+        "emoji": "🤸",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 2,
+            "reps": 10
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#glute_bridge",
+      "tracker": {
+        "id": "eecda6635bf7474066c03efd4a38b6df",
+        "tag": "glute_bridge",
+        "label": "Glute bridge",
+        "emoji": "🌉",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "reps"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 2,
+            "reps": 15
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#wall_sit",
+      "tracker": {
+        "id": "8a8083b009528e5e3eca0e521b72e543",
+        "tag": "wall_sit",
+        "label": "Wall sit",
+        "emoji": "🧱",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "duration"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 2,
+            "duration": 45
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#doorway_stretch",
+      "tracker": {
+        "id": "2c719eff3160282690321ce0bbc61a98",
+        "tag": "doorway_stretch",
+        "label": "Doorway chest stretch",
+        "emoji": "🚪",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "duration"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 2,
+            "duration": 30
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#cat_cow",
+      "tracker": {
+        "id": "efdff6f0b688e25f4274b7dde0a601e6",
+        "tag": "cat_cow",
+        "label": "Cat-cow",
+        "emoji": "🐈",
+        "color": "#00897B",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "duration"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 1,
+            "duration": 60
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#stiffness",
+      "tracker": {
+        "id": "42dead14909e581945f591a762ad7376",
+        "tag": "stiffness",
+        "label": "Stiffness",
+        "emoji": "🦴",
+        "color": "#546E7A",
+        "math": "mean",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 0,
+        "max": 5,
+        "minLabel": "Loose",
+        "maxLabel": "Locked",
+        "step": 1,
+        "default": 2,
+        "score": "-1"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-desk-reset-goal-1",
+      "tag": "#desk_reset",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 3000
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-desk-reset-tab",
+      "label": "Desk reset",
+      "elements": [
+        "#desk_reset",
+        "#stiffness"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-desk-reset-dashboard",
+      "label": "Desk reset",
+      "widgets": [
+        {
+          "id": "tpl-desk-reset-widget-1",
+          "type": "value",
+          "token": {
+            "id": "desk_reset",
+            "type": "tracker",
+            "value": null,
+            "raw": "#desk_reset",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-desk-reset-widget-2",
+          "type": "workouts",
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm",
+          "data": {
+            "routineId": "tpl-desk-reset"
+          }
+        },
+        {
+          "id": "tpl-desk-reset-widget-3",
+          "type": "linechart",
+          "token": {
+            "id": "stiffness",
+            "type": "tracker",
+            "value": null,
+            "raw": "#stiffness",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-desk-reset-widget-4",
+          "type": "min-max",
+          "token": {
+            "id": "stiffness",
+            "type": "tracker",
+            "value": null,
+            "raw": "#stiffness",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": [
+    {
+      "id": "tpl-desk-reset",
+      "timer": {
+        "trackerId": "f0c83ca31b3d656b8d91860c661f2095",
+        "tag": "desk_reset"
+      },
+      "exercises": [
+        {
+          "trackerId": "a623153817e096340d938eed921d90ff",
+          "tag": "bodyweight_squats"
+        },
+        {
+          "trackerId": "dd5f8b0ed0bbcd13407fc3eecd1d6bea",
+          "tag": "push_ups"
+        },
+        {
+          "trackerId": "eecda6635bf7474066c03efd4a38b6df",
+          "tag": "glute_bridge"
+        },
+        {
+          "trackerId": "8a8083b009528e5e3eca0e521b72e543",
+          "tag": "wall_sit"
+        },
+        {
+          "trackerId": "2c719eff3160282690321ce0bbc61a98",
+          "tag": "doorway_stretch"
+        },
+        {
+          "trackerId": "efdff6f0b688e25f4274b7dde0a601e6",
+          "tag": "cat_cow"
+        }
+      ]
+    }
+  ]
+}

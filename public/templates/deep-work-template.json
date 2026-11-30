@@ -1,0 +1,290 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-deep-work",
+  "name": "Deep work",
+  "description": "Start Deep work when you sit down to focus and stop it when you are done; Shallow work is for email and admin. When something pulls you away, pick what it was. A week of them shows your real enemies. Rate your focus at the end of a block. Goal: 2 hours of deep work a day.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#deep_work",
+      "tracker": {
+        "id": "bd6c5dee2dfc216017d24fbc12451f1b",
+        "tag": "deep_work",
+        "label": "Deep work",
+        "emoji": "🎯",
+        "color": "#3949AB",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "timer",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "timer"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#shallow_work",
+      "tracker": {
+        "id": "cec99e68b74ecbecbaf4c1a4a7f7ae99",
+        "tag": "shallow_work",
+        "label": "Shallow work",
+        "emoji": "📥",
+        "color": "#546E7A",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "timer",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "timer"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#focus",
+      "tracker": {
+        "id": "94852278220cc0ae56fe56672a3dda3f",
+        "tag": "focus",
+        "label": "Focus",
+        "emoji": "🔍",
+        "color": "#26A69A",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 1,
+        "max": 5,
+        "minLabel": "Scattered",
+        "maxLabel": "Locked in",
+        "step": 1,
+        "default": 3
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#pulled_away",
+      "tracker": {
+        "id": "ab622b36c4a4dcd9baee5a29ca3d8b3f",
+        "tag": "pulled_away",
+        "label": "Pulled away by",
+        "emoji": "🧲",
+        "color": "#E53935",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "picker",
+        "picks": [
+          "+phone",
+          "+messages",
+          "+people",
+          "+noise",
+          "+hunger",
+          "+tired"
+        ]
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#phone_away",
+      "tracker": {
+        "id": "59eecd101745e59b3824a59ca3d5a240",
+        "tag": "phone_away",
+        "label": "Phone in another room",
+        "emoji": "📵",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick",
+        "score": "1"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+phone",
+      "ctx": {
+        "tag": "phone",
+        "label": "Phone",
+        "emoji": "📱",
+        "color": "#546E7A"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+messages",
+      "ctx": {
+        "tag": "messages",
+        "label": "Messages",
+        "emoji": "💬",
+        "color": "#1E88E5"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+people",
+      "ctx": {
+        "tag": "people",
+        "label": "People",
+        "emoji": "🗣️",
+        "color": "#FB8C00"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+noise",
+      "ctx": {
+        "tag": "noise",
+        "label": "Noise",
+        "emoji": "🔊",
+        "color": "#FFB300"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+hunger",
+      "ctx": {
+        "tag": "hunger",
+        "label": "Hunger",
+        "emoji": "🍞",
+        "color": "#6D4C41"
+      }
+    },
+    {
+      "type": "context",
+      "id": "+tired",
+      "ctx": {
+        "tag": "tired",
+        "label": "Tired",
+        "emoji": "🥱",
+        "color": "#8E24AA"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-deep-work-goal-1",
+      "tag": "#deep_work",
+      "duration": "day",
+      "comparison": "gte",
+      "target": 7200
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-deep-work-tab",
+      "label": "Deep work",
+      "elements": [
+        "#deep_work",
+        "#shallow_work",
+        "#focus",
+        "#pulled_away",
+        "#phone_away"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-deep-work-dashboard",
+      "label": "Deep work",
+      "widgets": [
+        {
+          "id": "tpl-deep-work-widget-1",
+          "type": "value",
+          "token": {
+            "id": "deep_work",
+            "type": "tracker",
+            "value": null,
+            "raw": "#deep_work",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "today",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-deep-work-widget-2",
+          "type": "value",
+          "token": {
+            "id": "deep_work",
+            "type": "tracker",
+            "value": null,
+            "raw": "#deep_work",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-deep-work-widget-3",
+          "type": "barchart",
+          "token": {
+            "id": "deep_work",
+            "type": "tracker",
+            "value": null,
+            "raw": "#deep_work",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-deep-work-widget-4",
+          "type": "linechart",
+          "token": {
+            "id": "focus",
+            "type": "tracker",
+            "value": null,
+            "raw": "#focus",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-deep-work-widget-5",
+          "type": "value",
+          "token": {
+            "id": "pulled_away",
+            "type": "tracker",
+            "value": null,
+            "raw": "#pulled_away",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}

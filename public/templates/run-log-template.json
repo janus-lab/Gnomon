@@ -1,0 +1,322 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-run-log",
+  "name": "Run log",
+  "description": "Runs and rides with distance and time (Nomie shows your pace), strides as timed sets, and how hard it felt. Each morning, log your resting heart rate before getting up: a falling 90-day line is your fitness improving. Goal: 20 km of running a week.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#run",
+      "tracker": {
+        "id": "5bf68bf30a8843660f460aef66920a5f",
+        "tag": "run",
+        "label": "Run",
+        "emoji": "🏃",
+        "color": "#FB8C00",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "distance",
+            "duration"
+          ],
+          "sets": false,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "distance": 5,
+            "duration": 1800
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#ride",
+      "tracker": {
+        "id": "a04e08b1f19e0f944061909d77d0ee99",
+        "tag": "ride",
+        "label": "Ride",
+        "emoji": "🚴",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "distance",
+            "duration"
+          ],
+          "sets": false,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "distance": 20,
+            "duration": 3600
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#strides",
+      "tracker": {
+        "id": "bd89f868fed7f43bc62d38755b9d7225",
+        "tag": "strides",
+        "label": "Strides",
+        "emoji": "⚡",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "exercise",
+        "exercise": {
+          "measures": [
+            "duration"
+          ],
+          "sets": true,
+          "weightUnit": "kg",
+          "distanceUnit": "km",
+          "defaults": {
+            "sets": 6,
+            "duration": 20
+          }
+        }
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#effort",
+      "tracker": {
+        "id": "547fc8db5fa4e12bb837fedc9919b98d",
+        "tag": "effort",
+        "label": "Effort",
+        "emoji": "🥵",
+        "color": "#E53935",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 1,
+        "max": 10,
+        "minLabel": "Chatting",
+        "maxLabel": "All out",
+        "step": 1,
+        "default": 5
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#legs",
+      "tracker": {
+        "id": "07e719ccef94b282b6b43d6f355d5ec2",
+        "tag": "legs",
+        "label": "Legs",
+        "emoji": "🦵",
+        "color": "#43A047",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 1,
+        "max": 5,
+        "minLabel": "Heavy",
+        "maxLabel": "Fresh",
+        "step": 1,
+        "default": 3
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#after_run",
+      "tracker": {
+        "id": "7bea1317654dfc7f4e1d724ec49d8546",
+        "tag": "after_run",
+        "label": "After run",
+        "emoji": "🏁",
+        "color": "#FB8C00",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "note",
+        "note": "#effort #legs"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#resting_hr",
+      "tracker": {
+        "id": "0369628502713895352ef28ef0620560",
+        "tag": "resting_hr",
+        "label": "Resting HR",
+        "emoji": "❤️",
+        "color": "#E53935",
+        "math": "mean",
+        "ignore_zeros": true,
+        "uom": "bpm",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "value",
+        "default": 60
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-run-log-goal-1",
+      "tag": "#run",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 20
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-run-log-tab",
+      "label": "Run log",
+      "elements": [
+        "#run",
+        "#ride",
+        "#strides",
+        "#after_run",
+        "#resting_hr"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-run-log-dashboard",
+      "label": "Run log",
+      "widgets": [
+        {
+          "id": "tpl-run-log-widget-1",
+          "type": "value",
+          "token": {
+            "id": "run",
+            "type": "tracker",
+            "value": null,
+            "raw": "#run",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-run-log-widget-2",
+          "type": "value",
+          "token": {
+            "id": "resting_hr",
+            "type": "tracker",
+            "value": null,
+            "raw": "#resting_hr",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-7",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-run-log-widget-3",
+          "type": "barchart",
+          "token": {
+            "id": "run",
+            "type": "tracker",
+            "value": null,
+            "raw": "#run",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-run-log-widget-4",
+          "type": "linechart",
+          "token": {
+            "id": "resting_hr",
+            "type": "tracker",
+            "value": null,
+            "raw": "#resting_hr",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-run-log-widget-5",
+          "type": "linechart",
+          "token": {
+            "id": "run",
+            "type": "tracker",
+            "value": null,
+            "raw": "#run",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm",
+          "data": {
+            "exerciseMetric": "pace"
+          }
+        },
+        {
+          "id": "tpl-run-log-widget-6",
+          "type": "min-max",
+          "token": {
+            "id": "effort",
+            "type": "tracker",
+            "value": null,
+            "raw": "#effort",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-30",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}

@@ -1,0 +1,291 @@
+{
+  "type": "template",
+  "id": "nomie-builtin-mindful-drinking",
+  "name": "Mindful drinking",
+  "description": "Counts standard drinks (10 g of alcohol each), not \"drinks\": a pint of beer is 2, a glass of wine 1.4, an ouzo 1.6. Each button adds its amount by itself; change it in the button's \"Also include\" for your usual glass. Tap Alcohol-free day on the days without. Goals: at most 10 standard drinks a week (the Australian guideline) and at least 3 alcohol-free days.",
+  "author": "Nomie (built-in)",
+  "version": "6.8.0",
+  "trackables": [
+    {
+      "type": "tracker",
+      "id": "#drinks",
+      "tracker": {
+        "id": "1be8e92351a831dab0f1119e6ba24935",
+        "tag": "drinks",
+        "label": "Standard drinks",
+        "emoji": "🧮",
+        "color": "#8E24AA",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "value",
+        "default": 1
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#beer",
+      "tracker": {
+        "id": "dbdff6d709ea5b44dec31259d00e3012",
+        "tag": "beer",
+        "label": "Beer 330 ml",
+        "emoji": "🍺",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#drinks(1.3)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#pint",
+      "tracker": {
+        "id": "1ecd6b783f3671684fc0da503332a92c",
+        "tag": "pint",
+        "label": "Pint 500 ml",
+        "emoji": "🍻",
+        "color": "#FFB300",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#drinks(2)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#wine",
+      "tracker": {
+        "id": "ca095ea6d6741f4881685669f98ffa5a",
+        "tag": "wine",
+        "label": "Glass of wine",
+        "emoji": "🍷",
+        "color": "#8E24AA",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#drinks(1.4)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#shot",
+      "tracker": {
+        "id": "2b681aa77806cae02068e1f55f332103",
+        "tag": "shot",
+        "label": "Shot 40 ml",
+        "emoji": "🥃",
+        "color": "#6D4C41",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#drinks(1.3)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#ouzo",
+      "tracker": {
+        "id": "0b87c832149febc2bb5b12f516ee1c55",
+        "tag": "ouzo",
+        "label": "Ouzo / tsipouro 50 ml",
+        "emoji": "🫗",
+        "color": "#1E88E5",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#drinks(1.6)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#cocktail",
+      "tracker": {
+        "id": "fe44a76a4e04fa1f5c5ba1d414a85931",
+        "tag": "cocktail",
+        "label": "Cocktail",
+        "emoji": "🍸",
+        "color": "#D81B60",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "#drinks(2)",
+        "hidden": false,
+        "type": "tick"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#alcohol_free_day",
+      "tracker": {
+        "id": "97b85c6f275b59625d0908a2e80a90bd",
+        "tag": "alcohol_free_day",
+        "label": "Alcohol-free day",
+        "emoji": "🌿",
+        "color": "#43A047",
+        "math": "sum",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": true,
+        "include": "",
+        "hidden": false,
+        "type": "tick",
+        "score": "1"
+      }
+    },
+    {
+      "type": "tracker",
+      "id": "#hangover",
+      "tracker": {
+        "id": "0ffd9007a83d6db37af6620feb0d84b8",
+        "tag": "hangover",
+        "label": "Hangover",
+        "emoji": "🤢",
+        "color": "#546E7A",
+        "math": "mean",
+        "ignore_zeros": false,
+        "uom": "num",
+        "one_tap": false,
+        "include": "",
+        "hidden": false,
+        "type": "range",
+        "min": 0,
+        "max": 5,
+        "minLabel": "None",
+        "maxLabel": "Awful",
+        "step": 1,
+        "default": 1,
+        "score": "-1"
+      }
+    }
+  ],
+  "goals": [
+    {
+      "id": "tpl-mindful-drinking-goal-1",
+      "tag": "#drinks",
+      "duration": "week",
+      "comparison": "lte",
+      "target": 10
+    },
+    {
+      "id": "tpl-mindful-drinking-goal-2",
+      "tag": "#alcohol_free_day",
+      "duration": "week",
+      "comparison": "gte",
+      "target": 3
+    }
+  ],
+  "pivots": [],
+  "boards": [
+    {
+      "id": "tpl-mindful-drinking-tab",
+      "label": "Mindful drinking",
+      "elements": [
+        "#beer",
+        "#pint",
+        "#wine",
+        "#shot",
+        "#ouzo",
+        "#cocktail",
+        "#drinks",
+        "#alcohol_free_day",
+        "#hangover"
+      ]
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "tpl-mindful-drinking-dashboard",
+      "label": "Mindful drinking",
+      "widgets": [
+        {
+          "id": "tpl-mindful-drinking-widget-1",
+          "type": "value",
+          "token": {
+            "id": "drinks",
+            "type": "tracker",
+            "value": null,
+            "raw": "#drinks",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-mindful-drinking-widget-2",
+          "type": "value",
+          "token": {
+            "id": "alcohol_free_day",
+            "type": "tracker",
+            "value": null,
+            "raw": "#alcohol_free_day",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "this-week",
+          "size": "sm",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-mindful-drinking-widget-3",
+          "type": "barchart",
+          "token": {
+            "id": "drinks",
+            "type": "tracker",
+            "value": null,
+            "raw": "#drinks",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        },
+        {
+          "id": "tpl-mindful-drinking-widget-4",
+          "type": "linechart",
+          "token": {
+            "id": "hangover",
+            "type": "tracker",
+            "value": null,
+            "raw": "#hangover",
+            "prefix": "#"
+          },
+          "tokens": [],
+          "timeRange": "last-90",
+          "size": "md",
+          "includeAvg": false,
+          "timeFormat": "HH:mm"
+        }
+      ],
+      "created": "2026-11-30T00:00:00.000Z"
+    }
+  ],
+  "locations": [],
+  "plugins": [],
+  "routines": []
+}
