@@ -19,6 +19,9 @@
   import { TrackerStore } from '../tracker/TrackerStore'
   import { openTrackableEditor } from '../trackable/trackable-editor/TrackableEditorStore'
   import { deleteRoutine, resolveRef, saveRoutine, timeTrackers } from './workout-actions'
+  import { routineTemplateStarter } from '../templates/template-routines'
+  import { openTemplateEditor } from '../templates/templates-svelte-helpers'
+  import { Template } from '../templates/templates-utils'
   import { describeConfig, normalizeExerciseConfig } from './exercise-model'
   import type { TrackerRef, WorkoutRoutine } from './workout-model'
 
@@ -77,6 +80,14 @@
     } finally {
       saving = false
     }
+  }
+  /** A new Build template from what this screen shows (the editor saves it, or not) */
+  const saveAsTemplate = () => {
+    if (!routine) return
+    const timer = timers.find((x) => x.id === timerId)
+    const starter = routineTemplateStarter({ id: routine.id, timer: timer ? refOf(timer) : routine.timer, exercises: chosen }, all)
+    close(undefined)
+    openTemplateEditor(new Template(starter as any))
   }
   const remove = async () => {
     if (!routine) return
@@ -157,6 +168,8 @@
 
     {#if error}<p class="text-sm text-red-500 font-medium" role="alert">{error}</p>{/if}
     {#if routine}
+      <!-- A Build template with this routine and its trackers; nothing is saved until Save there -->
+      <button type="button" class="text-sm font-medium text-primary-600 dark:text-primary-400 block" onclick={saveAsTemplate} data-routine-template>Save as template</button>
       <button type="button" class="text-sm font-medium text-red-500" onclick={remove}>Delete routine</button>
     {/if}
   </div>

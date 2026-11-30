@@ -13,7 +13,7 @@
     closeModal(id)
   }
 
-  let { id, template = $bindable() } = $props()
+  let { id, template = $bindable(), copyable = false } = $props()
 </script>
 
 <BackdropModal className="h-full" mainClass="bg-gray-100 dark:bg-gray-800">
@@ -21,6 +21,6 @@
     <Button slot="left" primary clear on:click={() => close()}>Close</Button>
   </ToolbarGrid>
   <main class="lg:p-6 p-4">
-    <TemplateView bind:template />
+    <TemplateView bind:template {copyable} />
   </main>
 </BackdropModal>

@@ -42,6 +42,11 @@
   import LockClosedSolid from '../../n-icons/LockClosedSolid.svelte'
   import TrashOutline from '../../n-icons/TrashOutline.svelte'
   import IonIcon from '../../components/icon/ion-icon.svelte'
+  import { loadExercise } from '../exercise/ExerciseStore'
+  import { routineList } from '../exercise/workout-model'
+  import { TrackerStore } from '../tracker/TrackerStore'
+  import { routineForTemplate, routineTags, routineTrackers, type TemplateRoutine } from './template-routines'
+  import { Interact } from '../../store/interact'
   // import download from '../../modules/download/download'
   // import { strToTagSafe } from '../trackable/trackable-utils'
 
@@ -65,6 +70,7 @@
     originalTemplate.pivots = template.pivots
     originalTemplate.locations = template.locations
     originalTemplate.plugins = template.plugins
+    originalTemplate.routines = template.routines
   })
 
   const strToTrackable = (str: string): Trackable | undefined => {
@@ -186,6 +192,11 @@
       reasons.push('a pivot')
     }
 
+    // A routine's Timer and exercises stay while the routine is in the template
+    if (routineTags(template.routines || []).has(trackableTag)) {
+      reasons.push('a routine')
+    }
+
     // Note: Trackables used in tabs are removable since they're automatically cleaned up from tabs when removed
 
     if (reasons.length === 0) {
@@ -242,6 +253,49 @@
   const removePlugin = (pluginId: string) => {
     template.plugins = template.plugins.filter((p) => p.id !== pluginId)
     template = { ...template }
+  }
+
+  // --- Workout routines: a routine brings its Timer and Exercise trackers along ---------
+  const templateTrackerMap = () => {
+    const map: any = {}
+    template.trackables.forEach((t) => {
+      if (t.type === 'tracker' && t.tracker) map[t.tracker.tag] = t.tracker
+    })
+    return map
+  }
+  /** A routine's Timer tracker, from the phone or (for a built-in copy) from the template */
+  const routineTimer = (r: TemplateRoutine) => routineTrackers({ ...r, exercises: [] }, { ...templateTrackerMap(), ...$TrackerStore })[0]
+
+  const addRoutine = async () => {
+    let routines = []
+    try {
+      routines = routineList(await loadExercise())
+    } catch (e: any) {
+      Interact.error(e?.message || 'Workouts could not be loaded')
+      return
+    }
+    const buttons = routines
+      .filter((r) => !(template.routines || []).some((x) => x.id === r.id))
+      .map((r) => {
+        const timer = routineTrackers({ ...r, exercises: [] }, $TrackerStore as any)[0]
+        return {
+          id: r.id,
+          title: `${timer?.emoji || '🏋️'} ${timer?.label || r.timer.tag} · ${r.exercises.length} exercises`,
+          click() {
+            routineTrackers(r, $TrackerStore as any).forEach((t) => addTrackableToTemplate(t.toTrackable()))
+            template = { ...template, routines: [...(template.routines || []), routineForTemplate(r)] }
+          },
+        }
+      })
+    if (!buttons.length) {
+      Interact.alert('Workout routines', routines.length ? 'All your routines are already in this template.' : 'You have no routines yet. Make one on the Workout page.')
+      return
+    }
+    openPopMenu({ id: 'template-add-routine', title: 'Which routine?', buttons })
+  }
+
+  const removeRoutine = (routineId: string) => {
+    template = { ...template, routines: (template.routines || []).filter((r) => r.id !== routineId) }
   }
 
   const removePivot = (pivotId: string) => {
@@ -819,7 +873,7 @@
         <span class="text-gray-500">No Trackables</span>
       </Empty>
     {:else}
-      {#key template.goals.length + template.dashboards.length + template.pivots.length + template.locations.length + template.plugins.length}
+      {#key template.goals.length + template.dashboards.length + template.pivots.length + template.locations.length + template.plugins.length + (template.routines || []).length}
         <div class="pill-holder px-1 flex flex-wrap py-2">
           {#each template.trackables as trackable (trackable.id)}
             {@const removalReason = getTrackableRemovalReason(trackable)}
@@ -862,6 +916,35 @@
         {/each}
       </div>
       {/key}
+    {/if}
+  </List>
+  <List solo outside title="Workout routines">
+    <Button size="sm" on:click={() => addRoutine()} primary clear slot="header-right">+ Add</Button>
+    {#if !(template.routines || []).length}
+      <Empty small>
+        <span class="text-gray-500 text-sm">No Workout Routines</span>
+      </Empty>
+    {:else}
+      {#each template.routines as routine (routine.id)}
+        {@const timer = routineTimer(routine)}
+        <ListItem>
+          <div class="relative pr-12 w-full" data-template-routine={routine.id}>
+            <h2 class="ntitle">{timer?.emoji || '🏋️'} {timer?.label || `#${routine.timer.tag}`}</h2>
+            <div class="py-1 flex flex-wrap">
+              {#each routine.exercises as ex (ex.tag)}
+                <span class="pill sm">#{ex.tag}</span>
+              {/each}
+            </div>
+            <button
+              on:click={() => removeRoutine(routine.id)}
+              class="absolute top-0 right-0 icon-badge trash-badge hover:brightness-110"
+              title="Remove this routine (its trackers stay)"
+            >
+              <IonIcon icon={TrashOutline} size={10} className="text-white" />
+            </button>
+          </div>
+        </ListItem>
+      {/each}
     {/if}
   </List>
   <List solo outside title="Tabs">
