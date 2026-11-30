@@ -1,6 +1,6 @@
-# Sync between devices (specification, draft for approval)
+# Sync between devices (specification)
 
-Status: **draft, not approved.** No code has been written. Discussed with the owner on 2026-11-30.
+Status: **approved** by the owner on 2026-11-30 (answers in §22). Round 15 built the core (§4–§8, no network, nothing visible); rounds 16–18 follow §19.
 
 ## 0. In one paragraph
 
@@ -60,12 +60,12 @@ Nomie stores whole files (a 10-day book, `trackers.json`). Sync splits each file
 | `uniboards.json` (tabs), `dashboards.json` | `id`, plus an `@order` item for their order | `UniboardStore`, `DashStore` |
 | `plan.json` | `activities.<id>`, `tasks.<id>`, plus `@rest` | Plan queue |
 | `exercise.json` | `sessions.<id>`, `routines.<id>`, `recent.<trackerId>`, `deletedRoutines.<id>`, `settings` | `updateExercise` |
-| `awards.json`, `searches.json`, `uoms.json`, `writing-prompts.json` | the whole file as one item (`@file`), newest wins | their stores |
 
 **Not synced:**
 - `data/books/*_last` and `trackable-usage.json`: each device works these out itself, and usage is rebuilt for the days a sync touched.
 - Snapshots, and `sync/…` itself.
-- Everything in localStorage: theme, full screen, bottom tabs, font size, PIN, drafts. These are device settings (assumption: data only, §21).
+- Everything in localStorage: theme, full screen, bottom tabs, font size, PIN, drafts. These are device settings (data only, §22).
+- Not yet: awards, saved searches, custom units, writing prompts (no store-safe way to apply them yet; they stay on each device).
 - Plugin storage, for now.
 
 **An entry moved to another day** is removed from one book and added to another, so it syncs as one delete and one add. If the same entry is edited on the other device meanwhile, both copies survive: a duplicate, never a loss.
@@ -296,3 +296,28 @@ Each round follows the usual workflow: branch, tests that fail on the old code, 
 5. **Devices list** with names and last seen? (yes; small, and helps when something looks wrong)
 6. **Your setup:** an Android tablet; the desktop in any browser; data only, no device settings. (as stated)
 7. **Which relay you'll use first** (both are built in round 16): Cloudflare or a home server? Do you already run something at home (Pi, NAS, Tailscale)?
+
+## 22. Decided (2026-11-30) and what round 15 showed
+
+- **Owner's answers:** §21 Q1–5 as proposed. Devices: an Android tablet and any desktop browser. Data only. First relay: Cloudflare; the home server is built alongside it in round 16.
+- **Built in round 15** (`src/domains/sync/`; nothing in the app starts it yet):
+  - `sync-hooks.ts`: the only always-loaded part. The Storage facade calls it before and after each put and delete.
+  - `sync-items.ts` and `sync-paths.ts`: §4.
+  - `sync-clock.ts` and `sync-hash.ts`: the clock and hashing.
+  - `sync-device.ts`: the engine (§5–§8), with its storage and relay passed in.
+  - `sync-app.ts`: the appliers, the refresh afterwards, and `startSync` / `stopSync`.
+  - `memory-relay.ts`: the relay behaviour of §10 (idempotent by batch id, paged).
+- **Store changes:**
+  - `applyRemote` on the KV and Array stores. It loads the file first, and puts memory back on a failed write.
+  - `LedgerStore.applyRemoteBook`: in the lock, reading the stored book, never overwriting a non-list.
+  - `applyRemoteBoards` and `applyRemoteDashboards`.
+- **The simulation found two real bugs, both fixed and covered by tests that fail without the fix:**
+  1. A failed index write could hide a later delete of the same item, so the other devices kept it.
+     - Fix: the index is kept in memory, and is updated only after its changes are in the outbox.
+     - An index whose save failed is saved at the next check; until then the path stays dirty.
+  2. An early return left a stale "held" answer for good. After a held batch, sync would have stopped for good.
+- **Joining:** where both devices have an item, the group's version wins and the other is kept (§9). The joining device detects nothing until it has taken in the group, then scans its own data.
+- **Measured** (desktop Chromium, not phone numbers):
+  - Checking a 300-entry book: 3–4 ms.
+  - The first scan of 3 years (32,400 entries): 0.4 s.
+  - With sync off: tap → Saved and start-up unchanged against Preview 14; main bundle +1.7 KB.

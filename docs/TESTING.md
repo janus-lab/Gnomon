@@ -4,7 +4,7 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (106 files, 737 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (110 files, 814 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
@@ -63,6 +63,10 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/domains/plan/plan-tasks.spec.ts`, `plan-task-flow.spec.ts`, `backup-roundtrip.spec.ts` (round 11 block) | One-time tasks: add/edit/delete (tombstone), Delay (1 hour rounding and midnight, 1 day from today, counted), Today on overdue, overdue across midnight, what a day shows; activities untouched and `tasks` kept by the activity reducers; the didn't-do note counts nothing (#, @, + → words, ^ kept); Done saves the exact text then marks, a failed save marks nothing, a double tap saves one note, plan write failure says so; a deleted note reopens its task (no write when unrelated); the dot count; idle load; restore in both modes (deleted stays deleted, newer side whole, old backups) |
 | `src/domains/plan/plan-polish.spec.ts`, `plan-task-flow.spec.ts` (timing block), `plan-task-actions.spec.ts` | Round 12: the strip's arrows (Sunday → Monday, both week starts, 60 weeks); a task's emoji/colour (stored, kept by delay/finish/reopen, removed, validated); changes clone only the changed task (frozen input, other tasks shared); the index answers as a full scan after every change; an Undo during the done write reopens the task; an edited note moves its task's time; `#Coffee's` finds coffee; "Done, with a note" reopens with the typed text after a failed save |
 | `src/domains/templates/template-routines.spec.ts` | Round 14: routine install planning (kept, Timer tag taken, exercise left out, the phone's tracker wins), adding twice, a deleted routine installed again, running Timer state and `since` stripped (stored, installed), exercise units; the real install on in-memory storage: once, the phone's tracker kept, a failed `exercise.json` or `trackers.json` write reported and completed on retry. The stripping and unit tests fail on Preview 13 |
+| `src/domains/sync/sync-core.spec.ts` | Round 15, sync (no network): items, clocks, hashing; two devices, never open together; no echo; edits of different entries merge; the same entry: newer wins, the other kept; deletes not undone by an offline device; delete vs a newer edit; moved entries; trackers and tabs per item; held deletes (and moves not held); a lost reply makes no duplicate; crash after a save; crash in the bookkeeping; a failed index save retried; joining with own data; a newer batch format stops; a clock an hour behind; restoring a kept copy |
+| `src/domains/sync/sync-simulation.spec.ts` | Round 15: 3 simulated devices, 40 seeds × 260 random steps (adds, edits, moves, deletes, trackers, tabs, Plan tasks, offline, crashes, failed bookkeeping writes, relay failures and lost replies). Afterwards: identical data everywhere, the newest change of every item, nothing silently lost, untouched entries present. Long search: `SYNC_SEEDS=1000 SYNC_STEPS=800 npx vitest run src/domains/sync/sync-simulation.spec.ts` (1000/1000 passed); `SYNC_SEED=n` runs one, `SYNC_DEBUG=1` prints the differences |
+| `src/domains/sync/sync-app.spec.ts` | Round 15: sync with the real LedgerStore, TrackerStore, GoalStore, PlanStore, ExerciseStore: off until started; the tablet's entry, tracker, goal, task and routine reach storage and the stores; a phone save reaches the tablet; a later local change keeps the remote one; a never-loaded store is loaded first; a non-list book is never overwritten; a failed write is applied again later; bulk entries rebuild usage once |
+| `src/domains/storage/storage-sync-hooks.spec.ts` | Round 15: the Storage facade tells sync before and after every put/delete (also a failed one), never for `sync/…`, nothing while off, and a failing hook never breaks a save (the first test fails on Preview 14) |
 | `src/domains/goals/goal-week.spec.ts` | Round 14: a weekly goal counts a week that crosses a month boundary as one week (both fail on Preview 13) |
 | `src/domains/dashboard2/widget/types/widget-last-used.spec.ts` | Round 14: the Last Used widget shows "2 days ago" without an effect loop (fails on Preview 13) |
 | `src/BootStore.spec.ts`, `src/domains/storage/engines/localforage/engine.localforage.spec.ts` | Round 13: storage's "ready" runs a late caller at once (and waiting callers once); `bootNomie` resolves when storage is already ready and rejects when loading fails. Both fail on Preview 12 |
@@ -116,6 +120,7 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | | 6.8.0-android.12-preview | | | |
 | | 6.8.0-android.13-preview | | | |
 | | 6.8.0-android.14-preview | | | |
+| | 6.8.0-android.15-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -502,3 +507,24 @@ Install over Preview 13. Templates are under More → Templates. Installing one 
 | Energy, quiet: hidden | — | 0 wake-ups/min, 0 script ms/min |
 
 The template files (3–13 KB each) are read only when a template is opened.
+
+## 19. Round 15 checklist (6.8.0-android.15): sync core, nothing visible
+
+Install over Preview 14. Sync can't be switched on yet; this round only changed what happens around every save, so check that nothing else changed:
+
+| # | Check | Pass when |
+|---|---|---|
+| S1 | Tap a few trackers, type a note, edit one entry, delete one | All as before; Timeline right after a restart |
+| S2 | Settings → Backup → On-device snapshots → make one; Backup Data → save | Both work as before |
+| S3 | Tracker, tab, dashboard, goal, Plan task, a workout | Change one of each: saved as before |
+| S4 | Leave Nomie open with the screen off for a while | Comes back as before, no lag |
+
+## 19b. Round 15 numbers (desktop Chromium, not phone numbers; measured, alternating order)
+
+| | Preview 14 | Preview 15 |
+|---|---|---|
+| Tap → Saved, 4× throttle (median ms, two runs) | 96, 106 | 97, 104 |
+| Start-up, 3 years of data, boot ms (three runs of 5) | 1197, 1145, 1095 | 1120, 1190, 1153 (no measurable difference; the noise is ±60 ms) |
+| Main bundle | 2,863,172 B | 2,864,857 B (+1.7 KB: hooks and store methods; the engine is not bundled) |
+| Energy, quiet: hidden | 0 wake-ups/min | 0 wake-ups/min, 0 script ms/min |
+| Sync core (not running in the app yet) | — | 3–4 ms to check a 300-entry book; 0.4 s first scan of 32,400 entries |

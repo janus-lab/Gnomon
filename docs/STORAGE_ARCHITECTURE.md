@@ -100,4 +100,16 @@ Before merging any change that touches storage:
 ## 8. Future: another backend, or sync
 
 - **A new backend** (for example native SQLite, not approved): implement `IStorage` in `engines/<name>/`, keep paths and values byte-identical, run the same contract tests against both engines, and migrate with the verified-copy plan in the audit (§9). LocalForage stays untouched as the fallback.
-- **Sync** (not in this release): the CouchDB engine (`engines/pouchdb/`) and the Nomie Server engine (`engines/nomie-server/`) are still in the code, isolated. PouchDB now opens only when that engine is used, and `availableStorageEngines()` hides both engines in the Android app. Known gaps before re-enabling CouchDB: `getFullDoc` swallows read errors (audit DL-11), and the PouchDB `put` fix from reverted commit `9eda5cf8` is not applied. A future sync is best built as an optional layer that replicates the same path/value documents, *after* the local write has succeeded. It must never be a replacement engine that makes the local data invisible when switched.
+- **Sync** (round 15: the core is built, not yet switched on; spec `docs/specs/SYNC.md`, CLAUDE.md I40): an optional layer behind the Storage facade, as planned here. It never changes these paths or values. Its own keys, all additive and per device:
+
+  | Key | Content |
+  |---|---|
+  | `sync/state` | `{ deviceId, lastSeq, outSeq, clock, joined, held?, blockedAt? }` |
+  | `sync/idx/<path>` | `{ itemKey: [hash \| null, clock] }` (null = deleted; kept so nothing comes back) |
+  | `sync/out/<n>` | `{ changes: [{ p, k, c, b, v? , d? }] }` not yet confirmed by the relay |
+  | `sync/held` | A held batch (many deletes) waiting for the owner |
+  | `sync/kept` | Kept copies: versions replaced by another device's newer change |
+  | localStorage `nomie-sync-dirty` | Paths written but not yet checked |
+
+  `sync/…` is never in a backup or snapshot, and a restore never writes it. The old CouchDB and Nomie Server engines stay hidden and untouched.
+- **The old engines:** the CouchDB engine (`engines/pouchdb/`) and the Nomie Server engine (`engines/nomie-server/`) are still in the code, isolated.
