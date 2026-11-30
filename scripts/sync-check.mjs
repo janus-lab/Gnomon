@@ -1,0 +1,307 @@
+#!/usr/bin/env node
+/**
+ * Sync between two devices, end to end (docs/specs/SYNC.md §18), in desktop Chromium:
+ *   node scripts/sync-check.mjs <distDir> [--out dir]   (screenshots of the Sync screen, light + dark)
+ *
+ * A local home-server relay (relay/node/server.mjs) serves the app and the relay on one
+ * http://127.0.0.1 address (a secure context, so WebCrypto works). Two browser contexts are two
+ * devices with their own storage: "phone" and "desktop". Through the real Sync screen:
+ *   sync off = no request to a relay; set up; pairing code; join with existing data on both;
+ *   an entry on one appears on the other (live); the other hidden: nothing sent or fetched,
+ *   catches up when shown; both offline, both log, both online: merged; a delete never comes
+ *   back; turn off = no more requests.
+ * Every check reads what was stored (window.NStorage, the Storage facade). Exit 1 on any failure.
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { chromium } from 'playwright'
+import { startRelay } from '../relay/node/server.mjs'
+
+const outArg = process.argv.indexOf('--out')
+const OUT = outArg > -1 ? process.argv[outArg + 1] : undefined
+if (OUT) fs.mkdirSync(OUT, { recursive: true })
+const dist = path.resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'dist')
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomie-sync-check-'))
+const relay = await startRelay({ data: dataDir, port: 0, host: '127.0.0.1', web: dist, quiet: true })
+const origin = relay.url
+
+const prefs = { storageType: 'local', onboarded: true, alwaysLocate: false, theme: 'light', startPage: 'track', language: 'en-us', hideBackupMessage: true, backupDays: -1, backupNoticeDiscarded: true, weekStarts: 'monday', use24hour: true }
+const results = []
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail })
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`)
+}
+
+const browser = await chromium.launch()
+
+const device = async (label, theme = 'light', mobile = true) => {
+  const context = await browser.newContext({
+    serviceWorkers: 'block',
+    timezoneId: 'Europe/Athens',
+    ...(mobile ? { viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 820 } }),
+  })
+  await context.addInitScript((p) => {
+    if (!localStorage.getItem('data/localDB/preferences')) localStorage.setItem('data/localDB/preferences', JSON.stringify({ state: p }))
+    const w = window
+    w.__vis = 'visible'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => w.__vis })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => w.__vis === 'hidden' })
+  }, { ...prefs, theme })
+  const page = await context.newPage()
+  const errors = []
+  const relayCalls = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('request', (r) => {
+    const u = new URL(r.url())
+    if (u.pathname.startsWith('/v1/')) relayCalls.push({ t: Date.now(), method: r.method(), path: u.pathname })
+  })
+  page.on('websocket', (ws) => relayCalls.push({ t: Date.now(), method: 'WS', path: new URL(ws.url()).pathname }))
+  const d = {
+    label,
+    mobile,
+    page,
+    /** A tap on the phone, a click on the desktop */
+    async press(locator) {
+      if (mobile) await locator.tap()
+      else await locator.click()
+    },
+    context,
+    errors,
+    relayCalls,
+    async boot() {
+      await page.waitForFunction(() => document.querySelectorAll('.delete-on-app').length === 0, null, { timeout: 90000 })
+      await page.waitForSelector('#textarea-capture-note', { timeout: 90000 })
+      await page.waitForTimeout(1200)
+      for (let i = 0; i < 3 && (await page.locator('#accept-award-button').count()); i++) {
+        await page.locator('#accept-award-button').first().click().catch(() => undefined)
+        await page.waitForTimeout(600)
+      }
+    },
+    async open() {
+      await page.goto(origin)
+      await d.boot()
+    },
+    async note(text, reload = true) {
+      if (reload) {
+        await page.goto(origin)
+        await d.boot()
+      }
+      await page.locator('#textarea-capture-note').fill(text)
+      await page.waitForTimeout(300)
+      await d.press(page.locator('#note-capture button', { hasText: /^\s*Save\s*$/ }).first())
+      await page.waitForTimeout(800)
+    },
+    /** Every stored log (books), from storage */
+    async logs() {
+      return page.evaluate(async () => {
+        const out = []
+        for (const p of (await window.NStorage.list()).filter((p) => p.includes('/books/') && !p.endsWith('_last') && !p.startsWith('sync/'))) {
+          const v = await window.NStorage.get(p)
+          if (v && !Array.isArray(v)) throw new Error(`${p} is not a list: ${JSON.stringify(v).slice(0, 300)}`)
+          out.push(...(v || []))
+        }
+        return out
+      })
+    },
+    async notes() {
+      return (await d.logs()).map((l) => l.note)
+    },
+    async get(p) {
+      return page.evaluate((p) => window.NStorage.get(p), p)
+    },
+    async visible(on) {
+      await page.evaluate((on) => {
+        window.__vis = on ? 'visible' : 'hidden'
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, on)
+    },
+    async openSync() {
+      await page.goto(`${origin}/settings`)
+      await page.waitForSelector('#settings-sync', { timeout: 30000 })
+      await page.waitForTimeout(1200)
+      for (let i = 0; i < 3; i++) {
+        await d.press(page.locator('#settings-sync'))
+        try {
+          await page.waitForSelector('[data-sync-view]:not([data-sync-view="loading"])', { timeout: 6000 })
+          return
+        } catch (e) {
+          if (i === 2) throw e
+        }
+      }
+    },
+    async view() {
+      return page.locator('[data-sync-view]').getAttribute('data-sync-view')
+    },
+    async shot(name) {
+      if (OUT) await page.screenshot({ path: path.join(OUT, `${label}-${name}.png`) })
+    },
+    async waitFor(fn, ms = 8000) {
+      const until = Date.now() + ms
+      while (Date.now() < until) {
+        if (await fn()) return true
+        await page.waitForTimeout(250)
+      }
+      return false
+    },
+  }
+  return d
+}
+
+const clickText = async (dev, text) => dev.press(dev.page.locator('[data-sync-view]').getByText(text, { exact: true }).first())
+
+try {
+  const phone = await device('phone')
+  const desktop = await device('desktop', 'dark', false)
+
+  // ---- Sync off: nothing at all
+  await phone.open()
+  await phone.page.evaluate(async () => {
+    await window.NStorage.put('trackers.json', { coffee: { id: 't-coffee', tag: 'coffee', label: 'Coffee', type: 'tick', one_tap: true, color: '#a0522d', emoji: '☕' } })
+  })
+  await phone.note('first on the phone, before sync')
+  await desktop.open()
+  await desktop.note('on the desktop before joining')
+  await phone.page.waitForTimeout(3000)
+  check('sync off: no request to a relay from either device', phone.relayCalls.length === 0 && desktop.relayCalls.length === 0, `${phone.relayCalls.length + desktop.relayCalls.length} calls`)
+  check('sync off: the engine is not loaded', !(await phone.page.evaluate(() => [...document.scripts].some((s) => /sync-runner|sync-device/.test(s.src)) || performance.getEntriesByType('resource').some((r) => /sync-(runner|device|screen)/.test(r.name)))))
+
+  // ---- Set up on the phone
+  await phone.openSync()
+  check('Sync screen opens in the off state', (await phone.view()) === 'off')
+  await phone.shot('off')
+  await clickText(phone, 'Set up on this device')
+  await phone.page.locator('input[placeholder^="https://nomie-sync"]').fill(origin)
+  await phone.shot('setup')
+  await phone.press(phone.page.locator('[data-sync-view] button', { hasText: 'Set up sync' }))
+  const setUp = await phone.waitFor(async () => (await phone.view()) === 'on', 20000)
+  check('set up: the Sync screen shows sync on', setUp, phone.errors.join(' | ') || (await phone.page.locator('[data-sync-error]').textContent().catch(() => '')))
+  const upToDate = await phone.waitFor(async () => /Up to date/.test(await phone.page.locator('[data-sync-view]').innerText()), 15000)
+  check('set up: everything uploaded ("Up to date")', upToDate)
+  const config = await phone.get('sync/config')
+  check('set up: the secret is stored under sync/ (never in backups)', !!config?.secret && config.relayUrl === origin)
+  await phone.shot('on')
+  await clickText(phone, 'Add a device')
+  await phone.page.waitForSelector('[data-sync-code]', { timeout: 10000 })
+  const code = (await phone.page.locator('[data-sync-code]').innerText()).trim()
+  check('add a device: a pairing code and a QR code', /^[0-9A-Z]{5}(-[0-9A-Z]{5}){3}-[0-9A-Z]{6}$/.test(code) && (await phone.page.locator('[data-sync-qr] svg').count()) === 1, code)
+  await phone.shot('pair')
+  // The relay holds only ciphertext
+  const stored = fs.readdirSync(dataDir).flatMap((g) => fs.readdirSync(path.join(dataDir, g)).map((f) => fs.readFileSync(path.join(dataDir, g, f), 'utf8'))).join('\n')
+  check('the relay stores nothing readable', stored.length > 0 && !/first on the phone|coffee|Coffee/.test(stored))
+
+  // ---- Join on the desktop, which has data of its own
+  await desktop.openSync()
+  await clickText(desktop, 'Join with a code')
+  await desktop.page.locator('input[placeholder^="https://nomie-sync"]').fill(origin)
+  await desktop.page.locator('input[placeholder^="ABCDE"]').fill(code.toLowerCase())
+  await desktop.shot('join')
+  await desktop.page.locator('[data-sync-view] button', { hasText: /^\s*Join\s*$/ }).click()
+  const joined = await desktop.waitFor(async () => (await desktop.view()) === 'on', 20000)
+  check('join: the Sync screen shows sync on', joined, desktop.errors.join(' | ') || (await desktop.page.locator('[data-sync-error]').textContent().catch(() => '')))
+  await desktop.page.waitForTimeout(1500)
+  await desktop.shot('on')
+  const dNotes = await desktop.notes()
+  check("join: the phone's entry and tracker arrived", dNotes.includes('first on the phone, before sync') && !!(await desktop.get('trackers.json'))?.coffee, dNotes.join(' | '))
+  check("join: the desktop's own entry is kept", dNotes.includes('on the desktop before joining'))
+  // The phone gets the desktop's own data
+  await phone.page.goto(origin)
+  await phone.boot()
+  const gotOwn = await phone.waitFor(async () => (await phone.notes()).includes('on the desktop before joining'), 10000)
+  check("join: the desktop's own entry reaches the phone", gotOwn)
+  const devices = await (async () => {
+    await phone.openSync()
+    await phone.page.waitForTimeout(800)
+    return phone.page.locator('[data-sync-view]').innerText()
+  })()
+  check('the phone lists the desktop by name, with when it was last seen', /Chrome on Linux\s*\n\s*Last seen/.test(devices) && /\(this device\)/.test(devices), devices.split('\n').filter((l) => /this device|Last seen|on Linux/.test(l)).join(' / '))
+
+  // ---- Live: an entry on the phone appears on the desktop while both are on screen
+  await desktop.page.goto(origin)
+  await desktop.boot()
+  await phone.note('live from the phone')
+  const t0 = Date.now()
+  const live = await desktop.waitFor(async () => (await desktop.notes()).includes('live from the phone'), 8000)
+  check('an entry on the phone appears on the desktop (on screen)', live, `${Date.now() - t0} ms after the save`)
+
+  // ---- The desktop hidden: nothing sent or fetched; catches up when shown
+  await desktop.visible(false)
+  await desktop.page.waitForTimeout(1500)
+  const before = desktop.relayCalls.length
+  await phone.note('while the desktop was hidden')
+  await desktop.page.waitForTimeout(4000)
+  const hiddenCalls = desktop.relayCalls.length - before
+  check('hidden: no request to the relay at all', hiddenCalls === 0, `${hiddenCalls} calls`)
+  check('hidden: the entry has not arrived yet', !(await desktop.notes()).includes('while the desktop was hidden'))
+  await desktop.visible(true)
+  const caught = await desktop.waitFor(async () => (await desktop.notes()).includes('while the desktop was hidden'), 8000)
+  check('shown again: it catches up', caught)
+
+  // ---- Both offline, both log, both online: merged
+  await phone.page.goto(origin)
+  await phone.boot()
+  await desktop.page.goto(origin)
+  await desktop.boot()
+  await phone.context.setOffline(true)
+  await desktop.context.setOffline(true)
+  await phone.note('offline on the phone', false)
+  await desktop.note('offline on the desktop', false)
+  await phone.page.waitForTimeout(1000)
+  await phone.context.setOffline(false)
+  await desktop.context.setOffline(false)
+  await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await desktop.page.evaluate(() => window.dispatchEvent(new Event('online')))
+  const merged =
+    (await phone.waitFor(async () => (await phone.notes()).includes('offline on the desktop'), 15000)) &&
+    (await desktop.waitFor(async () => (await desktop.notes()).includes('offline on the phone'), 15000))
+  check('both offline, both log, both back online: both have both', merged)
+
+  // ---- A delete never comes back
+  const victim = (await phone.logs()).find((l) => l.note === 'live from the phone')
+  await phone.page.evaluate(async (id) => {
+    for (const p of (await window.NStorage.list()).filter((p) => p.includes('/books/') && !p.endsWith('_last') && !p.startsWith('sync/'))) {
+      const book = (await window.NStorage.get(p)) || []
+      if (book.some((l) => l._id === id)) await window.NStorage.put(p, book.filter((l) => l._id !== id))
+    }
+  }, victim?._id)
+  const gone = await desktop.waitFor(async () => !(await desktop.notes()).includes('live from the phone'), 10000)
+  check('a delete on the phone removes it on the desktop', gone)
+  await desktop.page.reload()
+  await desktop.boot()
+  await phone.page.reload()
+  await phone.boot()
+  await phone.page.waitForTimeout(3000)
+  check('...and it never comes back', !(await phone.notes()).includes('live from the phone') && !(await desktop.notes()).includes('live from the phone'))
+
+  // ---- Everyone has the same entries
+  const a = (await phone.logs()).map((l) => l._id).sort()
+  const b = (await desktop.logs()).map((l) => l._id).sort()
+  check('both devices hold exactly the same entries', JSON.stringify(a) === JSON.stringify(b), `${a.length} vs ${b.length}`)
+
+  // ---- Turn off on the desktop: no more requests
+  await desktop.openSync()
+  desktop.page.once('dialog', (d) => d.accept())
+  await clickText(desktop, 'Turn off on this device')
+  const confirm = desktop.page.getByText('Turn off', { exact: true }).last()
+  await confirm.waitFor({ timeout: 5000 })
+  await desktop.shot('turn-off-confirm')
+  await desktop.press(confirm)
+  const off = await desktop.waitFor(async () => (await desktop.view()) === 'off', 8000)
+  check('turn off: the Sync screen is off; data stays', off && (await desktop.notes()).includes('offline on the phone'))
+  const afterOff = desktop.relayCalls.length
+  await phone.note('after the desktop turned off')
+  await desktop.page.waitForTimeout(4000)
+  check('turn off: no more requests from that device', desktop.relayCalls.length === afterOff, `${desktop.relayCalls.length - afterOff} calls`)
+  check('turned off: sync bookkeeping removed, kept copies kept', !(await desktop.get('sync/config')) && !(await desktop.get('sync/state')))
+
+  check('no page errors', phone.errors.length === 0 && desktop.errors.length === 0, [...phone.errors, ...desktop.errors].slice(0, 3).join(' | '))
+} catch (e) {
+  check('the check ran to the end', false, e.message.split('\n')[0])
+} finally {
+  await browser.close()
+  await relay.close()
+  fs.rmSync(dataDir, { recursive: true, force: true })
+}
+const failed = results.filter((r) => !r.ok).length
+console.log(`${results.length - failed}/${results.length} checks passed`)
+process.exit(failed ? 1 : 0)

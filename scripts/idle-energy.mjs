@@ -21,6 +21,9 @@
  * the same counts over --hidden seconds. Chromium's own throttling of hidden pages is not
  * reproduced: this measures what the app itself asks for.
  *
+ * --sync: sync turned on first (a local home-server relay, set up through the Sync screen). Hidden
+ *   must then also mean no request to the relay and no live-connection traffic (SYNC.md §12).
+ *
  * --check: exit 1 when the app wakes up at all while hidden, shows an endless animation on
  * any screen, or sends any request off the device (the rules of CLAUDE.md I35; the
  * scenarios use no map, AI or installed plugin, which are allowed to use the network). Without it the exit code is always 0.
@@ -30,6 +33,7 @@ import { chromium } from 'playwright'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
+import os from 'node:os'
 
 const args = process.argv.slice(2)
 const dist = path.resolve(args[0] && !args[0].startsWith('--') ? args[0] : 'dist')
@@ -38,6 +42,7 @@ const SCENARIO = arg('scenario', 'quiet')
 const IDLE_S = Number(arg('idle', 20))
 const HIDDEN_S = Number(arg('hidden', 60))
 const CHECK = args.includes('--check')
+const SYNC = args.includes('--sync')
 const only = arg('only', '') ? arg('only', '').split(',') : null
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }
@@ -172,6 +177,33 @@ await boot()
 await page.reload()
 await boot()
 
+// --sync: turn sync on through the Sync screen, with a local relay
+let syncRelay = null
+const relayTraffic = []
+if (SYNC) {
+  const { startRelay } = await import('../relay/node/server.mjs')
+  syncRelay = await startRelay({ data: fs.mkdtempSync(path.join(os.tmpdir(), 'nomie-energy-relay-')), port: 0, host: '127.0.0.1', quiet: true })
+  page.on('request', (r) => r.url().startsWith(syncRelay.url) && relayTraffic.push({ t: Date.now(), what: `${r.method()} ${new URL(r.url()).pathname}` }))
+  page.on('websocket', (ws) => {
+    relayTraffic.push({ t: Date.now(), what: 'WS open' })
+    ws.on('framesent', () => relayTraffic.push({ t: Date.now(), what: 'WS sent' }))
+    ws.on('framereceived', () => relayTraffic.push({ t: Date.now(), what: 'WS received' }))
+  })
+  await page.goto(`${origin}/settings`)
+  await page.waitForSelector('#settings-sync', { timeout: 60000 })
+  await page.waitForTimeout(1200)
+  await page.locator('#settings-sync').tap()
+  await page.locator('[data-sync-view="off"]').waitFor({ timeout: 15000 })
+  await page.locator('[data-sync-view]').getByText('Set up on this device', { exact: true }).tap()
+  await page.locator('input[placeholder^="https://nomie-sync"]').fill(syncRelay.url)
+  await page.locator('[data-sync-view] button', { hasText: 'Set up sync' }).tap()
+  await page.locator('[data-sync-view="on"]').waitFor({ timeout: 30000 })
+  await page.waitForFunction(() => /Up to date/.test(document.querySelector('[data-sync-view]')?.textContent || ''), null, { timeout: 30000 })
+  console.error('sync: on (local relay)')
+  await page.goto(origin)
+  await boot()
+}
+
 const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]))
 const endless = () =>
   page.evaluate(() =>
@@ -244,7 +276,10 @@ await page.evaluate(() => {
   document.dispatchEvent(new Event('visibilitychange'))
 })
 await page.waitForTimeout(500)
+const hiddenFrom = Date.now()
 report.hidden = await window_(HIDDEN_S)
+const hiddenTo = Date.now()
+if (SYNC) report.hidden.relayTraffic = relayTraffic.filter((x) => x.t >= hiddenFrom && x.t <= hiddenTo).map((x) => x.what)
 // Coming back (screen on): what the app does in the first 5 s
 await page.evaluate(() => {
   window.__wk.by = {}
@@ -264,15 +299,21 @@ report.resume = {
   callbacks: await page.evaluate(() => ((window.__wk.on = false), window.__wk.by)),
 }
 report.externalRequests = [...new Set(external)]
+if (SYNC) {
+  report.resume.relayTraffic = relayTraffic.filter((x) => x.t > hiddenTo).map((x) => x.what)
+  console.error(`sync: hidden ${report.hidden.relayTraffic.length} relay messages; on resume: ${[...new Set(report.resume.relayTraffic)].join(', ')}`)
+}
 console.error(`resume: ${report.resume.scriptMs} script ms in 5 s; external hosts: ${report.externalRequests.join(', ') || 'none'}`)
 console.error(`hidden: ${report.hidden.wakeupsPerMin} wakeups/min, ${report.hidden.scriptMsPerMin} script ms/min`)
 const problems = []
 if (report.hidden.wakeupsPerMin > 0) problems.push(`hidden: ${report.hidden.wakeupsPerMin} wakeups/min (${Object.keys(report.hidden.sources).join('; ')})`)
+if (SYNC && report.hidden.relayTraffic.length) problems.push(`hidden: relay traffic ${report.hidden.relayTraffic.join(', ')}`)
 if (report.externalRequests.length) problems.push(`requests that leave the device: ${report.externalRequests.join(', ')}`)
 for (const [s, r] of Object.entries(report.screens)) if (r.endlessAnimations.length) problems.push(`${s}: endless animations: ${r.endlessAnimations.join('; ')}`)
 report.problems = problems
 console.log(JSON.stringify(report, null, 1))
 for (const p of problems) console.error(`PROBLEM ${p}`)
 await browser.close()
+if (syncRelay) await syncRelay.close()
 server.close()
 if (CHECK && problems.length) process.exit(1)
