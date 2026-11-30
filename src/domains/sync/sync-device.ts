@@ -20,7 +20,7 @@
  */
 import { HybridClock, compareClocks, type ClockValue } from './sync-clock'
 import { itemHash, jsonCopy } from './sync-hash'
-import { applyToFile, isStructuralKey, splitFile } from './sync-items'
+import { ORDER, applyToFile, isStructuralKey, splitFile } from './sync-items'
 import { deleteGroupOf, isBookSyncPath, isSyncedPath, syncKind } from './sync-paths'
 
 export const SYNC_FORMAT = 1
@@ -189,7 +189,29 @@ export class SyncDevice {
 
   private async saveState() {
     this.state.clock = this.clock.current()
+    await this.syncOutSeq()
     await this.io.meta.put(STATE, this.state)
+  }
+
+  /**
+   * The outbox number never goes back: if storage already holds a higher one (another engine on
+   * the same storage got further), take it. A reused number is a reused batch id, which the
+   * relay ignores as already stored.
+   */
+  private async syncOutSeq() {
+    const stored: SyncState | null = await this.io.meta.get(STATE)
+    if (stored && stored.deviceId === this.state.deviceId && typeof stored.outSeq === 'number' && stored.outSeq > this.state.outSeq)
+      this.state.outSeq = stored.outSeq
+  }
+
+  /** A clock for a new local version: always later than the version it replaces */
+  private tickAfter(prev: ClockValue | null | undefined): ClockValue {
+    let c = this.clock.tick(this.now())
+    if (prev && compareClocks(c, prev) <= 0) {
+      this.clock.observe(prev, this.now())
+      c = this.clock.tick(this.now())
+    }
+    return c
   }
 
   /**
@@ -290,13 +312,13 @@ export class SyncDevice {
       const h = itemHash(item)
       const e = idx[k]
       if (e && e[0] === h) continue
-      const c = this.clock.tick(this.now())
+      const c = this.tickAfter(e ? e[1] : null)
       changes.push({ p: path, k, c, b: e ? e[1] : null, v: jsonCopy(item) })
       idx[k] = [h, c]
     }
     for (const k of Object.keys(idx)) {
       if (idx[k][0] === null || items.has(k) || isStructuralKey(k)) continue
-      const c = this.clock.tick(this.now())
+      const c = this.tickAfter(idx[k][1])
       changes.push({ p: path, k, c, b: idx[k][1], d: 1 })
       idx[k] = [null, c]
     }
@@ -330,6 +352,7 @@ export class SyncDevice {
     if (cur.length || !changes.length) entries.push(cur)
     for (const entry of entries) {
       // The number is reserved (state saved) before the entry is written: a crash leaves a gap, never two entries with one number
+      await this.syncOutSeq()
       this.state.outSeq++
       const n = this.state.outSeq
       await this.saveState()
@@ -479,6 +502,12 @@ export class SyncDevice {
         blocked = { seq: b.seq, version: d.v }
         break
       }
+      // A file this app doesn't know: only a newer Nomie sends one. Skipping it would lose those
+      // changes here for good, so stop as for a newer format (nothing after it is applied)
+      if (d && d.dev !== this.state.deviceId && Array.isArray(d.changes) && d.changes.some((c: any) => c && typeof c.p === 'string' && !syncKind(c.p))) {
+        blocked = { seq: b.seq, version: typeof d.v === 'number' ? d.v : SYNC_FORMAT }
+        break
+      }
       toSeq = b.seq
       if (!d || d.dev === this.state.deviceId || !Array.isArray(d.changes)) continue
       if (typeof d.dev === 'string' && d.dev) {
@@ -524,6 +553,9 @@ export class SyncDevice {
    * Returns the groups over the limit, or null.
    */
   private async countDeletes(changes: Array<Change>): Promise<{ [group: string]: number } | null> {
+    // A joining device: the group's deletes only remove what the group itself sent earlier in
+    // this join (its own data isn't indexed yet), so nothing is held: a held join would never finish
+    if (!this.state.joined) return null
     const byPath = this.newestByPath(changes)
     const putLogIds = new Set<string>()
     for (const [p, m] of byPath) if (isBookSyncPath(p)) for (const [k, c] of m) if (!c.d) putLogIds.add(k)
@@ -572,6 +604,9 @@ export class SyncDevice {
       for (const p of byPath.keys()) if (dirty.has(p) || this.scheduled.has(p)) await this.detect(p)
     }
     for (const c of changes) this.clock.observe(c.c, this.now())
+    // The clock is stored before anything is applied: after a crash, a local edit of an applied
+    // item still gets a later clock than the applied one
+    await this.saveState()
     const summary: ApplySummary = { paths: [] }
     for (const [p, m] of byPath) await this.applyPath(p, m, summary)
     await this.saveState()
@@ -607,7 +642,7 @@ export class SyncDevice {
       if (e && compareClocks(c.c, e[1]) <= 0) continue
       const cur = before.get(k)
       if (this.detecting && hashOf(cur) !== (e ? e[0] : null)) continue
-      if (cur !== undefined && !isStructuralKey(k)) {
+      if (cur !== undefined && k !== ORDER) {
         const sawOurs = !!e && c.b === e[1]
         if (!sawOurs && itemHash(cur) !== (c.d ? null : itemHash(c.v))) {
           kept.push({ path, key: k, value: jsonCopy(cur), at: this.now(), replacedBy: c.c, ...(c.d ? { deleted: true } : {}) })
