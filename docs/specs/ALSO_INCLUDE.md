@@ -1,6 +1,6 @@
-# Also Include 2: formulas, chaining, quick amounts and food
+# Also Include 2: formulas, chaining and quick amounts
 
-Status: **DRAFT, awaiting the owner's approval.** No code until approved.
+Status: **APPROVED 2026-11-30** (one round, Preview 20). The food form was dropped in favour of the amount sheet in §5.
 Branch: `feature/also-include` from `personal/main` (Preview 19).
 
 ## 1. Why
@@ -17,7 +17,7 @@ It runs out in three places, and each is a limit of Also Include itself, not of 
 2. **Includes don't chain.** `#egg(2)` inside a Breakfast tracker stays text, so the eggs' nutrients are not counted.
 3. **Writing includes is fiddly.** Tags are typed by hand, a typo silently tracks a new tag, there's no preview, and the tip's example (`#alcohol({value}*0.5)`) is unexplained and its wording is garbled.
 
-So the upgrade goes into Also Include, where it helps every tracker. Food is a small form on top that writes an ordinary include. There is no new section and no parallel system: a food is a normal tracker, and its logs are normal notes.
+So the upgrade goes into Also Include, where it helps every tracker. Making a food is just using the improved Also Include box (§5). There is no new section and no parallel system: a food is a normal tracker, and its logs are normal notes.
 
 ## 2. Code as it is (verified 2026-11-30)
 
@@ -66,7 +66,7 @@ The text inside a tag's brackets, for example `#protein({value}*0.027)`:
 | `{#tag.last}` | the last value recorded for `#tag` (any day) |
 | `{#tag.today}` | today's total for `#tag`, by its own maths (sum or average), *before* this entry |
 
-- **References:** `.last` and `.today` are the starting set. More (`.week`, a person's or a context's count) only if a real use comes up.
+- **References:** `.last` and `.today` are the set (owner, 2026-11-30). More (`.week`, a person's or a context's count) only if a real use comes up.
 - **Missing values:** if a referenced value doesn't exist (never tracked), or the result isn't a number (division by 0), that one tag is **left out of the note** and the preview warns. A wrong number is never written.
 - **Outside formulas,** text is copied as it is, as today (`@people`, `+context`, `^pointers`, words).
 
@@ -114,7 +114,12 @@ The tracker being tapped is never merged into its nutrients (`#breakfast` stays 
 ## 5. Editor: Also Include box
 
 - **Quick buttons under the box:**
-  - **+ Tracker:** pick a tracker, inserts `#tag()` with the cursor inside.
+  - **+ Tracker:** pick a tracker (those already used in any tracker's Also Include come first, so a food's nutrients are at the top). A small sheet then asks for the amount:
+    - **Always** (e.g. 6 → `#protein(6)`);
+    - **Per 1 of this** (6 → `#protein({value}*6)`);
+    - **Per 100 of this** (2.7 → `#protein({value}/100*2.7)`);
+    - **No value** (→ `#protein`).
+    The per-1 and per-100 choices are offered only when this tracker has a value (not a plain tick without a default).
   - **{value}:** inserts this tracker's value.
   - **Another value:** pick a tracker, then Last or Today; inserts `{#tag.last}` or `{#tag.today}`.
   - **@ Person** and **+ Context:** Nomie's existing pickers.
@@ -136,22 +141,14 @@ The tracker being tapped is never merged into its nutrients (`#breakfast` stays 
 
 This isn't food-specific: any value tracker can use it.
 
-## 7. Food option (tracker editor)
+## 7. Food (no separate form)
 
-A **Food** section on tick and value trackers, off by default:
+A food is an ordinary tracker whose Also Include is written with §5:
+- per item: a tick (value 1) or a count, nutrients per 1;
+- per 100 g: a value tracker in grams, nutrients per 100;
+- quick amounts for portions (§6).
 
-- **Basis:** **Per item** (a tick, or a count value) or **Per 100 g** (a value tracker in grams; the editor sets the unit).
-- **Nutrients:** one row per nutrient tracker with an amount.
-  - The first food asks which trackers are nutrients (for you: protein, calories, fat, carbs).
-  - Later foods offer the same set. It is remembered as the trackers used in other foods; nothing new is stored.
-- **What it writes:** the form only *writes the Also Include*:
-  - per item: `#protein({value}*6)`;
-  - per 100 g: `#protein({value}/100*2.7)`.
-  Opening the editor again reads that back into the form. If the include was edited by hand into something the form can't show, the section says "Edited by hand, see Also Include" instead of guessing.
-- **Quick amounts:** the Food section links to §6 (for example "My bowl = 180 g").
-- **Meals:** "Breakfast" is just a tracker whose include lists foods. The Food section of a meal shows the total per serving, read from the preview.
-- **"Turn into food"** on an existing food tracker reads its fixed include (`#protein(6) #calories(78)`) into the form as per item. That is your eggs, with nothing retyped.
-- **Unknown foods:** "eat…" stays a Combo tracker, unchanged.
+A meal is a tracker whose include lists foods; the preview shows its totals. "Make it per egg" (§4.3) converts existing fixed foods. "eat…" stays a Combo tracker, unchanged. A separate food form was considered and dropped (owner, 2026-11-30): it would duplicate the include box, add a second way to edit the same thing, and need a formula-to-form reader.
 
 ## 8. Sync and older versions
 
@@ -176,7 +173,7 @@ A **Food** section on tick and value trackers, off by default:
 - **Browser check (`include-check.mjs`):**
   - the editor buttons, the preview and its problems;
   - Make it per egg;
-  - the Food form both ways (write and read back);
+  - the amount sheet (always / per 1 / per 100);
   - quick amounts and the last amount;
   - light and dark, with insets.
 - **Speed:** tap → Saved and start-up compared with Preview 19, in alternating order; it must not get slower. Energy hidden: 0 wake-ups.
@@ -189,7 +186,8 @@ A **Food** section on tick and value trackers, off by default:
 - Changing old notes.
 - References beyond `.last`/`.today`.
 
-## 11. Open points for the owner
+## 11. Decisions
 
-1. Are `.last` and `.today` the right starting references?
-2. One round (Preview 20, everything above) or two (Preview 20: engine, editor and quick amounts; Preview 21: Food form)?
+- References: `.last` and `.today` only.
+- One round, Preview 20.
+- No food form; the amount sheet instead.
