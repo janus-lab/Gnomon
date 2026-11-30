@@ -109,13 +109,14 @@ export class TrackableUsage {
    * @param {boolean} [noScoring=false] - boolean = false
    * @returns A new TrackableUsage object
    */
-  groupBy(name: CalendarMapOptionsType, format: string, noScoring: boolean = false): TrackableUsage {
+  /** Group values by a dayjs format string, or by a function that returns each date's group key */
+  groupBy(name: CalendarMapOptionsType, format: string | ((date: Dayjs) => string), noScoring: boolean = false): TrackableUsage {
     const groupedBy = name
     let map: any = {}
 
     for (let d = 0; d < this.dates.length; d++) {
       let date = this.dates[d]
-      let key: string = dayjs(date).format(format)
+      let key: string = typeof format === 'function' ? format(dayjs(date)) : dayjs(date).format(format)
       map[key] = map[key] || {
         key: key,
         values: [],

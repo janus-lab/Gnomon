@@ -109,7 +109,9 @@ export class GoalClass {
       usage = trackableUsage.groupBy('month', 'YYYY-MM')
     }
     if (this.duration === 'week' && trackableUsage) {
-      usage = trackableUsage.groupBy('week', 'YYYY-MM-w')
+      // One group per week, keyed by its first day: 'YYYY-MM-w' split a week that crosses a
+      // month boundary in two (the same week start as getTimespanFromGoal)
+      usage = trackableUsage.groupBy('week', (d) => d.startOf('week').format('YYYY-MM-DD'))
       
     }
     if (this.duration === 'day' && trackableUsage) {
