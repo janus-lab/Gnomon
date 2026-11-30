@@ -335,3 +335,52 @@ Each round follows the usual workflow: branch, tests that fail on the old code, 
 - **Re-review of round 15 (each with a test that fails on the round-15 engine):** a save landing while an incoming change was applied to the same file could be overwritten without a kept copy (R1); a crash right after an applied write made the next start send the applied value again with a new clock, beating a newer edit (R2), and lost the replaced version (R3); a write in flight when a check finished could be marked clean (R4); a delete left a duplicated id's second copy, which came back (R5). An engine being replaced now finishes before the next opens (R6). New key: `sync/applying` (the journal of an apply in progress).
 - **The independent review's further findings (Preview 17; `sync-review.spec.ts`, all fail on the round-15 engine):** a join whose history held a mass delete never finished (a joining device no longer holds deletes); a crash after applying but before the clock was saved could make a later local edit lose (the clock is stored before applying, and a new local version is always later than the one it replaces); a batch naming a file this app doesn't sync was skipped for good (it now stops sync: "update Nomie"); a note moved to another day on another device reopened the task it finished (deletes are reported once per apply, without moves); Plan's and Workouts' other settings (`@rest`) now get kept copies; "Delete here too" makes an on-device snapshot first (§8).
 - **Known and accepted for now:** kept copies are capped at 1000 (the oldest go); a store write failing while a local edit lands in between can drop that edit from memory (KV/Array rollback); tabs and dashboards have no write queue; a device whose clock is far in the future pushes every clock forward; restoring an old backup brings back entries deleted elsewhere, as new changes (by design, §8).
+
+## 24. Round 18 (Preview 18): tabs, the rest of the data, and joining replaces
+
+What the owner saw on the first real run (phone set up, tablet with old template data joined, desktop fresh): the trackers and entries arrived within a second, but every tab layout was lost, and every tracker landed in the Main tab. The tablet's own template trackers reached the phone.
+
+**Causes (round 15 bugs):**
+- **The tabs never synced.** They are stored in `boards.json`; the sync list (and the appliers, and the Kept-copies labels) named `uniboards.json`, an old name nothing writes.
+- **Everything went into Main.** `UniboardStore` puts every tracker this device hasn't seen before into Main (localStorage `main-board-seen-trackers`), and a tracker that arrives by sync counts as new.
+- **A tab could be stripped on arrival.** The same pass removes tab entries whose tracker isn't known. A tab that arrives before its trackers would lose them, and that change would be sent back.
+- **Joining merged.** A joining device's own items went to the group (the group's version won where both had one).
+
+**What changes:**
+1. **Tabs sync:** `boards.json`, items by `id`, plus `@order`. That covers each tab's name, its trackers and their order, and the order of the tabs. Which tab is open, and the All, People and Context tab switches, stay per device (preferences). Two devices changing the same tab while both are offline: the newest change wins, and the other goes to Kept copies (owner, §24 Q4).
+2. **Trackers from another device are placed by that device.** A tracker that arrives by sync is marked seen on arrival, so it's never added to Main. A tracker created on this device still goes to Main, as before.
+3. **Tab entries are removed only for deleted trackers.** An entry is removed only when its tracker was seen here and is gone now. An entry whose tracker hasn't arrived yet stays (the Track screen already skips it).
+4. **More data syncs** (the owner: everything you set up, unless the risk isn't worth it):
+   - `chart-options.json`: chart settings per tracker (kv).
+   - `writing-prompts.json`: your writing prompts (array by `id`).
+   - `plugins/<id>/prefs.json`: plugin settings (kv); the installed plugins list already syncs.
+   - **Still per device:**
+     - Preferences: theme, font, start page, bottom tabs, PIN, AI keys (device settings, §22).
+     - Plugins' own data files (`plugins/<id>/<key>.json`): any shape, written by third-party code.
+     - Saved searches (search history in localStorage).
+     - Awards and goal-status caches (worked out from the data).
+     - Custom units: nothing in the app writes them.
+5. **Joining a group replaces this device's data** (the owner, §24 Q1: "Combine" makes no sense).
+   - **Warning first.** Before joining, the Sync screen counts what's here (trackers, people, entries, tabs, goals, dashboards, Plan and workout items). If there's anything, it shows: "This device already has … Joining replaces it with the data from your other devices. Nothing from this device is sent to them." The choices are **Back up and replace** and Cancel.
+   - **Backup.** On Android, an on-device snapshot (reason `pre-sync-join`) is taken; if it fails, nothing changes. On the web, the backup file is downloaded; if that fails, nothing changes.
+   - **Clearing.** Every synced file is emptied through its owning store (the same appliers as incoming changes). This happens before sync is switched on, so no delete is recorded or sent. `main-board-seen-trackers` is cleared too, so the group's tabs are taken as they are.
+   - **Join.** Nothing of this device's old data is left to scan.
+   - A device with no data (a fresh install) joins without a question.
+6. **Data that starts syncing in an update comes from the group's first device.**
+   - **Problem.** The phone, tablet and desktop each already have a `boards.json`, and whichever device updated first would win. The web version updates as soon as the relay is redeployed, so the desktop's Main-only layout would replace the phone's tabs.
+   - **Levels.** Each synced file has a level (1: round 15's files; 2: this round's). A device stores the level it has taken up (`sync/state.level`, absent = 1).
+   - **Who seeds.** The group's first device is the sender of batch 1 (fetched once from the relay). After the update it takes up level 2: it checks the new files and sends them, then a marker batch (`seeded: 2`).
+   - **The other devices wait.** Until a device receives that marker, it doesn't send the new files. Incoming changes to them replace its own (its version goes to Kept copies). The Sync screen says: "Tabs and settings will come from Phone once it has this update."
+   - **When the marker arrives.** The device's own items of those files that the group doesn't have are removed (to Kept copies), and it takes up level 2. That's replace semantics again, so the tablet's old template tabs never reach the phone.
+   - **If the first device is gone.** "Use this device's tabs and settings" on any waiting device seeds from it instead (after a confirmation).
+   - **New groups and late joiners.** A group created on Preview 18 starts at level 2. A device joining later takes the group's level.
+   - **Older devices.** A Preview 17 device stops with "update Nomie" as soon as it sees a level-2 file (§23).
+   - The same mechanism carries anything added to sync later.
+
+**New storage:** `sync/state.level`, `sync/state.firstDev`; batch field `seeded`. Nothing in users' files changes.
+
+**The owner's steps after updating:**
+1. Update the phone first and open it once.
+2. On the tablet: Sync → Turn off on this device → Join with a code → Back up and replace.
+3. The desktop takes the phone's tabs by itself.
+4. Delete the tablet's leftover template trackers on the phone (§24 Q2 unanswered: deleting them by hand; the deletes reach every device).
