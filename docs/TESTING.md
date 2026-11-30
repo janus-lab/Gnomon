@@ -557,6 +557,28 @@ Needs a relay first: `docs/sync/CLOUDFLARE.md` (or `HOME_SERVER.md`). Install Pr
 | Y14 | Finish a Plan task by logging a note on the phone; on the tablet, change that note's day | The task stays done on both |
 | Y15 | Delete 25+ entries at once on one device | The other asks first (Delete here too / Keep them); Delete here too makes a snapshot first (Settings → Backup → On-device snapshots shows "pre-sync-delete") |
 
+## 20c. Round 18 checklist (6.8.0-android.18): tabs and settings sync; joining replaces
+
+**Order matters:**
+1. Install Preview 18 on the **phone first** and open it once with the network on. It sends its tabs and settings; the desktop (the web version is already updated) then takes them.
+2. On the tablet: install Preview 18 too.
+
+Until a device is updated, it stops with "update Nomie" once the phone has sent its tabs. Nothing is lost.
+
+| # | Check | Pass when |
+|---|---|---|
+| Z1 | Phone: open Preview 18, wait for "Up to date". Desktop: reload the web version, open the Track screen | The desktop shows exactly the phone's tabs: names, order, the trackers in each in the same order. Its old one-big-Main layout is gone (under Sync → Kept copies there) |
+| Z2 | Tablet (Preview 18): Sync → Turn off on this device → Join with a code (scan the phone's QR again) | It first says "This device already has … trackers, … entries, … tabs" with **Back up and replace** / Cancel |
+| Z3 | Cancel, then Join again → Back up and replace | Cancel changes nothing. Replace: Settings → Backup → On-device snapshots lists a "pre-sync-join" snapshot; the tablet then shows exactly the phone's trackers, tabs and entries; none of its old template trackers or tabs |
+| Z4 | Phone: check that nothing of the tablet's old data came back | No template tabs; the phone's tabs unchanged |
+| Z5 | Phone: delete the tablet's leftover template trackers (they arrived on 30 Nov, before this build) | Gone on all three devices, and out of every tab |
+| Z6 | Phone: make a tab (e.g. Food), add trackers, reorder the tabs | Within seconds it appears on the tablet and desktop, same place and order |
+| Z7 | Tablet: move a tracker from one tab to another | The phone shows the same |
+| Z8 | Phone: create a tracker in a tab | On the others it is in that tab, and in Main only if it is in Main on the phone |
+| Z9 | Change a tracker's chart (Analytics: bar/line, average) on the phone | The same on the tablet |
+| Z10 | A fresh install somewhere (or the desktop in a private window): Join | No question; everything arrives |
+| Z11 | Overnight with Nomie open, screen off | Battery as before (nothing runs while hidden) |
+
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 
 | | Preview 15 | Preview 16 |
@@ -570,3 +592,13 @@ Needs a relay first: `docs/sync/CLOUDFLARE.md` (or `HOME_SERVER.md`). Install Pr
 | On screen idle, sync on vs off | — | 8 vs 8 wake-ups/min (all from an existing 10 s app timer); the live connection's keep-alive is every 45 s |
 | An entry on one device to the other (on screen, local relay) | — | 0.26 s |
 | The same through the owner's Cloudflare relay (2026-11-30, desktop Chromium; `sync-check.mjs --relay <url>`: 24/24, conformance 11/11) | — | 0.52 s |
+
+**Round 18 (Preview 17 → 18; desktop Chromium, not phone numbers; measured, alternating order):**
+
+| | Preview 17 | Preview 18 |
+|---|---|---|
+| Start-up, 3 years of data, 4× throttle, boot ms (median of 3, two runs) | 1145, 1030 | 1057, 1050 (no difference) |
+| Tap → Saved (median ms, two runs) | 144, 158 | 150, 105 |
+| Energy, quiet, sync on: hidden | 0 wake-ups/min, 0 relay messages | 0 wake-ups/min, 0 relay messages |
+| A new tab on the phone on the desktop's Track screen | — (tabs didn't sync) | 0.76 s local relay, 1.0 s through the owner's Cloudflare relay |
+| `sync-check.mjs` | 24/24 | 39/39 on the APK's files (local relay); 38/38 through Cloudflare (the relay-disk check runs only locally); conformance 11/11 |
