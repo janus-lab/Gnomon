@@ -1,0 +1,593 @@
+/**
+ * One device's sync engine (docs/specs/SYNC.md §5–§8).
+ *
+ * Everything it touches is passed in (SyncIO, RelayConnector), so the same code runs in the
+ * app and in the two-device simulation (sync-simulation.spec.ts).
+ *
+ * - Local changes: after a synced path is written, `detect` splits the stored file into items,
+ *   compares their hashes with the path's index (`sync/idx/<path>`) and appends every
+ *   difference to the outbox (`sync/out/<n>`) with a clock. A path is marked dirty before its
+ *   write and cleared after its index is saved, so a crash in between is caught at start.
+ * - Sending: outbox entries go to the relay as batches whose id is fixed (`<device>:<n>`), so a
+ *   retry never makes a duplicate. Entries are removed only after the relay confirmed them.
+ * - Receiving: per item, the newest change wins. A local version that the other device had not
+ *   seen is kept in Kept copies before it is replaced. A delete leaves a delete record in the
+ *   index, so the item can't come back. Changes are applied through the owning store (io.apply),
+ *   then the index is updated; the detector then finds nothing new (no echo).
+ * - Held: a batch that would delete many items waits for the owner (§8).
+ *
+ * All work on stored data runs on one queue, so detection and applying never interleave.
+ */
+import { HybridClock, compareClocks, type ClockValue } from './sync-clock'
+import { itemHash, jsonCopy } from './sync-hash'
+import { applyToFile, isStructuralKey, splitFile } from './sync-items'
+import { deleteGroupOf, isBookSyncPath, isSyncedPath, syncKind } from './sync-paths'
+
+export const SYNC_FORMAT = 1
+
+/** One item change. p = path, k = item key, c = clock, b = the clock of the version it replaced */
+export type Change = { p: string; k: string; c: ClockValue; b?: ClockValue | null; v?: any; d?: 1 }
+export type BatchData = { v: number; dev: string; changes: Array<Change> }
+export type RelayBatch = { seq: number; id: string; data: any }
+
+export interface RelayConnector {
+  /** Append batches; returns their numbers. Must be idempotent by batch id. */
+  push(batches: Array<{ id: string; data: BatchData }>): Promise<Array<number>>
+  /** Batches with a number above `after`, oldest first */
+  pull(after: number, limit: number): Promise<{ batches: Array<RelayBatch>; more: boolean }>
+}
+
+export interface SyncMeta {
+  get(key: string): Promise<any>
+  put(key: string, value: any): Promise<void>
+  delete(key: string): Promise<void>
+  list(prefix: string): Promise<Array<string>>
+}
+
+export interface SyncDirty {
+  add(path: string): void
+  remove(path: string): void
+  all(): Array<string>
+}
+
+export type ApplySummary = { paths: Array<{ path: string; puts: Array<string>; deletes: Array<string> }> }
+
+export interface SyncIO {
+  /** The stored value (null when missing). Must throw when it can't be read. */
+  read(path: string): Promise<any>
+  /** Every stored path */
+  list(): Promise<Array<string>>
+  /**
+   * Change a file through the store that owns it. `change` gets the current value and returns
+   * the next one (the same object when nothing changes). Must throw if the write failed.
+   */
+  apply(path: string, change: (current: any) => any): Promise<void>
+  /** After incoming changes were applied: refresh what depends on them (views, usage) */
+  afterApply?(summary: ApplySummary): Promise<void>
+  meta: SyncMeta
+  dirty: SyncDirty
+  now?(): number
+}
+
+export type IndexEntry = [string | null, ClockValue]
+export type PathIndex = { [key: string]: IndexEntry }
+
+export type KeptCopy = { path: string; key: string; value: any; at: number; replacedBy: ClockValue; deleted?: boolean }
+
+export type HeldBatch = { toSeq: number; changes: Array<Change>; deletes: { [group: string]: number } }
+
+export type SyncState = {
+  deviceId: string
+  lastSeq: number
+  outSeq: number
+  clock: ClockValue | null
+  joined: boolean
+  held?: { toSeq: number; deletes: { [group: string]: number } } | null
+  /** A batch in a newer format than this app reads: nothing after it is applied (§10) */
+  blockedAt?: { seq: number; version: number } | null
+}
+
+export type SyncOptions = {
+  /** Hold incoming deletes: more than `max` in a group, or at least `floor` and more than `pct`% */
+  hold?: { max: number; floor: number; pct: number }
+  maxChangesPerEntry?: number
+  pushLimit?: number
+  pullLimit?: number
+  maxKept?: number
+}
+
+const STATE = 'sync/state'
+const HELD = 'sync/held'
+const KEPT = 'sync/kept'
+const OUT = 'sync/out/'
+const IDX = 'sync/idx/'
+
+export const idxKey = (path: string) => `${IDX}${path}`
+const outKey = (n: number) => `${OUT}${String(n).padStart(10, '0')}`
+
+export const randomDeviceId = (): string => {
+  const a = new Uint8Array(8)
+  globalThis.crypto.getRandomValues(a)
+  return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
+}
+
+export class SyncDevice {
+  readonly opts: Required<SyncOptions>
+  state: SyncState
+  clock: HybridClock
+  lastError: string | null = null
+  /** False while a joining device takes in the group's data (its own data is scanned after) */
+  private detecting = true
+  private queue: Promise<any> = Promise.resolve()
+  private scheduled = new Set<string>()
+  private gen = new Map<string, number>()
+  private pushing: Promise<number> | null = null
+  /**
+   * The indexes as this engine knows them. Updated only after the changes they record are safely
+   * in the outbox (or applied), and kept even if saving the index fails: a failed index write must
+   * not make a later change of the same item (a delete) invisible. The path then stays dirty, so
+   * the index is saved again with the next check.
+   */
+  private idxCache = new Map<string, PathIndex>()
+  /** Paths whose index in memory is newer than the stored one (its last save failed) */
+  private idxUnsaved = new Set<string>()
+  private pulling: Promise<string> | null = null
+
+  private constructor(public io: SyncIO, public relay: RelayConnector, state: SyncState, opts: SyncOptions = {}) {
+    this.opts = {
+      hold: opts.hold || { max: 20, floor: 5, pct: 5 },
+      maxChangesPerEntry: opts.maxChangesPerEntry || 500,
+      pushLimit: opts.pushLimit || 20,
+      pullLimit: opts.pullLimit || 100,
+      maxKept: opts.maxKept || 1000,
+    }
+    this.state = state
+    this.clock = new HybridClock(state.deviceId, state.clock)
+    this.detecting = state.joined
+  }
+
+  /** Load (or start) this device's sync state and catch up on paths a crash left unchecked */
+  static async open(io: SyncIO, relay: RelayConnector, opts: SyncOptions & { deviceId?: string } = {}): Promise<SyncDevice> {
+    let state: SyncState = await io.meta.get(STATE)
+    if (!state || !state.deviceId) {
+      state = { deviceId: opts.deviceId || randomDeviceId(), lastSeq: 0, outSeq: 0, clock: null, joined: false }
+      await io.meta.put(STATE, state)
+    }
+    const device = new SyncDevice(io, relay, state, opts)
+    if (state.joined) for (const p of io.dirty.all()) device.schedule(p)
+    return device
+  }
+
+  private now() {
+    return this.io.now ? this.io.now() : Date.now()
+  }
+
+  private async saveState() {
+    this.state.clock = this.clock.current()
+    await this.io.meta.put(STATE, this.state)
+  }
+
+  /** Run on the queue. Errors are recorded and passed on to the caller. */
+  private run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(task, task)
+    this.queue = result.then(
+      () => undefined,
+      (e) => {
+        this.lastError = e?.message || String(e)
+        console.error('sync:', e)
+      }
+    )
+    return result
+  }
+
+  /** Resolves when the queue is empty */
+  async idle(): Promise<void> {
+    let q: Promise<any>
+    do {
+      q = this.queue
+      await q
+    } while (q !== this.queue)
+  }
+
+  // ---------------------------------------------------------------- hooks (from Storage)
+
+  willWrite(path: string) {
+    if (!isSyncedPath(path)) return
+    this.gen.set(path, (this.gen.get(path) || 0) + 1)
+    this.io.dirty.add(path)
+  }
+
+  didWrite(path: string) {
+    if (!isSyncedPath(path)) return
+    this.schedule(path)
+  }
+
+  private schedule(path: string) {
+    if (this.scheduled.has(path)) return
+    this.scheduled.add(path)
+    this.run(async () => {
+      this.scheduled.delete(path)
+      await this.detect(path)
+    }).catch(() => undefined)
+  }
+
+  // ---------------------------------------------------------------- local changes
+
+  /** A copy of the path's index (entries are replaced, never changed in place) */
+  private async loadIndex(path: string): Promise<PathIndex> {
+    let idx = this.idxCache.get(path)
+    if (!idx) {
+      idx = (await this.io.meta.get(idxKey(path))) || {}
+      this.idxCache.set(path, idx)
+    }
+    return { ...idx }
+  }
+
+  private async saveIndex(path: string, idx: PathIndex) {
+    this.idxCache.set(path, idx)
+    try {
+      await this.io.meta.put(idxKey(path), idx)
+      this.idxUnsaved.delete(path)
+    } catch (e) {
+      this.idxUnsaved.add(path)
+      throw e
+    }
+  }
+
+  /** Compare a stored file with its index; record every difference as a change */
+  private async detect(path: string): Promise<number> {
+    if (!this.detecting) return 0
+    const kind = syncKind(path)
+    if (!kind) return 0
+    const generation = this.gen.get(path) || 0
+    const value = await this.io.read(path)
+    const items = splitFile(kind, value)
+    const idx = await this.loadIndex(path)
+    const changes: Array<Change> = []
+    for (const [k, item] of items) {
+      const h = itemHash(item)
+      const e = idx[k]
+      if (e && e[0] === h) continue
+      const c = this.clock.tick(this.now())
+      changes.push({ p: path, k, c, b: e ? e[1] : null, v: jsonCopy(item) })
+      idx[k] = [h, c]
+    }
+    for (const k of Object.keys(idx)) {
+      if (idx[k][0] === null || items.has(k) || isStructuralKey(k)) continue
+      const c = this.clock.tick(this.now())
+      changes.push({ p: path, k, c, b: idx[k][1], d: 1 })
+      idx[k] = [null, c]
+    }
+    // Outbox first: if that fails, the index is left as it was and the changes are found again
+    if (changes.length) await this.appendOutbox(changes)
+    // The index is saved when it changed, or when its last save failed. Until it is stored, the
+    // path stays dirty: after a crash it is checked again against the stored (older) index.
+    if (changes.length || this.idxUnsaved.has(path)) await this.saveIndex(path, idx)
+    if ((this.gen.get(path) || 0) === generation) this.io.dirty.remove(path)
+    return changes.length
+  }
+
+  private async appendOutbox(changes: Array<Change>) {
+    const size = this.opts.maxChangesPerEntry
+    for (let i = 0; i < changes.length; i += size) {
+      // The number is reserved (state saved) before the entry is written: a crash leaves a gap, never two entries with one number
+      this.state.outSeq++
+      const n = this.state.outSeq
+      await this.saveState()
+      await this.io.meta.put(outKey(n), { changes: changes.slice(i, i + size) })
+    }
+  }
+
+  /** Check every synced file (first device, or a joining device after taking in the group) */
+  scanAll(): Promise<number> {
+    return this.run(async () => {
+      const stored = ((await this.io.list()) || []).filter(isSyncedPath)
+      const indexed = (await this.io.meta.list(IDX)).map((k) => k.slice(IDX.length)).filter(isSyncedPath)
+      let count = 0
+      for (const p of Array.from(new Set([...stored, ...indexed])).sort()) count += await this.detect(p)
+      return count
+    })
+  }
+
+  /** The first device of a group: everything here becomes the group's starting point */
+  async create(): Promise<void> {
+    this.state.joined = true
+    this.detecting = true
+    await this.run(() => this.saveState())
+    await this.scanAll()
+  }
+
+  /**
+   * Join a group: take in what the group has first (where both have an item, the group's
+   * version wins and this device's is kept), then add this device's own data.
+   */
+  async join(): Promise<string> {
+    this.detecting = false
+    const result = await this.pullAll()
+    if (result === 'held' || result === 'blocked') return result
+    this.state.joined = true
+    this.detecting = true
+    await this.run(() => this.saveState())
+    await this.scanAll()
+    return 'joined'
+  }
+
+  // ---------------------------------------------------------------- sending
+
+  async outboxSize(): Promise<number> {
+    return (await this.io.meta.list(OUT)).length
+  }
+
+  /** Send the outbox. Resolves with the number of batches the relay confirmed. */
+  push(): Promise<number> {
+    if (this.pushing) return this.pushing
+    this.pushing = (async () => {
+      // Never finish before `this.pushing` is set: the finally below must clear the right promise
+      await null
+      let sent = 0
+      try {
+        while (true) {
+          const keys = (await this.io.meta.list(OUT)).sort().slice(0, this.opts.pushLimit)
+          if (!keys.length) break
+          const entries = await Promise.all(keys.map((k) => this.io.meta.get(k)))
+          const batches = keys
+            .map((k, i) => ({ k, entry: entries[i] }))
+            .filter((x) => x.entry && Array.isArray(x.entry.changes))
+            .map((x) => ({
+              id: `${this.state.deviceId}:${x.k.slice(OUT.length)}`,
+              data: { v: SYNC_FORMAT, dev: this.state.deviceId, changes: x.entry.changes } as BatchData,
+            }))
+          if (batches.length) await this.relay.push(batches)
+          for (const k of keys) await this.io.meta.delete(k)
+          sent += batches.length
+        }
+      } finally {
+        this.pushing = null
+      }
+      return sent
+    })()
+    return this.pushing
+  }
+
+  // ---------------------------------------------------------------- receiving
+
+  /** Fetch and apply until the relay has nothing new. 'done' | 'held' | 'blocked' */
+  pullAll(): Promise<string> {
+    if (this.pulling) return this.pulling
+    this.pulling = (async () => {
+      // Never finish before `this.pulling` is set (an early return would leave it set for good)
+      await null
+      try {
+        while (true) {
+          if (this.state.held) return 'held'
+          if (this.state.blockedAt) return 'blocked'
+          const before = this.state.lastSeq
+          const res = await this.relay.pull(before, this.opts.pullLimit)
+          if (!res.batches.length) return 'done'
+          const outcome = await this.run(() => this.applyBatches(res.batches))
+          if (outcome !== 'done') return outcome
+          if (!res.more || this.state.lastSeq === before) return 'done'
+        }
+      } finally {
+        this.pulling = null
+      }
+    })()
+    return this.pulling
+  }
+
+  /** Send, fetch, and send what applying produced */
+  async syncNow(): Promise<string> {
+    await this.idle()
+    await this.push()
+    const result = await this.pullAll()
+    await this.idle()
+    await this.push()
+    return result
+  }
+
+  private async applyBatches(batches: Array<RelayBatch>): Promise<string> {
+    const changes: Array<Change> = []
+    let toSeq = this.state.lastSeq
+    let blocked: { seq: number; version: number } | null = null
+    for (const b of batches) {
+      if (b.seq <= this.state.lastSeq) continue
+      const d = b.data
+      if (d && typeof d.v === 'number' && d.v > SYNC_FORMAT) {
+        blocked = { seq: b.seq, version: d.v }
+        break
+      }
+      toSeq = b.seq
+      if (!d || d.dev === this.state.deviceId || !Array.isArray(d.changes)) continue
+      for (const c of d.changes) if (c && typeof c.p === 'string' && typeof c.k === 'string' && typeof c.c === 'string') changes.push(c)
+    }
+    if (changes.length) {
+      const deletes = await this.countDeletes(changes)
+      if (deletes) {
+        await this.io.meta.put(HELD, { toSeq, changes, deletes } as HeldBatch)
+        this.state.held = { toSeq, deletes }
+        await this.saveState()
+        return 'held'
+      }
+      await this.applyChanges(changes)
+    }
+    this.state.lastSeq = toSeq
+    if (blocked) this.state.blockedAt = blocked
+    await this.saveState()
+    return blocked ? 'blocked' : 'done'
+  }
+
+  /** The newest change per path and key */
+  private newestByPath(changes: Array<Change>): Map<string, Map<string, Change>> {
+    const byPath = new Map<string, Map<string, Change>>()
+    for (const c of changes) {
+      if (!syncKind(c.p)) continue
+      let m = byPath.get(c.p)
+      if (!m) byPath.set(c.p, (m = new Map()))
+      const prev = m.get(c.k)
+      if (!prev || compareClocks(c.c, prev.c) > 0) m.set(c.k, c)
+    }
+    return byPath
+  }
+
+  /**
+   * Deletes that would remove items this device has, per group (all logs count as one group).
+   * A log moved to another day (deleted in one book, added in another) is not a delete.
+   * Returns the groups over the limit, or null.
+   */
+  private async countDeletes(changes: Array<Change>): Promise<{ [group: string]: number } | null> {
+    const byPath = this.newestByPath(changes)
+    const putLogIds = new Set<string>()
+    for (const [p, m] of byPath) if (isBookSyncPath(p)) for (const [k, c] of m) if (!c.d) putLogIds.add(k)
+    const counts: { [group: string]: number } = {}
+    for (const [p, m] of byPath) {
+      const idx = await this.loadIndex(p)
+      for (const [k, c] of m) {
+        if (!c.d || isStructuralKey(k)) continue
+        const e = idx[k]
+        if (!e || e[0] === null || compareClocks(c.c, e[1]) <= 0) continue
+        if (isBookSyncPath(p) && putLogIds.has(k)) continue
+        const g = deleteGroupOf(p)
+        counts[g] = (counts[g] || 0) + 1
+      }
+    }
+    const { max, floor, pct } = this.opts.hold
+    const over: { [group: string]: number } = {}
+    for (const g of Object.keys(counts)) {
+      const n = counts[g]
+      let hold = n > max
+      if (!hold && n >= floor) hold = n > ((await this.countItems(g)) * pct) / 100
+      if (hold) over[g] = n
+    }
+    return Object.keys(over).length ? over : null
+  }
+
+  /** How many live items this device has in a group (from the indexes) */
+  private async countItems(group: string): Promise<number> {
+    const paths =
+      group === 'logs'
+        ? (await this.io.meta.list(`${IDX}data/books/`)).map((k) => k.slice(IDX.length))
+        : [group]
+    let n = 0
+    for (const p of paths) {
+      const idx = await this.loadIndex(p)
+      for (const k of Object.keys(idx)) if (idx[k][0] !== null && !isStructuralKey(k)) n++
+    }
+    return n
+  }
+
+  private async applyChanges(changes: Array<Change>) {
+    const byPath = this.newestByPath(changes)
+    // Local edits not checked yet get their clocks first, so they compete fairly
+    if (this.detecting) {
+      const dirty = new Set(this.io.dirty.all())
+      for (const p of byPath.keys()) if (dirty.has(p) || this.scheduled.has(p)) await this.detect(p)
+    }
+    for (const c of changes) this.clock.observe(c.c, this.now())
+    const summary: ApplySummary = { paths: [] }
+    for (const [p, m] of byPath) await this.applyPath(p, m, summary)
+    await this.saveState()
+    if (summary.paths.length && this.io.afterApply) {
+      try {
+        await this.io.afterApply(summary)
+      } catch (e) {
+        console.error('sync: refreshing after applying failed', e)
+      }
+    }
+  }
+
+  private async applyPath(path: string, incoming: Map<string, Change>, summary: ApplySummary) {
+    const kind = syncKind(path)
+    const idx = await this.loadIndex(path)
+    const decided = new Map<string, Change>()
+    let kept: Array<KeptCopy> = []
+    const puts = new Map<string, any>()
+    const dels = new Set<string>()
+    await this.io.apply(path, (current: any) => {
+      decided.clear()
+      kept = []
+      puts.clear()
+      dels.clear()
+      // A file that is not the expected shape throws here: it is never overwritten
+      const items = splitFile(kind, current)
+      for (const [k, c] of incoming) {
+        const e = idx[k]
+        if (e && compareClocks(c.c, e[1]) <= 0) continue
+        const cur = items.get(k)
+        if (cur !== undefined && !isStructuralKey(k)) {
+          const sawOurs = !!e && c.b === e[1]
+          if (!sawOurs && itemHash(cur) !== (c.d ? null : itemHash(c.v))) {
+            kept.push({ path, key: k, value: jsonCopy(cur), at: this.now(), replacedBy: c.c, ...(c.d ? { deleted: true } : {}) })
+          }
+        }
+        decided.set(k, c)
+        if (c.d) {
+          if (!isStructuralKey(k)) dels.add(k)
+        } else puts.set(k, c.v)
+      }
+      if (!puts.size && !dels.size) return current
+      return applyToFile(kind, current, puts, dels)
+    })
+    if (!decided.size) return
+    // The index takes the incoming versions: the detector then sees no difference (no echo)
+    for (const [k, c] of decided) idx[k] = [c.d ? null : itemHash(c.v), c.c]
+    if (kept.length) await this.addKept(kept)
+    await this.saveIndex(path, idx)
+    if (puts.size || dels.size) summary.paths.push({ path, puts: [...puts.keys()], deletes: [...dels] })
+  }
+
+  // ---------------------------------------------------------------- held deletes, kept copies
+
+  async readHeld(): Promise<HeldBatch | null> {
+    return this.state.held ? await this.io.meta.get(HELD) : null
+  }
+
+  /** The owner said Apply: apply the held batch and carry on */
+  async applyHeld(): Promise<string> {
+    await this.run(async () => {
+      const held: HeldBatch = await this.io.meta.get(HELD)
+      if (!this.state.held || !held) return
+      await this.applyChanges(held.changes)
+      this.state.lastSeq = Math.max(this.state.lastSeq, held.toSeq)
+      this.state.held = null
+      await this.saveState()
+      await this.io.meta.delete(HELD)
+    })
+    return this.pullAll()
+  }
+
+  private async addKept(copies: Array<KeptCopy>) {
+    const list: Array<KeptCopy> = (await this.io.meta.get(KEPT)) || []
+    list.push(...copies)
+    await this.io.meta.put(KEPT, list.slice(-this.opts.maxKept))
+  }
+
+  async readKept(): Promise<Array<KeptCopy>> {
+    return (await this.io.meta.get(KEPT)) || []
+  }
+
+  /** Put a kept copy back. It becomes a normal local change, sent to the other devices. */
+  async restoreKept(index: number): Promise<void> {
+    await this.run(async () => {
+      const list: Array<KeptCopy> = (await this.io.meta.get(KEPT)) || []
+      const copy = list[index]
+      if (!copy) return
+      const kind = syncKind(copy.path)
+      await this.io.apply(copy.path, (current: any) => applyToFile(kind, current, new Map([[copy.key, copy.value]]), new Set()))
+      list.splice(index, 1)
+      await this.io.meta.put(KEPT, list)
+    })
+    await this.idle()
+  }
+
+  async status() {
+    return {
+      deviceId: this.state.deviceId,
+      joined: this.state.joined,
+      lastSeq: this.state.lastSeq,
+      waiting: await this.outboxSize(),
+      held: this.state.held || null,
+      blockedAt: this.state.blockedAt || null,
+      lastError: this.lastError,
+    }
+  }
+}
