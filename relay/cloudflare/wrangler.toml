@@ -1,0 +1,24 @@
+# Nomie sync relay on Cloudflare (free plan). Setup: docs/sync/CLOUDFLARE.md
+# Nothing here is personal: no account id, no address, no key. `wrangler` asks for your account.
+name = "nomie-sync"
+main = "worker.mjs"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "RELAY_GROUP"
+class_name = "RelayGroup"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayGroup"]
+
+# The web version of Nomie (npm run relay:web copies the build here)
+[assets]
+directory = "./web"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/v1/*", "/join"]
+
+[observability]
+enabled = false
