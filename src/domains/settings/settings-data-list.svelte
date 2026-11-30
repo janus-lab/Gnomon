@@ -34,6 +34,8 @@
   import PluginDedupModal from '../plugins/plugin-dedup-modal.svelte'
   import SelectPop from '../../select-pop/select-pop.svelte'
   import { autoCleanupPlugins } from '../plugins/PluginCleanupStore'
+  import { SyncStatusStore, syncSubtitle } from '../sync/sync-status'
+  import { openSyncScreen } from '../sync/sync-boot'
 
   // let fileInputF
   // let showImporter = false
@@ -176,6 +178,11 @@
   </p>
 {/if} -->
 
+<List solo className="mb-4" outside>
+  <ListItem detail clickable title="Sync" description={syncSubtitle($SyncStatusStore)} on:click={() => openSyncScreen()} id="settings-sync">
+    <span slot="left">🔄</span>
+  </ListItem>
+</List>
 <BackupListItems />
 
 <List solo className="mt-4">

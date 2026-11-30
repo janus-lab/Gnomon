@@ -24,6 +24,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Sync pairing links from the relay's /join page (docs/specs/SYNC.md §9). No permission needed -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nomie6sync" android:host="join" />
+            </intent-filter>
+
         </activity>
 
         <provider

@@ -71,10 +71,17 @@ export default defineConfig(({ mode }) => {
       workbox: {
         // HTML - always network first (want latest version)
         navigateFallback: '/index.html',
+        // Sync relay calls and its pairing page are never answered by the service worker
+        navigateFallbackDenylist: [/^\/v1\//, /^\/join\/?$/],
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024, // 20 MB for large JS bundle
 
         // Caching strategies for different asset types
         runtimeCaching: [
+          // Sync relay (docs/specs/SYNC.md §10): always the network, never a cached answer
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/v1/'),
+            handler: 'NetworkOnly',
+          },
           // API calls - network first with cache fallback
           {
             urlPattern: /^https?:\/\/(?:api\.|localhost:|127\.0\.0\.1:)/,

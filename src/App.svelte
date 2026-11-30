@@ -64,6 +64,7 @@
   import { everyWhileVisible } from './modules/clock/clock'
   import { refreshPlanToday, startPlanTasks } from './domains/plan/plan-task-store'
   import { startSnapshotScheduler } from './domains/backup/snapshot-scheduler'
+  import { listenForPairingLinks, startSyncWhenOn } from './domains/sync/sync-boot'
   import { startLifecycle } from './modules/native/lifecycle'
   import { isNative } from './modules/native/native'
   import { notifyAppReady, readSystemColors } from './modules/native/window-mode'
@@ -261,6 +262,10 @@
 
     // One-time tasks: plan.json read once when idle (Plan tab dot); a deleted note reopens its task
     startPlanTasks()
+
+    // Sync between devices: started only when it's on for this device (docs/specs/SYNC.md)
+    startSyncWhenOn()
+    listenForPairingLinks(isNative())
 
     // Save pending edits before the app goes to the background; refresh on return; back button
     refreshWallpaperColors()
