@@ -161,6 +161,18 @@ describe('storage archive round trip', () => {
     expect(archive.local!['timeline-settings']).toBe(JSON.stringify({ compact: true }))
   })
 
+  it('never puts sync bookkeeping (and its secret) in a backup, and never restores it', async () => {
+    memory.files.set('sync/state', { deviceId: 'phone123', secret: 'sync-secret' })
+    memory.files.set('sync/idx/trackers.json', { water: ['abc', '0mx-0000-phone123'] })
+    const { archive } = await buildStorageArchive()
+    expect(Object.keys(archive.files).filter((p) => p.startsWith('sync/'))).toEqual([])
+    expect(JSON.stringify(archive)).not.toContain('sync-secret')
+    memory.files.clear()
+    archive.files['sync/state'] = { deviceId: 'other-device' }
+    await writeStorageArchive(archive)
+    expect(memory.files.has('sync/state')).toBe(false)
+  })
+
   it('restores everything onto an empty device', async () => {
     const original = snapshot()
     const { archive } = await buildStorageArchive()

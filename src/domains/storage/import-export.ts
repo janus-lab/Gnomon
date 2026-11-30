@@ -1,5 +1,6 @@
 import download, { selectFile } from '../../modules/download/download'
 
+import { isSyncMetaPath } from '../sync/sync-hooks'
 import { AppVersion } from '../../modules/app-version/app-version'
 import { Interact } from '../../store/interact'
 import Storage from './storage'
@@ -86,7 +87,8 @@ export const buildStorageArchive = async (
 ): Promise<{ archive: N6StorageExport; failures: Array<string> }> => {
   const files: { [key: string]: any } = {}
   const failures: Array<string> = []
-  const paths: Array<string> = (await Storage.list()) || []
+  // sync/… is sync's own bookkeeping (and holds its secret): never in a backup or snapshot
+  const paths: Array<string> = ((await Storage.list()) || []).filter((p: string) => !isSyncMetaPath(p))
   let logs = 0
 
   for (let i = 0; i < paths.length; i++) {
@@ -318,7 +320,10 @@ export const writeStorageArchive = async (
   onProgress?: (path: string, percent: number) => void,
   mode: 'merge' | 'add-missing' = 'merge'
 ): Promise<{ done: Array<string>; errors: Array<{ path: string; e: any }>; localSettings: number }> => {
-  const files = Object.keys(archive.files).map((path) => ({ path, content: archive.files[path] }))
+  // A backup never carries sync bookkeeping; if one does, it is not written (it would belong to another device)
+  const files = Object.keys(archive.files)
+    .filter((path) => !isSyncMetaPath(path))
+    .map((path) => ({ path, content: archive.files[path] }))
   const errors: Array<{ path: string; e: any }> = []
   const done: Array<string> = []
 
