@@ -17,6 +17,7 @@ import { NomieServierStorage } from './engines/nomie-server/engine.nomie-server'
 import { PouchDBEngine } from './engines/pouchdb/engine.pouchdb'
 import { SideStore } from './side-storage'
 import { Capacitor } from '@capacitor/core'
+import { syncDidWrite, syncWillWrite } from '../sync/sync-hooks'
 // import { S3Engine } from "./engines/engine.s3";
 
 const STORAGE_TYPE_PATH = 'n6/storage-type'
@@ -183,13 +184,15 @@ const Storage: IStorage = {
     const engine: any = this.getEngine()
     return engine.getStrict ? await engine.getStrict(path) : await engine.get(path)
   },
-  // Put a file
+  // Put a file. Sync (when turned on) is told before and after, never in between:
+  // the write itself is unchanged and nobody waits for sync (docs/specs/SYNC.md §5).
   async put(path, content) {
-    return await this.getEngine()
-      .put(path, content)
-      .catch((e) => {
-        throw e
-      })
+    syncWillWrite(path)
+    try {
+      return await this.getEngine().put(path, content)
+    } finally {
+      syncDidWrite(path)
+    }
   },
   async putBinary(path, content) {
     return await this.getEngine().putBinary(path, content)
@@ -197,7 +200,12 @@ const Storage: IStorage = {
 
   // Delete a file
   async delete(path) {
-    return await this.getEngine().delete(path)
+    syncWillWrite(path)
+    try {
+      return await this.getEngine().delete(path)
+    } finally {
+      syncDidWrite(path)
+    }
   },
   async list() {
     return await this.getEngine().list()
