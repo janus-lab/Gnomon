@@ -15,7 +15,6 @@
 
   import NToggle from '../../../../components/toggle-switch/toggle-switch.svelte'
   import NInput from '../../../../components/input/input.svelte'
-  import AutoComplete from '../../../../components/auto-complete/auto-complete.svelte'
   import PickerListEditor from '../../../../components/picker-list/picker-editor.svelte'
 
   // Utils
@@ -52,6 +51,7 @@
   import type TrackerClass from '../../../../modules/tracker/TrackerClass'
   import PositivityEditor from '../../positivity-editor/positivity-editor.svelte'
   import TrackableListBuilder from '../../TrackableListBuilder.svelte'
+  import IncludeEditor from './include-editor.svelte'
   import ExerciseConfigEditor from '../../../exercise/exercise-config-editor.svelte'
   import { normalizeExerciseConfig, primaryUom } from '../../../exercise/exercise-model'
 
@@ -567,37 +567,15 @@
           <NToggle slot="right" bind:value={alsoInclude} />
         </ListItem>
         {#if alsoInclude}
-          <Divider left={16} />
-          <NInput
-            listItem
-            className="tracker-include"
-            type="textarea"
-            rows={2}
-            label={Lang.t('tracker.include', 'Also Include')}
-            placeholder={Lang.t(
-              'tracker.include-placeholder',
-              'Insert additional #trackers, @people, ^pointers and +context when using this tracker'
-            )}
-            bind:value={tracker.include}
-          />
-          <AutoComplete
-            input={tracker.include}
-            scroller
-            on:select={async (evt) => {
-              tracker.include = evt.detail.note + ''
-            }}
-          />
+          <IncludeEditor {tracker} />
         {/if}
       </List>
 
       <p class="list-note">
-        Automatically include other trackers, people, and data. For example, you could include <code
-          >{`#alcohol({value}*0.5)`}</code
-        >
-        in a Beer Tracker. Then when you track your beer drinking, the percentage of alchol with also be tracked.
-        <!-- Automatically include other trackers, people and data when using this tracker. For example, including <code
-              class="text-semibold text-black dark:text-white">{`#alcohol({value}*0.5)`}</code
-            > in a Beer tracker will also track the percentage of the ciders value, as the value of alcohol. -->
+        Automatically add other trackers, people and context each time you use this tracker. Amounts are worked out when you save:
+        <code>{`#protein({value}*0.027)`}</code> on a tracker in grams records 4.9 g of protein for 180 g.
+        Including trackers adds their own includes too: a Breakfast with <code>#egg(2) #toast(1)</code> records the eggs, the toast and all their
+        nutrients. <code>{`{#weight.last}`}</code> and <code>{`{#protein.today}`}</code> use another tracker's last value or today's total.
       </p>
     </section>
 

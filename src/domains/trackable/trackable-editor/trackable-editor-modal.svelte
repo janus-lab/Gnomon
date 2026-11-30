@@ -36,6 +36,7 @@
   import { Trackable } from '../Trackable.class'
   import { PointerClass } from '../../pointers/pointer-class'
   import { InitTrackableStore, saveTrackable, TrackableStore } from '../TrackableStore'
+  import { expandInclude } from '../../../modules/tracker/include-expand'
   import TrackableEditorContext from './context/trackable-editor-context.svelte'
   import TrackableEditorPointer from './pointer/trackable-editor-pointer.svelte'
   import TrackableEditorPerson from './person/trackable-editor-person.svelte'
@@ -152,6 +153,17 @@
    * Save the Working Trackable
    */
   const save = async () => {
+    // Also Include: a tracker that includes itself through others is refused (spec ALSO_INCLUDE §4.3)
+    if (workingTrackable.type === 'tracker' && workingTrackable.tracker?.include) {
+      const t = workingTrackable.tracker
+      const loop = expandInclude({ tag: workingTag || t.tag, type: t.type, include: t.include, default: t.default, math: t.math }, t.default).problems.find(
+        (p) => p.kind === 'loop'
+      )
+      if (loop) {
+        Interact.alert('Also Include', `#${loop.tag} already includes this tracker, so they would include each other. Remove one of them first.`)
+        return
+      }
+    }
 
     if (!workingTrackable.id) workingTrackable.id = `${workingTrackable.prefix}${workingTag}`
     if (!ogTag) {
