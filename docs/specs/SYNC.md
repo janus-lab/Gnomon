@@ -384,3 +384,20 @@ What the owner saw on the first real run (phone set up, tablet with old template
 2. On the tablet: Sync → Turn off on this device → Join with a code → Back up and replace.
 3. The desktop takes the phone's tabs by itself.
 4. Delete the tablet's leftover template trackers on the phone (§24 Q2 unanswered: deleting them by hand; the deletes reach every device).
+
+## 25. Round 19 (Preview 19): hardening, nothing visible
+
+The limits accepted in §23 that mattered more once tabs synced. Each has a test that fails on Preview 18.
+
+1. **Tabs and dashboards: one write queue each.**
+   - **Problem:** each writer read `boards.json` / `dashboards.json` (or used the list on screen) and wrote it back later. A tap and a tab or dashboard arriving from another device could undo each other. `saveDashboards` didn't even wait for its write.
+   - **Fix:** every write goes through `updateBoards(change)` / the dashboard queue. The change is applied to what is stored at that moment, and a failed read or write throws instead of writing an empty list.
+   - **Reordering:** reordering tabs from a list shown before a tab arrived used to be refused silently. Now only the order is taken from the list (`saveBoardOrder`).
+2. **A failed sync write keeps local edits.** `applyRemote` in the KV and Array stores used to put memory back to a copy taken before the write. That dropped a tap saved meanwhile, and the next save wrote it out of storage too. Now memory reloads the stored file once the writes in flight have landed.
+3. **A device whose date is far ahead** (more than `MAX_AHEAD_MS`, 1 hour) no longer moves the other devices' clocks. Its changes still win or lose by their own clock. Editing such an item gives a clock just after it (`clockAfter`), so the edit still wins.
+4. **An interrupted replacing join finishes at the next start.**
+   - **Marker:** `sync/replacing` holds the relay, the secret and the device name. It is saved after the backup and before clearing, and removed once the sync settings are saved. From then on the runner finishes the join by itself, as before.
+   - **Boot:** at start, the marker makes sync load and do the clearing again (the result is the same however far it got). It lives under `sync/`, so it is never in a backup.
+5. **Not done (low priority):** the app still doesn't write relay snapshots, so the relay keeps every batch (about 10 MB a year at personal volumes).
+
+**New storage:** `sync/replacing` (transient).

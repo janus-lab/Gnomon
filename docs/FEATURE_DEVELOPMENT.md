@@ -8,7 +8,7 @@ For Claude and for the owner. Read `/CLAUDE.md` (rules and invariants) and `ARCH
 2. **Find the code.** Use `ARCHITECTURE.md` §1–§9 and `rg`. Read the files you will change, and their tests.
 3. **Propose a plan** before larger changes: files to change, new files, whether stored data is touched, tests to add. Wait for the owner's go-ahead when data, storage, native permissions or existing behaviour change. A new feature is talked through with the owner first (against Nomie's original vision and the app as it is now) and written down as `docs/specs/<NAME>.md` once agreed; no code before that (example: `docs/specs/ONE_TIME_TASKS.md`).
 4. **List the effects on existing functionality**, using the sensitive areas in `ARCHITECTURE.md` §10. Say which ones are touched.
-5. **Branch:** `git switch -c feature/<short-name>` from the branch of the latest preview (round 11: `feature/one-time-tasks`, from `fix/background-energy`). Never push.
+5. **Branch:** `git switch -c feature/<short-name> personal/main`. `personal/main` always holds the latest delivered preview; every preview has a tag (`git tag -l 'preview-*'`), so `git switch -c fix/x preview-6.8.0-android.17` starts from an older one. After delivery: `git branch -f personal/main HEAD` (it only ever moves forward) and tag the version commit. Never push.
 6. **Tests:** a regression test for every behaviour change, written to fail on the old code where possible. Tests check stored contents, not only function calls.
 7. **Run the tests:** `npm test` (all), and the browser checks that apply (§4).
 8. **Build and inspect:** `npm run build:native`, `scripts/smoke-web.mjs dist`, then the APK (`ANDROID_BUILD.md` §4) and its checks (package, versionCode, signer).

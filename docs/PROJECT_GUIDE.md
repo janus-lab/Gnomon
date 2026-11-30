@@ -46,7 +46,7 @@ docs/                these guides (ARCHITECTURE.md = file map); audit/2026-11-25
 
 ## Conventions
 
-- Branches: each device-tested preview has its branch: `android/capacitor-port` (preview 1), `android/device-stabilization-1` (preview 2), `android/performance-polish` (preview 3). New work branches (`feature/*`, `fix/*`) from the newest tested one. No pushes without the owner's request.
+- Branches: `personal/main` is the one line; all previews 1–19 are on it, in order, each tagged `preview-6.8.0-android.<N>` at the commit that set its version (the tag message holds the APK's SHA-256). The older branch names (`android/*`, `feature/*`, `fix/*`, `polish/*` up to `fix/sync-hardening`) are kept as history: each is an earlier point of `personal/main`, none has anything it lacks. New work branches from `personal/main`. No pushes without the owner's request.
 - Commits: conventional prefix (`fix(ledger):`, `feat(android):`, `perf(startup):`, `test:`, `docs:`), a one-line summary, then *why* in the body.
 - Persisted data: through `Storage`, `LedgerStore`, `createKVStore` or `createArrayStore` only. See `docs/STORAGE_ARCHITECTURE.md`.
 - Android-only code: in `src/modules/native/` or behind `isNative()`. The web build must keep working.

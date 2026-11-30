@@ -579,6 +579,18 @@ Until a device is updated, it stops with "update Nomie" once the phone has sent 
 | Z10 | A fresh install somewhere (or the desktop in a private window): Join | No question; everything arrives |
 | Z11 | Overnight with Nomie open, screen off | Battery as before (nothing runs while hidden) |
 
+## 20d. Round 19 checklist (6.8.0-android.19): sync hardening, nothing new to see
+
+Install over 18 on the phone and tablet (any order). The desktop's web version is already updated.
+
+| # | Check | Pass when |
+|---|---|---|
+| H1 | Use Nomie as usual on all three for a day | Everything as in Preview 18 |
+| H2 | Phone and tablet both open on Track: on the phone add a tracker to a tab; at the same moment on the tablet make a new tab | Both changes end up on both devices |
+| H3 | Reorder the tabs on the tablet right after a new tab arrived from the phone | The new order is kept and the arrived tab is still there (Preview 18 silently ignored the reorder) |
+| H4 | Dash: edit a widget on the phone while the desktop adds a dashboard | Both stay everywhere |
+| H5 | (Optional) A device whose date is set a year ahead: change something there, then set the date back | The other devices keep normal times; an edit of that item elsewhere still wins |
+
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 
 | | Preview 15 | Preview 16 |
@@ -602,3 +614,13 @@ Until a device is updated, it stops with "update Nomie" once the phone has sent 
 | Energy, quiet, sync on: hidden | 0 wake-ups/min, 0 relay messages | 0 wake-ups/min, 0 relay messages |
 | A new tab on the phone on the desktop's Track screen | — (tabs didn't sync) | 0.76 s local relay, 1.0 s through the owner's Cloudflare relay |
 | `sync-check.mjs` | 24/24 | 39/39 on the APK's files (local relay); 38/38 through Cloudflare (the relay-disk check runs only locally); conformance 11/11 |
+
+**Round 19 (Preview 18 → 19; desktop Chromium, not phone numbers; measured, alternating order):**
+
+| | Preview 18 | Preview 19 |
+|---|---|---|
+| Start-up, 3 years of data, 4× throttle, boot ms (median of 3, two runs) | 1142, 1164 | 1168, 1140 (no difference) |
+| Energy, quiet, sync on: hidden | 0 wake-ups/min | 0 wake-ups/min, 0 relay messages |
+| `sync-check.mjs` | 40/42 with the round-19 checks (the interrupted join stays half done) | 42/42 local relay; 41/41 through Cloudflare; conformance 11/11 |
+| Unit tests / long simulation | 871 | 880; `SYNC_SEEDS=1000 SYNC_STEPS=800` passes |
+| Tap → Saved | not re-measured: the save path is not touched by this round | |
