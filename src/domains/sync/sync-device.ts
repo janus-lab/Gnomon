@@ -21,7 +21,7 @@
  *
  * All work on stored data runs on one queue, so detection and applying never interleave.
  */
-import { HybridClock, compareClocks, type ClockValue } from './sync-clock'
+import { HybridClock, MAX_AHEAD_MS, compareClocks, parseClock, type ClockValue } from './sync-clock'
 import { itemHash, jsonCopy } from './sync-hash'
 import { ORDER, applyToFile, isStructuralKey, splitFile } from './sync-items'
 import { SYNC_LEVEL, deleteGroupOf, isBookSyncPath, isSyncedPath, syncKind, syncLevelOf } from './sync-paths'
@@ -244,6 +244,8 @@ export class SyncDevice {
   private tickAfter(prev: ClockValue | null | undefined): ClockValue {
     let c = this.clock.tick(this.now())
     if (prev && compareClocks(c, prev) <= 0) {
+      // A version from a device whose date is far ahead: just after it, this clock stays (§25)
+      if (parseClock(prev).wall > this.now() + MAX_AHEAD_MS) return this.clock.clockAfter(prev)
       this.clock.observe(prev, this.now())
       c = this.clock.tick(this.now())
     }

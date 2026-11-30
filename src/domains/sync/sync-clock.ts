@@ -12,6 +12,14 @@ const WALL = 9
 const COUNTER = 4
 const MAX_COUNTER = 36 ** COUNTER - 1
 
+/**
+ * A change whose clock is more than this ahead of this device's time comes from a device whose
+ * date is wrong. It still wins or loses by its own clock, but this device's clock doesn't follow
+ * it (round 19): otherwise one wrong date would push every device's clocks forward for good.
+ * An edit of that same item still gets a later clock (clockAfter).
+ */
+export const MAX_AHEAD_MS = 60 * 60 * 1000
+
 export const parseClock = (c: ClockValue): { wall: number; counter: number; device: string } => ({
   wall: parseInt(c.slice(0, WALL), 36),
   counter: parseInt(c.slice(WALL + 1, WALL + 1 + COUNTER), 36),
@@ -54,11 +62,19 @@ export class HybridClock {
   observe(remote: ClockValue, now: number = Date.now()) {
     const r = parseClock(remote)
     if (!Number.isFinite(r.wall)) return
+    // (now = 0: restoring this device's own saved clock, always taken as it is)
+    if (now > 0 && r.wall > now + MAX_AHEAD_MS) return
     const wall = Math.max(this.wall, r.wall, now)
     if (wall === this.wall && wall === r.wall) this.counter = Math.max(this.counter, r.counter)
     else if (wall === r.wall) this.counter = r.counter
     else if (wall !== this.wall) this.counter = 0
     this.wall = wall
+  }
+
+  /** A clock just after `prev` (another device's, far ahead), without moving this clock */
+  clockAfter(prev: ClockValue): ClockValue {
+    const p = parseClock(prev)
+    return p.counter >= MAX_COUNTER ? formatClock(p.wall + 1, 0, this.device) : formatClock(p.wall, p.counter + 1, this.device)
   }
 
   /** The latest value handed out or seen (persisted, so a restart never goes back) */
