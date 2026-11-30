@@ -591,6 +591,35 @@ Install over 18 on the phone and tablet (any order). The desktop's web version i
 | H4 | Dash: edit a widget on the phone while the desktop adds a dashboard | Both stay everywhere |
 | H5 | (Optional) A device whose date is set a year ahead: change something there, then set the date back | The other devices keep normal times; an edit of that item elsewhere still wins |
 
+## 20e. Round 20 checklist (6.8.0-android.20): Also Include 2 and quick amounts
+
+**Install on the phone and the tablet before using sync.** A device still on 19 stops with "update Nomie" once the other has 20. The desktop's web version is already updated.
+
+| # | Check | Pass when |
+|---|---|---|
+| F1 | Tap your existing foods (egg etc.) | The timeline notes look exactly as before |
+| F2 | Open Egg's editor → Also Include | "A tap records: #egg #protein(6) …" is shown under the buttons |
+| F3 | Make a Breakfast tracker (Save on tap) with Also Include `#egg(2) #toast(1)` | The editor says Egg's amounts are fixed; **Make Egg per item** fixes it, and the preview then counts both eggs |
+| F4 | Tap Breakfast | The timeline note holds the foods and each nutrient once, totalled (`#breakfast #egg(2) #toast(1) #protein(…) #calories(…)`). Nutrition tab totals go up by the same amounts |
+| F5 | A food by weight: a Value tracker in grams, then + Tracker → Protein → Per 100 g → 2.7 → Insert (and the same for calories) | The include reads `#protein({value}/100*2.7)`; the preview shows the result for the last amount |
+| F6 | In that tracker, add a quick amount "My bowl" = 180, Save, then tap the tracker | "My bowl · 180 g" shows above the keypad; tapping it then Save records `…(180)` with the nutrients as plain numbers |
+| F7 | Tap the same food again | The keypad starts at 180; the first digit typed replaces it |
+| F8 | Type a typo (`#protien(3)`) in an Also Include box | The preview says it isn't one of your trackers |
+| F9 | Make two trackers include each other, Save | Save refuses with a message |
+| F10 | Light and Dark: the Also Include box, the amount sheet, the quick amount buttons | Readable, nothing cut off |
+| F11 | Tap a food on the tablet | The phone shows the same note after syncing |
+
+## 20f. Round 20 numbers (desktop Chromium, not phone numbers; measured, alternating order)
+
+| | Preview 19 | Preview 20 |
+|---|---|---|
+| Tap → Saved, complex Save-on-tap tracker, 4× throttle (median of 20 taps, 5 runs each) | 91, 101, 101, 97, 88 ms (median 97) | 97, 107, 107, 98, 85 ms (median 98); the "input" step holding Also Include is 22 ms in both |
+| Start-up, 3 years of data, 4× throttle, boot ms (median of 3, two runs) | 1051, 1062 | 1048, 1102 (no difference) |
+| Energy, quiet, sync on: hidden | 0 wake-ups/min | 0 wake-ups/min, 0 relay messages |
+| Unit tests | 880 | 919 (12 of the new ones fail on Preview 19; the others are guards) |
+| `include-check.mjs` | fails at the meal (saves `#breakfast #egg(2) #toast(1)` only), no quick amounts | 27/27 |
+| Other browser checks | | template, exercise 50/50, plan, task 58/58, tabs, new day 14/14, sync 42/42 local, 41/41 Cloudflare; relay checks 11/11 |
+
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 
 | | Preview 15 | Preview 16 |

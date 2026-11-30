@@ -1,6 +1,6 @@
 # Also Include 2: formulas, chaining and quick amounts
 
-Status: **APPROVED 2026-11-30** (one round, Preview 20). The food form was dropped in favour of the amount sheet in §5.
+Status: **BUILT in Preview 20** (approved 2026-11-30, one round). The food form was dropped in favour of the amount sheet in §5. §12 lists where the build differs in detail from the draft.
 Branch: `feature/also-include` from `personal/main` (Preview 19).
 
 ## 1. Why
@@ -191,3 +191,23 @@ A meal is a tracker whose include lists foods; the preview shows its totals. "Ma
 - References: `.last` and `.today` only.
 - One round, Preview 20.
 - No food form; the amount sheet instead.
+
+## 12. As built (Preview 20)
+
+- **Engine:** `src/modules/tracker/include-expand.ts` (pure). `TrackerClass.getIncluded` calls it, so every path uses the same rules. The app's data comes from `src/domains/tracker/include-context.ts`, installed in `bootCoreComponents`. Without it (unit tests, other code), includes behave exactly as before, plus the maths.
+- **Order:** a tracker's own parts come first, then what its included trackers add. That gives "foods, then nutrients": `#breakfast #egg(2) #toast(1) #protein(15) #calories(236)`.
+- **Loops:** a tracker already in the chain (including the tapped one) is left out of the note and reported. The editor's Save refuses a loop with a message; the draft said Save would be disabled.
+- **Merging:** only when a chain is involved (an old include with `#a(1) #a(2)` stays as it is). Sum trackers are merged at the first one's place; average trackers are not merged.
+- **Missing values:** `{#tag.last}` with no value, or `{value}` on a value tracker without one, leaves that tag out. `{#tag.today}` with nothing tracked counts as 0, from `TodayStore` (the day shown in Track). It's possible that `.today` misses an entry saved in the same instant, before Track's totals refresh.
+- **Old placeholders:** `*` is still replaced by the value, but only in includes without any `{…}`, as before.
+- **Amount sheet:** "Per 1" is always offered (for a tick it reads "Per 1 egg"). "Per 100" is offered for non-tick trackers only. It starts on "Per 100" for trackers in grams or millilitres.
+- **"Make it per …":**
+  - In a food's own editor, the hint appears only when a meal counts that food more than once (`#egg(2)`).
+  - In the meal's editor, the "fixed" problem has **Make Egg per item**, which saves Egg at once.
+- **Last amount:** the value input starts at the last amount only when the tracker has **no default**; a default still wins, as before. The first key then replaces the amount, and a quick amount does the same.
+- **Sync:** batch format 2 (`SYNC_FORMAT`). Devices on Preview 19 or earlier stop with "update Nomie", because they would save formulas unworked and drop `portions` when editing a tracker. Format-1 batches are still applied.
+- **Tests:**
+  - `include-expand.spec.ts` (32), `include-context.spec.ts` (2), and a round-20 block in `tracker-tap.spec.ts` (4, stored notes).
+  - In `sync-core.spec.ts`, the future-format test now uses `SYNC_FORMAT + 1`, and there is a new guard: format-1 batches are still applied.
+  - Browser: `scripts/include-check.mjs` (27 checks).
+  - 12 of the new unit tests fail on Preview 19; the rest are guards.
