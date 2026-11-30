@@ -1,6 +1,6 @@
-# Templates: workout routines, Plan schedules, and a built-in library (draft for approval)
+# Templates: workout routines and a built-in library (specification)
 
-Status: **draft, not approved.** No code has been written.
+Status: approved by the owner on 2026-11-30 with the decisions in §8 (Part B left out). Built in round 14.
 Target: round 14, `6.8.0-android.14` (versionCode 14), branch `feature/templates` from `fix/day-change-hang`.
 
 ## 1. What and why
@@ -63,18 +63,9 @@ The principles:
 
 Templates without `routines` work as before. Older app versions ignore the field.
 
-## 3. Part B (proposed): Plan schedules in templates
+## 3. Part B: Plan schedules in templates (not built)
 
-A template could also carry **repeating Plan activities**: "Desk reset, weekdays 11:00 and 16:00, 10 minutes".
-
-- They use the same Plan format (tracker id and tag, start, duration, weekdays) and keep their template id, so installing twice adds them once.
-- They start on the day you install (`from`).
-- They are written through the Plan queue (`updatePlan`), with no completions and no tasks.
-- In Build: a **Plan** section, "Add from your Plan" (its tracker comes along).
-- In the preview: each activity as "🪑 Desk reset · Mon–Fri 11:00, 10 min".
-- **Conflict rule:** an activity at the same time, on the same days, for the same tracker is not added twice. Anything else is added and can be moved or deleted in Plan as usual.
-
-This matters for the built-in templates. "Push Mon / Pull Wed / Legs Fri" or "Deep work 9–11" is half of what makes them useful. Without Part B, those templates install their trackers and routines but no schedule.
+Proposed, and left out by the owner (§8): templates carry trackers and routines only, and the owner schedules them in Plan. The built-in templates below therefore have no Plan rows.
 
 ## 4. Part C: the built-in library
 
@@ -98,18 +89,16 @@ Every number below is a starting point:
 | Exercise trackers (weights, sets) | Bench press 3×8 @ 40 kg · Overhead press 3×8 @ 25 · Incline dumbbell press 3×10 @ 14 · Barbell row 3×8 @ 40 · Lat pulldown 3×10 @ 35 · Biceps curl 3×10 @ 10 · Squat 3×5 @ 50 · Romanian deadlift 3×8 @ 50 · Calf raise 3×15 @ 20 |
 | Bodyweight / timed | Dips 3×8 · Pull-ups 3×5 · Plank 3×45 s |
 | Routines (Timer each) | 🔺 Push day: bench, overhead, incline, dips, plank · 🔻 Pull day: row, pulldown, pull-ups, curls · 🦵 Leg day: squat, RDL, calf raise, plank |
-| Plan (Part B) | Push Mon, Pull Wed, Legs Fri, 18:00, 60 min |
 | Goals | Each day ≥ 1 per week |
 | Tab / dashboard | "Strength": Workouts widget (30 days), bench, squat and row progress (90 days) |
 
-**🪑 Desk reset**: ten minutes that undo sitting. Exercises plus a twice-a-day schedule.
+**🪑 Desk reset**: ten minutes that undo sitting.
 
 | | |
 |---|---|
 | Exercises | Bodyweight squats 2×15 · Push-ups 2×10 · Glute bridge 2×15 · Wall sit 2×45 s · Doorway chest stretch 2×30 s · Cat-cow 1×60 s |
 | Routine | 🪑 Desk reset (Timer) |
 | Other | Stiffness (neck/back) 0–5, "Loose"…"Locked", counts against the positivity score |
-| Plan (Part B) | Mon–Fri 11:00 and 16:00, 10 min |
 | Goal / dashboard | Desk reset ≥ 5 per week; stiffness trend over 30 days next to this week's resets |
 
 **🏃 Run log**: endurance with a fitness trend.
@@ -139,7 +128,6 @@ Every number below is a starting point:
 |---|---|
 | Caffeine buttons (typical mg, via *Also include*) | Espresso 63 · Double / Freddo espresso 126 · Filter coffee 95 · Greek coffee 60 · Black tea 47 · Green tea 28 · Cola 34 · Energy drink 80 → `#caffeine` (mg, sum) |
 | Sleep | Combo **Morning check-in** = Sleep (hours, average) + Sleep quality (0–100 %) + Energy (1–5) · Woke up at night (tap per time) · Screens in bed (counts against positivity) |
-| Plan (Part B) | Wind down, every day 22:30, 30 min |
 | Goal | Caffeine ≤ 400 mg per day (the EFSA safe daily amount) |
 | Dashboard | Caffeine today · **Last caffeine** (Last Used: "4 h ago", your cut-off at a glance) · caffeine over 30 days · sleep quality line · sleep hours min/max |
 
@@ -156,7 +144,6 @@ Every number below is a starting point:
 | | |
 |---|---|
 | Trackers | Deep work (Timer) · Shallow work (Timer) · Focus 1–5 · **Pulled away by** picker → `+phone`, `+messages`, `+people`, `+noise`, `+hunger`, `+tired` · Phone in another room (counts towards positivity) |
-| Plan (Part B) | Deep work Mon–Fri 09:00–11:00 (Plan's card starts the timer) |
 | Goal | Deep work ≥ 2 h per day |
 | Dashboard | Deep work today and this week, focus line |
 
@@ -190,12 +177,12 @@ Every number below is a starting point:
 
 ## 5. Data integrity
 
-- The order is fixed: trackers, tabs, dashboards, goals and pivots first, then routines (exercise queue), then Plan (Plan queue).
+- The order is fixed: trackers, tabs, dashboards, goals and pivots first, then routines (exercise queue).
   - A routine or activity is added only when its trackers exist after step 1.
   - A failure stops the steps that depend on it and is reported. Re-running the install completes it, and nothing is duplicated.
 - Templates never write logs, sessions or Plan completions, and never change existing items (`addMissingOnly`).
 - After installing, the stores reload as today, plus Exercise and Plan.
-- No storage format changes; `routines` and `plan` in a template are new optional fields.
+- No storage format changes; `routines` in a template is a new optional field.
 
 ## 6. Tests and checks (before it is called done)
 
@@ -210,7 +197,6 @@ Every number below is a starting point:
   - Installed into a fresh profile, and on top of all the others.
   - Every button tapped once, checking the totals each produces: two espressos → `#caffeine` 126 today; Takeaway €12 → `#spent` 12. Goals and dashboards also checked.
   - Each routine started and finished.
-  - Plan activities appear on the right days.
 - **Regression checks:** existing checks (task, plan, exercise, smoke, layout, sweeps Light/Dark, energy).
 - **Speed:** start-up, tap → Saved, and opening Templates against Preview 13. The template files are only read when Templates is opened.
 
@@ -228,3 +214,16 @@ If something doesn't work as assumed, the template changes, not the app.
 - Templates from the internet (the existing "open by URL" stays as it is).
 - People in templates.
 - Seeding the built-ins into Build. They stay in Available, read-only, with "Copy to Build" to customise (§4).
+
+## 8. Decided by the owner (2026-11-30), and what changed while building
+
+- The built-ins live in **Available** (read-only, in the app), with **Copy to Build**.
+- **No Part B:** templates carry trackers and routines, not Plan schedules.
+- **All ten** templates are built.
+- Building showed (round 14):
+  - A value tracker is never a true one-tap button (only Ticks skip the input). So Protein & water has **Glass 250 ml** and **Bottle 500 ml** buttons (`#water(250)`, `#water(500)`), and **Water** stays for any amount.
+  - **Weekly goals were wrong across a month boundary** (`YYYY-MM-w` split such a week in two). Fixed: grouped by the week's first day (`goal-week.spec.ts`).
+  - **The Last Used widget froze its dashboard** once its tracker had a log (an effect that wrote and read the same state). Fixed with derived values (`widget-last-used.spec.ts`). Last caffeine and When did I last…? depend on it.
+  - Goals on Timer trackers are in seconds and show as times ("2h 0m"): Push day ≥ 1800 per week means 30 minutes.
+  - The four originals are unchanged. Self Care's `#water` is in fl oz (converted on install); installed after one of the new templates, the phone's `#water` (ml) is kept.
+- The templates are made by `scripts/build-templates.mjs` from a readable source; edit there and run it (`--check` verifies the files match).
