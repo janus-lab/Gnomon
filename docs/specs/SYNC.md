@@ -1,6 +1,6 @@
 # Sync between devices (specification)
 
-Status: **approved** by the owner on 2026-11-30 (answers in §22). Round 15 built the core (§4–§8, no network, nothing visible); rounds 16–18 follow §19.
+Status: **approved** by the owner on 2026-11-30 (answers in §22). Built: round 15 the core (§4–§8); round 16 (with round 17's screen) the relays, encryption, the connection, Settings → Sync, pairing and the web version (§23). Round 18: fixes from use.
 
 ## 0. In one paragraph
 
@@ -321,3 +321,15 @@ Each round follows the usual workflow: branch, tests that fail on the old code, 
   - Checking a 300-entry book: 3–4 ms.
   - The first scan of 3 years (32,400 entries): 0.4 s.
   - With sync off: tap → Saved and start-up unchanged against Preview 14; main bundle +1.7 KB.
+
+## 23. What round 16 built (2026-11-30), and differences from the plan above
+
+- **Relays** (`relay/`): `core/relay.mjs` (protocol v1 + the `/join` page), `node/server.mjs` + Dockerfile, `cloudflare/` (Worker, SQLite Durable Object per group, hibernating WebSockets, the web version as static assets). The conformance suite passes 11/11 on the memory core, the home server and Cloudflare (`wrangler dev`). Guides: `docs/sync/CLOUDFLARE.md`, `docs/sync/HOME_SERVER.md`.
+- **In the app**: Settings → Data → Sync (§13), the runner (§12), encryption (§9), pairing by QR or code. The QR opens `<relay>/join#<code>`; that page hands the code to the app (`nomie6sync://join`, no permission) or opens the web version. The code never reaches a server (`#`).
+- **Different from the plan:**
+  - *Change relay* is part of *Start over with a new key*: a new group on the chosen relay, then the other devices join again with the new code. Same result, one path to test.
+  - *Snapshots*: the relays store and serve them (tested), but the app doesn't write them yet. Without a snapshot no batch is ever removed, so a device away for a long time still catches up from the batches. At personal volumes (about 10 MB a year) that is fine for years; using snapshots to trim the relay is for later.
+  - *Held mass deletes*: besides Apply ("Delete here too"), **Keep them** puts the items back on the other devices (sent again, newer than the deletes).
+  - *Devices list*: a device appears once it has sent something (it announces itself at least every 12 hours while on screen).
+- **Found and fixed while building:** `listBooks` matched sync's index keys (`sync/idx/data/books/…`); Delete everything switched sync off before its last "Cancel" chance; writes made during start-up, before the engine loaded, were not marked.
+- **Re-review of round 15 (each with a test that fails on the round-15 engine):** a save landing while an incoming change was applied to the same file could be overwritten without a kept copy (R1); a crash right after an applied write made the next start send the applied value again with a new clock, beating a newer edit (R2), and lost the replaced version (R3); a write in flight when a check finished could be marked clean (R4); a delete left a duplicated id's second copy, which came back (R5). An engine being replaced now finishes before the next opens (R6). New key: `sync/applying` (the journal of an apply in progress).

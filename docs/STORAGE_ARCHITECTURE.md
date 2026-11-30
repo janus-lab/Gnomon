@@ -100,16 +100,34 @@ Before merging any change that touches storage:
 ## 8. Future: another backend, or sync
 
 - **A new backend** (for example native SQLite, not approved): implement `IStorage` in `engines/<name>/`, keep paths and values byte-identical, run the same contract tests against both engines, and migrate with the verified-copy plan in the audit (§9). LocalForage stays untouched as the fallback.
-- **Sync** (round 15: the core is built, not yet switched on; spec `docs/specs/SYNC.md`, CLAUDE.md I40): an optional layer behind the Storage facade, as planned here. It never changes these paths or values. Its own keys, all additive and per device:
+- **Sync** (rounds 15–16, Settings → Data → Sync; spec `docs/specs/SYNC.md`, CLAUDE.md I40): an optional layer behind the Storage facade, as planned here. It never changes these paths or values. Its own keys, all additive and per device:
 
   | Key | Content |
   |---|---|
-  | `sync/state` | `{ deviceId, lastSeq, outSeq, clock, joined, held?, blockedAt? }` |
+  | `sync/config` | `{ v: 1, relayUrl, secret, deviceName, since }`. **The group secret**: never in backups, snapshots or restores |
+  | `sync/state` | `{ deviceId, lastSeq, outSeq, clock, joined, held?, blockedAt?, devices?, announcedAt? }` |
   | `sync/idx/<path>` | `{ itemKey: [hash \| null, clock] }` (null = deleted; kept so nothing comes back) |
   | `sync/out/<n>` | `{ changes: [{ p, k, c, b, v? , d? }] }` not yet confirmed by the relay |
+  | `sync/applying` | The index entries of an apply in progress; finished at the next start after a crash |
   | `sync/held` | A held batch (many deletes) waiting for the owner |
   | `sync/kept` | Kept copies: versions replaced by another device's newer change |
   | localStorage `nomie-sync-dirty` | Paths written but not yet checked |
+  | localStorage `nomie-sync-on` | `'1'` while sync is on: writes are marked from the first moment of start-up |
+
+  **Relay protocol v1** (`relay/core/relay.mjs`; any host that passes `relay/conformance/suite.mjs` works):
+
+  | Call | |
+  |---|---|
+  | `GET /v1/info` | `{ protocol: 1, live, maxBatchBytes, maxRequestBytes, maxPage, maxAppend, … }` |
+  | `POST /v1/g/<group>` | Create (Bearer token; the relay keeps its SHA-256). Same token again: 200; another: 409 |
+  | `GET` / `DELETE /v1/g/<group>` | Status `{ lastSeq, first, snapshot }` / delete the group |
+  | `POST /v1/g/<group>/batches` | `{ batches: [{ id, data }] }` → `{ seqs }`. Idempotent by id |
+  | `GET /v1/g/<group>/batches?after=n&limit=m` | `{ batches: [{ seq, id, data }], more, first }` |
+  | `PUT` / `GET /v1/g/<group>/snapshot` | In parts (`?upTo&part&parts&upload`); visible when complete |
+  | `GET /v1/g/<group>/live` | WebSocket, subprotocols `nomie-sync-v1` + `t.<token>`; messages `{ seq }`; `ping` → `pong` |
+  | `GET /join` | The pairing page (reads `#<code>` in the browser) |
+
+  Inside `data` (decrypted): `{ v: 1, dev, name?, at, changes: [{ p: path, k: item key, c: clock, b?: base clock, v?: value, d?: 1 }] }`. Envelope: `n1[z].<iv>.<ciphertext>` (base64url; `z` = deflate-raw first), AES-256-GCM, additional data `nomie-sync-v1|<group>|batch|<id>`. Keys: HKDF-SHA256 of the 16-byte secret, salt `nomie-sync-v1`, info `group` (128 bits, base32 lowercase), `token` (256 bits, base64url), `key`. Pairing code: the secret in Crockford base 32, 26 characters.
 
   `sync/…` is never in a backup or snapshot, and a restore never writes it. The old CouchDB and Nomie Server engines stay hidden and untouched.
 - **The old engines:** the CouchDB engine (`engines/pouchdb/`) and the Nomie Server engine (`engines/nomie-server/`) are still in the code, isolated.

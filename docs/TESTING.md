@@ -4,7 +4,7 @@
 
 | Command | What it does | When |
 |---|---|---|
-| `npm test` | All Vitest unit and regression tests (110 files, 814 tests at the time of writing) | Every change; must pass |
+| `npm test` | All Vitest unit and regression tests (113 files, 844 tests at the time of writing) | Every change; must pass |
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
@@ -63,10 +63,13 @@ The browser scripts need Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH=<dir> 
 | `src/domains/plan/plan-tasks.spec.ts`, `plan-task-flow.spec.ts`, `backup-roundtrip.spec.ts` (round 11 block) | One-time tasks: add/edit/delete (tombstone), Delay (1 hour rounding and midnight, 1 day from today, counted), Today on overdue, overdue across midnight, what a day shows; activities untouched and `tasks` kept by the activity reducers; the didn't-do note counts nothing (#, @, + → words, ^ kept); Done saves the exact text then marks, a failed save marks nothing, a double tap saves one note, plan write failure says so; a deleted note reopens its task (no write when unrelated); the dot count; idle load; restore in both modes (deleted stays deleted, newer side whole, old backups) |
 | `src/domains/plan/plan-polish.spec.ts`, `plan-task-flow.spec.ts` (timing block), `plan-task-actions.spec.ts` | Round 12: the strip's arrows (Sunday → Monday, both week starts, 60 weeks); a task's emoji/colour (stored, kept by delay/finish/reopen, removed, validated); changes clone only the changed task (frozen input, other tasks shared); the index answers as a full scan after every change; an Undo during the done write reopens the task; an edited note moves its task's time; `#Coffee's` finds coffee; "Done, with a note" reopens with the typed text after a failed save |
 | `src/domains/templates/template-routines.spec.ts` | Round 14: routine install planning (kept, Timer tag taken, exercise left out, the phone's tracker wins), adding twice, a deleted routine installed again, running Timer state and `since` stripped (stored, installed), exercise units; the real install on in-memory storage: once, the phone's tracker kept, a failed `exercise.json` or `trackers.json` write reported and completed on retry. The stripping and unit tests fail on Preview 13 |
-| `src/domains/sync/sync-core.spec.ts` | Round 15, sync (no network): items, clocks, hashing; two devices, never open together; no echo; edits of different entries merge; the same entry: newer wins, the other kept; deletes not undone by an offline device; delete vs a newer edit; moved entries; trackers and tabs per item; held deletes (and moves not held); a lost reply makes no duplicate; crash after a save; crash in the bookkeeping; a failed index save retried; joining with own data; a newer batch format stops; a clock an hour behind; restoring a kept copy |
-| `src/domains/sync/sync-simulation.spec.ts` | Round 15: 3 simulated devices, 40 seeds × 260 random steps (adds, edits, moves, deletes, trackers, tabs, Plan tasks, offline, crashes, failed bookkeeping writes, relay failures and lost replies). Afterwards: identical data everywhere, the newest change of every item, nothing silently lost, untouched entries present. Long search: `SYNC_SEEDS=1000 SYNC_STEPS=800 npx vitest run src/domains/sync/sync-simulation.spec.ts` (1000/1000 passed); `SYNC_SEED=n` runs one, `SYNC_DEBUG=1` prints the differences |
-| `src/domains/sync/sync-app.spec.ts` | Round 15: sync with the real LedgerStore, TrackerStore, GoalStore, PlanStore, ExerciseStore: off until started; the tablet's entry, tracker, goal, task and routine reach storage and the stores; a phone save reaches the tablet; a later local change keeps the remote one; a never-loaded store is loaded first; a non-list book is never overwritten; a failed write is applied again later; bulk entries rebuild usage once |
+| `src/domains/sync/sync-core.spec.ts` | Round 15, sync (no network): items, clocks, hashing; two devices, never open together; no echo; edits of different entries merge; the same entry: newer wins, the other kept; deletes not undone by an offline device; delete vs a newer edit; moved entries; trackers and tabs per item; held deletes (and moves not held); a lost reply makes no duplicate; crash after a save; crash in the bookkeeping; a failed index save retried; joining with own data; a newer batch format stops; a clock an hour behind; restoring a kept copy. Round 16: "Keep them" for a held mass delete; device names; the outbox byte budget; R1 a save during an apply wins; R2 a crash after an applied write doesn't resend it; R3 …and keeps the replaced version; R4 a write in flight when a check ends; R5 a delete removes duplicates (R1–R5 fail on the round-15 engine) |
+| `src/domains/sync/sync-simulation.spec.ts` | Round 15: 3 simulated devices, 40 seeds × 260 random steps (adds, edits, moves, deletes, trackers, tabs, Plan tasks, offline, crashes, failed bookkeeping writes, relay failures and lost replies). Afterwards: identical data everywhere, the newest change of every item, nothing silently lost, untouched entries present. Round 16 adds saves during an apply and crashes right after an applied write. Long search: `SYNC_SEEDS=1000 SYNC_STEPS=800 npx vitest run src/domains/sync/sync-simulation.spec.ts` (1000/1000 passed, round 16). Its checks (convergence, nothing missing) don't see a lost edit when all devices agree on it: the targeted R1–R5 tests do; `SYNC_SEED=n` runs one, `SYNC_DEBUG=1` prints the differences |
+| `src/domains/sync/sync-app.spec.ts` | Round 16 adds R6 (guard): starting sync again while the old engine is busy never reuses a batch id. Round 15: sync with the real LedgerStore, TrackerStore, GoalStore, PlanStore, ExerciseStore: off until started; the tablet's entry, tracker, goal, task and routine reach storage and the stores; a phone save reaches the tablet; a later local change keeps the remote one; a never-loaded store is loaded first; a non-list book is never overwritten; a failed write is applied again later; bulk entries rebuild usage once |
 | `src/domains/storage/storage-sync-hooks.spec.ts` | Round 15: the Storage facade tells sync before and after every put/delete (also a failed one), never for `sync/…`, nothing while off, and a failing hook never breaks a save (the first test fails on Preview 14) |
+| `src/domains/sync/sync-network.spec.ts` | Round 16: pairing codes (round trip, forgiving input, last-letter typos caught), pairing links, relay addresses (https only; http for this computer); keys derived the same from the same secret; a changed batch, or one moved to another id or group, refused; nothing readable sent. Two devices over HTTP through the real home-server relay: an entry each way, names inside the encryption, only ciphertext on the relay's disk; a wrong code refused; a changed batch on the relay stops sync (never applied or skipped); relay down: changes wait, then go; live pings |
+| `src/domains/ledger/list-books.spec.ts` | Round 16: `listBooks` never returns `sync/…` bookkeeping (fails on Preview 15) |
+| `relay/relay-hosts.spec.ts` | Round 16: the relay conformance suite (11 checks: info, CORS, groups and tokens, idempotent append, concurrent appends, paging, validation, snapshots, live, live refused, delete) on the in-memory core and the home server; home server: confirmed batches and their ids survive a restart, a torn last line is cut off, a damaged line is refused (500), its web files (routes, cache headers, no path escape), no token on disk. Cloudflare: `cd relay/cloudflare && npx wrangler dev`, then `npm run relay:check -- http://127.0.0.1:8787` (11/11 on 2026-11-30) |
 | `src/domains/goals/goal-week.spec.ts` | Round 14: a weekly goal counts a week that crosses a month boundary as one week (both fail on Preview 13) |
 | `src/domains/dashboard2/widget/types/widget-last-used.spec.ts` | Round 14: the Last Used widget shows "2 days ago" without an effect loop (fails on Preview 13) |
 | `src/BootStore.spec.ts`, `src/domains/storage/engines/localforage/engine.localforage.spec.ts` | Round 13: storage's "ready" runs a late caller at once (and waiting callers once); `bootNomie` resolves when storage is already ready and rejects when loading fails. Both fail on Preview 12 |
@@ -121,6 +124,7 @@ Setup: install the APK. For performance, use a release-type build (preview or re
 | | 6.8.0-android.13-preview | | | |
 | | 6.8.0-android.14-preview | | | |
 | | 6.8.0-android.15-preview | | | |
+| | 6.8.0-android.16-preview | | | |
 
 ## 6. Round 2 checklist (6.8.0-android.2)
 
@@ -528,3 +532,36 @@ Install over Preview 14. Sync can't be switched on yet; this round only changed 
 | Main bundle | 2,863,172 B | 2,864,857 B (+1.7 KB: hooks and store methods; the engine is not bundled) |
 | Energy, quiet: hidden | 0 wake-ups/min | 0 wake-ups/min, 0 script ms/min |
 | Sync core (not running in the app yet) | — | 3–4 ms to check a 300-entry book; 0.4 s first scan of 32,400 entries |
+
+## 20. Round 16 checklist (6.8.0-android.16): sync between your devices
+
+Needs a relay first: `docs/sync/CLOUDFLARE.md` (or `HOME_SERVER.md`). Install Preview 16 over 15 on the phone; on the tablet too (same file).
+
+| # | Check | Pass when |
+|---|---|---|
+| Y1 | Settings → Data: the **Sync** row says "Off". Use Nomie a while | Everything as in Preview 15; nothing is sent anywhere |
+| Y2 | Phone: Sync → Set up on this device → your relay address → Set up sync | "Up to date" within a minute (3 years of entries: the first upload takes longest) |
+| Y3 | Phone: Add a device. Tablet: scan the QR code with its camera app → Open in the Nomie app | Nomie opens on the tablet's Join screen with the address and code filled in; Join → your phone's data appears |
+| Y4 | Desktop: open the relay address in Chrome → Settings → Sync → Join with a code (address filled in) → type the code | Your data appears in the browser |
+| Y5 | Tap a tracker on the phone with the tablet open | It appears on the tablet within a few seconds, without touching it |
+| Y6 | Tablet screen off (or Nomie in the background); log on the phone; turn the tablet on | The entry arrives right after the tablet comes back |
+| Y7 | Phone in flight mode: log two entries; tablet: log one; flight mode off | All three on both, nothing twice |
+| Y8 | Edit the same entry on two devices while one is offline, then sync | The later edit wins on both; the other is under Sync → Kept copies, and Restore brings it back on both |
+| Y9 | Delete an entry on one device | Gone on the others, and it stays gone after restarting all of them |
+| Y10 | Sync → Devices on each | All devices by name, with "last seen" |
+| Y11 | Leave the phone overnight with Nomie open, screen off (your usual) | Battery as before; in the morning it catches up in seconds |
+| Y12 | Settings → Backup → make a backup and a snapshot | Work as before; restoring a backup on another device doesn't change its sync settings |
+| Y13 | Tablet: Sync → Turn off on this device | Its data stays; changes no longer go either way |
+
+## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
+
+| | Preview 15 | Preview 16 |
+|---|---|---|
+| Start-up, 3 years of data, boot ms, sync off (three runs of 5) | 1083, 1095, 1104 | 1101, 1089, 1083 (no difference) |
+| Tap → Saved, 4× throttle, sync off (median ms, two runs) | 102, 100 | 107, 99 |
+| Main bundle | 2,864,857 B | 2,873,099 B (+8 KB: Settings row, status, boot, early hooks). Engine 33 KB, screen 14 KB, crypto 4 KB: separate chunks, loaded only with sync on |
+| Energy, quiet, sync off: hidden | 0 wake-ups/min | 0 wake-ups/min |
+| Energy, quiet, **sync on**: hidden | — | 0 wake-ups/min, 0 relay messages; on resume one fetch + the live connection |
+| UI sweep (light, dark) | templates, template-preview, template-from-routine sheets end 5 px into the bottom inset | the same (not changed by this round; open) |
+| On screen idle, sync on vs off | — | 8 vs 8 wake-ups/min (all from an existing 10 s app timer); the live connection's keep-alive is every 45 s |
+| An entry on one device to the other (on screen, local relay) | — | 0.26 s |
