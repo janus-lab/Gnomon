@@ -15,19 +15,11 @@
   const { widget = $bindable(), trackable = $bindable(), usage = $bindable() } = $props()
 
   let dateFormat = $state(getDateFormats())
-  let lastUsedDate = $state<Date | undefined>(undefined)
-  let lastUsedValue = $state<number | undefined>(undefined)
-  let last = $state<undefined | { d: string; v: number }>(undefined)
-
-  $effect(() => {
-    if (trackable && $UsageStore[trackable.tag]) {
-      last = $UsageStore[trackable.tag].last
-      if (last) {
-        lastUsedDate = new Date(last.d)
-        lastUsedValue = last.v
-      }
-    }
-  })
+  // Derived, not set in an effect: the effect wrote `last` and read it back, so it ran
+  // itself again forever and froze the dashboard once the tracker had a log
+  const last = $derived<undefined | { d: string; v: number }>(trackable ? $UsageStore[trackable.tag]?.last : undefined)
+  const lastUsedDate = $derived<Date | undefined>(last ? new Date(last.d) : undefined)
+  const lastUsedValue = $derived<number | undefined>(last ? last.v : undefined)
 </script>
 
 {#if widget}
