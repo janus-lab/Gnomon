@@ -107,6 +107,35 @@ describe('sync with the real stores', () => {
     vi.mocked(InitTrackableStore).mockClear()
   })
 
+  it('R6 (guard): starting sync again while the old engine is busy: no batch id used twice, nothing lost, also after a restart', async () => {
+    const { relay, phone, tablet } = await setup()
+    const end = Date.now()
+    // The running engine is busy (a long fetch, say) when a save comes in: its check waits in the
+    // queue. Then sync starts again (Start over, a restart of the runner)
+    let release: () => void = () => undefined
+    ;(phone as any).run(() => new Promise<void>((r) => (release = r)))
+    await saveLog(new NLog({ _id: 'r6a00001', note: 'first, checked by the old engine', end, start: end - 1000 }))
+    setTimeout(() => release(), 30)
+    const again = await startSync(relay, {}, createAppSyncIO())
+    await saveLog(new NLog({ _id: 'r6b00002', note: 'second, by the new engine', end: end + 1, start: end }))
+    await again.idle()
+    await new Promise((r) => setTimeout(r, 60)) // the old engine's queue has run by now
+    await again.syncNow()
+    // Nomie starts again later: a new change must get a batch number never used before
+    const later = await startSync(relay, {}, createAppSyncIO())
+    await later.idle()
+    await saveLog(new NLog({ _id: 'r6c00003', note: 'third, after a restart', end: end + 2, start: end + 1 }))
+    await later.idle()
+    await later.syncNow()
+    const batchIds = relay.batches.map((x) => x.id)
+    expect(new Set(batchIds).size).toBe(batchIds.length)
+    await tablet.syncNow()
+    const notes = tablet.book(todayBook()).map((l: any) => l.note)
+    expect(notes).toContain('first, checked by the old engine')
+    expect(notes).toContain('second, by the new engine')
+    expect(notes).toContain('third, after a restart')
+  })
+
   it('is off until started: writes are not watched', async () => {
     expect(syncHooksActive()).toBe(false)
     await TrackerStore.upsert(new TrackerClass({ tag: 'water', label: 'Water' }))

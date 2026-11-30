@@ -111,6 +111,11 @@ const HELD = 'sync/held'
 const KEPT = 'sync/kept'
 const OUT = 'sync/out/'
 const IDX = 'sync/idx/'
+/** An apply in progress: the index entries it will record, finished at the next start after a crash */
+const APPLYING = 'sync/applying'
+
+/** An item's hash, or null when it is not there */
+const hashOf = (item: any): string | null => (item === undefined ? null : itemHash(item))
 
 export const idxKey = (path: string) => `${IDX}${path}`
 const outKey = (n: number) => `${OUT}${String(n).padStart(10, '0')}`
@@ -142,6 +147,10 @@ export class SyncDevice {
   /** Paths whose index in memory is newer than the stored one (its last save failed) */
   private idxUnsaved = new Set<string>()
   private pulling: Promise<string> | null = null
+  /** Writes started and not finished, per path: a path is clean only when none is in flight */
+  private inflight = new Map<string, number>()
+  /** Closed engines take no new work (a new engine for the same storage may be starting) */
+  private closed = false
 
   private constructor(public io: SyncIO, public relay: RelayConnector, state: SyncState, opts: SyncOptions = {}) {
     this.opts = {
@@ -167,6 +176,9 @@ export class SyncDevice {
       await io.meta.put(STATE, state)
     }
     const device = new SyncDevice(io, relay, state, opts)
+    // An apply a crash interrupted is finished first, before any check could take its writes
+    // for local changes (and send them again with new clocks)
+    device.run(() => device.recoverApplying()).catch(() => undefined)
     if (state.joined) for (const p of io.dirty.all()) device.schedule(p)
     return device
   }
@@ -180,8 +192,21 @@ export class SyncDevice {
     await this.io.meta.put(STATE, this.state)
   }
 
+  /**
+   * Stop taking work. What is running finishes (await idle()); nothing new starts. Used before
+   * another engine opens the same storage, so two never write the outbox numbers at once.
+   */
+  close() {
+    this.closed = true
+  }
+
+  get isClosed() {
+    return this.closed
+  }
+
   /** Run on the queue. Errors are recorded and passed on to the caller. */
   private run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.closed) return Promise.reject(new Error('sync: this engine was closed'))
     const result = this.queue.then(task, task)
     this.queue = result.then(
       () => undefined,
@@ -205,18 +230,22 @@ export class SyncDevice {
   // ---------------------------------------------------------------- hooks (from Storage)
 
   willWrite(path: string) {
-    if (!isSyncedPath(path)) return
+    if (!isSyncedPath(path) || this.closed) return
     this.gen.set(path, (this.gen.get(path) || 0) + 1)
+    this.inflight.set(path, (this.inflight.get(path) || 0) + 1)
     this.io.dirty.add(path)
   }
 
   didWrite(path: string) {
-    if (!isSyncedPath(path)) return
+    if (!isSyncedPath(path) || this.closed) return
+    const n = (this.inflight.get(path) || 0) - 1
+    if (n > 0) this.inflight.set(path, n)
+    else this.inflight.delete(path)
     this.schedule(path)
   }
 
   private schedule(path: string) {
-    if (this.scheduled.has(path)) return
+    if (this.scheduled.has(path) || this.closed) return
     this.scheduled.add(path)
     this.run(async () => {
       this.scheduled.delete(path)
@@ -276,7 +305,9 @@ export class SyncDevice {
     // The index is saved when it changed, or when its last save failed. Until it is stored, the
     // path stays dirty: after a crash it is checked again against the stored (older) index.
     if (changes.length || this.idxUnsaved.has(path)) await this.saveIndex(path, idx)
-    if ((this.gen.get(path) || 0) === generation) this.io.dirty.remove(path)
+    // Clean only when no write came in since the check began and none is still in flight (a
+    // write in flight may not be stored yet: what was read may not include it)
+    if ((this.gen.get(path) || 0) === generation && !this.inflight.get(path)) this.io.dirty.remove(path)
     return changes.length
   }
 
@@ -371,7 +402,7 @@ export class SyncDevice {
       await null
       let sent = 0
       try {
-        while (true) {
+        while (!this.closed) {
           const keys = (await this.io.meta.list(OUT)).sort().slice(0, this.opts.pushLimit)
           if (!keys.length) break
           const entries = await Promise.all(keys.map((k) => this.io.meta.get(k)))
@@ -410,6 +441,7 @@ export class SyncDevice {
       await null
       try {
         while (true) {
+          if (this.closed) return 'closed'
           if (this.state.held) return 'held'
           if (this.state.blockedAt) return 'blocked'
           const before = this.state.lastSeq
@@ -552,31 +584,55 @@ export class SyncDevice {
     }
   }
 
+  /**
+   * Apply the incoming changes of one path:
+   * 1. Decide on what is stored now: per item the newer clock wins. An item that differs from
+   *    the index is a local change not checked yet (a write while applying): it is left alone
+   *    here; its check gives it a newer clock and sends it, as if it had been checked first.
+   *    (A joining device has no index yet: there the group's version wins and its own is kept.)
+   * 2. Before writing: the kept copies, and a journal of the index entries this will record.
+   * 3. The write, through the owning store, re-checking every item against what step 1 read.
+   * 4. The index, then the journal is removed. After a crash between 3 and 4 the journal is
+   *    finished at the next start (recoverApplying), so the applied values are never taken for
+   *    local edits and sent again with new clocks.
+   */
   private async applyPath(path: string, incoming: Map<string, Change>, summary: ApplySummary) {
     const kind = syncKind(path)
     const idx = await this.loadIndex(path)
+    const before = splitFile(kind, await this.io.read(path))
     const decided = new Map<string, Change>()
-    let kept: Array<KeptCopy> = []
+    const kept: Array<KeptCopy> = []
+    for (const [k, c] of incoming) {
+      const e = idx[k]
+      if (e && compareClocks(c.c, e[1]) <= 0) continue
+      const cur = before.get(k)
+      if (this.detecting && hashOf(cur) !== (e ? e[0] : null)) continue
+      if (cur !== undefined && !isStructuralKey(k)) {
+        const sawOurs = !!e && c.b === e[1]
+        if (!sawOurs && itemHash(cur) !== (c.d ? null : itemHash(c.v))) {
+          kept.push({ path, key: k, value: jsonCopy(cur), at: this.now(), replacedBy: c.c, ...(c.d ? { deleted: true } : {}) })
+        }
+      }
+      decided.set(k, c)
+    }
+    if (!decided.size) return
+    const entries: { [key: string]: IndexEntry } = {}
+    for (const [k, c] of decided) entries[k] = [c.d ? null : itemHash(c.v), c.c]
+    if (kept.length) await this.addKept(kept)
+    await this.io.meta.put(APPLYING, { path, entries })
+    const applied = new Map<string, Change>()
     const puts = new Map<string, any>()
     const dels = new Set<string>()
     await this.io.apply(path, (current: any) => {
-      decided.clear()
-      kept = []
+      applied.clear()
       puts.clear()
       dels.clear()
       // A file that is not the expected shape throws here: it is never overwritten
       const items = splitFile(kind, current)
-      for (const [k, c] of incoming) {
-        const e = idx[k]
-        if (e && compareClocks(c.c, e[1]) <= 0) continue
-        const cur = items.get(k)
-        if (cur !== undefined && !isStructuralKey(k)) {
-          const sawOurs = !!e && c.b === e[1]
-          if (!sawOurs && itemHash(cur) !== (c.d ? null : itemHash(c.v))) {
-            kept.push({ path, key: k, value: jsonCopy(cur), at: this.now(), replacedBy: c.c, ...(c.d ? { deleted: true } : {}) })
-          }
-        }
-        decided.set(k, c)
+      for (const [k, c] of decided) {
+        // Changed since step 1 (a local write meanwhile): that write wins, as above
+        if (hashOf(items.get(k)) !== hashOf(before.get(k))) continue
+        applied.set(k, c)
         if (c.d) {
           if (!isStructuralKey(k)) dels.add(k)
         } else puts.set(k, c.v)
@@ -584,12 +640,33 @@ export class SyncDevice {
       if (!puts.size && !dels.size) return current
       return applyToFile(kind, current, puts, dels)
     })
-    if (!decided.size) return
     // The index takes the incoming versions: the detector then sees no difference (no echo)
-    for (const [k, c] of decided) idx[k] = [c.d ? null : itemHash(c.v), c.c]
-    if (kept.length) await this.addKept(kept)
-    await this.saveIndex(path, idx)
+    for (const [k, c] of applied) idx[k] = [c.d ? null : itemHash(c.v), c.c]
+    if (applied.size) await this.saveIndex(path, idx)
+    await this.io.meta.delete(APPLYING)
     if (puts.size || dels.size) summary.paths.push({ path, puts: [...puts.keys()], deletes: [...dels] })
+  }
+
+  /** Finish an apply a crash interrupted: record the entries whose values did reach the file */
+  private async recoverApplying() {
+    const j = await this.io.meta.get(APPLYING)
+    if (!j || typeof j.path !== 'string' || !j.entries) return
+    const kind = syncKind(j.path)
+    if (kind) {
+      const items = splitFile(kind, await this.io.read(j.path))
+      const idx = await this.loadIndex(j.path)
+      let changed = false
+      for (const k of Object.keys(j.entries)) {
+        const [h, c] = j.entries[k] as IndexEntry
+        if (hashOf(items.get(k)) !== h) continue // that value never reached the file
+        if (idx[k] && compareClocks(c, idx[k][1]) <= 0) continue
+        this.clock.observe(c, this.now())
+        idx[k] = [h, c]
+        changed = true
+      }
+      if (changed) await this.saveIndex(j.path, idx)
+    }
+    await this.io.meta.delete(APPLYING)
   }
 
   // ---------------------------------------------------------------- held deletes, kept copies
@@ -662,6 +739,10 @@ export class SyncDevice {
 
   private async addKept(copies: Array<KeptCopy>) {
     const list: Array<KeptCopy> = (await this.io.meta.get(KEPT)) || []
+    // The same copy again (an apply repeated after a crash) is kept once
+    const have = new Set(list.map((c) => `${c.path}\u0000${c.key}\u0000${c.replacedBy}`))
+    copies = copies.filter((c) => !have.has(`${c.path}\u0000${c.key}\u0000${c.replacedBy}`))
+    if (!copies.length) return
     list.push(...copies)
     await this.io.meta.put(KEPT, list.slice(-this.opts.maxKept))
   }

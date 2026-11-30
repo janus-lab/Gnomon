@@ -10,7 +10,7 @@
  */
 import Storage from '../storage/storage'
 import { SyncDevice, type HeldBatch, type KeptCopy } from './sync-device'
-import { createAppSyncIO, localDirty, startSync, stopSync } from './sync-app'
+import { createAppSyncIO, localDirty, startSync, stopSync, stopSyncAndWait } from './sync-app'
 import { codeToSecret, deriveKeys, fromB64url, newSecret, pairingLink, secretToCode, toB64url, type SyncKeys } from './sync-crypto'
 import { EncryptedRelay, HttpRelay, normaliseRelayUrl, openLive, RelayError } from './sync-http'
 import { setSyncStopper, SYNC_DIRTY_KEY, SYNC_ON_KEY } from './sync-hooks'
@@ -314,6 +314,8 @@ export const joinGroup = async (relayUrl: string, code: string, deviceName: stri
 export const turnOff = async (): Promise<void> => {
   runner?.stop()
   runner = null
+  // The engine finishes what it is doing before its bookkeeping is removed
+  await stopSyncAndWait()
   await clearBookkeeping()
 }
 
@@ -331,6 +333,7 @@ export const startOver = async (relayUrl?: string): Promise<void> => {
   if (runner) await runner.device.syncNow().catch(() => undefined)
   runner?.stop()
   runner = null
+  await stopSyncAndWait()
   await setUpNewGroup(target, deviceName)
   try {
     const keys = await deriveKeys(fromB64url(old.secret))

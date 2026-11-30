@@ -130,10 +130,13 @@ export const createAppSyncIO = (): SyncIO => ({
 })
 
 let running: SyncDevice | null = null
+let closing: SyncDevice | null = null
 
 /** Open this device's sync engine and let it watch writes */
 export const startSync = async (relay: RelayConnector, opts: SyncOptions = {}, io: SyncIO = createAppSyncIO()): Promise<SyncDevice> => {
-  stopSync()
+  // The previous engine finishes what it is doing first: two engines must never write the
+  // same outbox numbers (a reused batch id is ignored by the relay as already stored)
+  await stopSyncAndWait()
   const device = await SyncDevice.open(io, relay, opts)
   setSyncHooks({ willWrite: (p) => device.willWrite(p), didWrite: (p) => device.didWrite(p) })
   running = device
@@ -143,7 +146,19 @@ export const startSync = async (relay: RelayConnector, opts: SyncOptions = {}, i
 /** Stop watching writes (sync's data stays; nothing is deleted) */
 export const stopSync = () => {
   setSyncHooks(null)
+  if (running) {
+    running.close()
+    closing = running
+  }
   running = null
+}
+
+/** Stop, and wait until the engine (also one stopped just before) has finished what it was doing */
+export const stopSyncAndWait = async () => {
+  stopSync()
+  const old = closing
+  closing = null
+  if (old) await old.idle().catch(() => undefined)
 }
 
 export const runningSync = () => running

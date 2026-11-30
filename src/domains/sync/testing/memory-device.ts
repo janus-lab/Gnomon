@@ -14,6 +14,12 @@ export class MemoryDevice {
   /** Make the next meta.put whose key starts with this fail (a crash in the middle of bookkeeping) */
   failMetaPut: string | null = null
   applied: Array<any> = []
+  /** Run once inside the next apply, before the store reads the file */
+  duringApply: ((path: string) => void) | null = null
+  /** The next apply stops right after its write (a crash before sync's bookkeeping) */
+  crashAfterApply = false
+  /** After a simulated crash nothing more reaches storage until restart() */
+  dead = false
 
   constructor(public name: string, public relay: RelayConnector, public opts: SyncOptions & { deviceId?: string } = {}) {}
 
@@ -34,9 +40,23 @@ export class MemoryDevice {
     read: async (p) => this.read(p),
     list: async () => [...this.files.keys()],
     apply: async (p, change) => {
+      // A local write that lands while an incoming change is being applied (inside the store)
+      if (this.duringApply) {
+        const fn = this.duringApply
+        this.duringApply = null
+        fn(p)
+      }
       const cur = this.read(p)
       const next = change(cur)
       if (next === cur) return
+      if (this.crashAfterApply) {
+        // The write lands (the facade marked it first), then the app dies: nothing after it runs
+        this.crashAfterApply = false
+        this.sync.willWrite(p)
+        this.files.set(p, JSON.stringify(next))
+        this.dead = true
+        throw new Error('simulated crash right after an applied write')
+      }
       this.write(p, next)
     },
     afterApply: async (s) => {
@@ -45,6 +65,7 @@ export class MemoryDevice {
     meta: {
       get: async (k) => (this.metaStore.has(k) ? JSON.parse(this.metaStore.get(k)) : null),
       put: async (k, v) => {
+        if (this.dead) throw new Error('the app is not running')
         if (this.failMetaPut && k.startsWith(this.failMetaPut)) {
           this.failMetaPut = null
           throw new Error(`simulated crash writing ${k}`)
@@ -52,6 +73,7 @@ export class MemoryDevice {
         this.metaStore.set(k, JSON.stringify(v))
       },
       delete: async (k) => {
+        if (this.dead) throw new Error('the app is not running')
         this.metaStore.delete(k)
       },
       list: async (prefix) => [...this.metaStore.keys()].filter((k) => k.startsWith(prefix)),
@@ -78,11 +100,6 @@ export class MemoryDevice {
 
   /** A write as the Storage facade does it: hooks before and after */
   write(path: string, value: any) {
-    if (process.env.SYNC_TRACE && path.includes(process.env.SYNC_TRACE_PATH || '') ) {
-      const had = (this.read(path) || []).some?.((l: any) => l._id === process.env.SYNC_TRACE)
-      const has = (value || []).some?.((l: any) => l._id === process.env.SYNC_TRACE)
-      if (had !== has) console.log('TRACE', this.name, path, had ? 'removes' : 'adds', process.env.SYNC_TRACE, new Error().stack.split('\n').slice(2, 6).map((x) => x.trim()).join(' | '))
-    }
     this.sync.willWrite(path)
     this.files.set(path, JSON.stringify(value))
     this.sync.didWrite(path)
@@ -103,6 +120,7 @@ export class MemoryDevice {
 
   async restart() {
     await this.sync.idle().catch(() => undefined)
+    this.dead = false
     await this.open()
     await this.sync.idle()
   }

@@ -115,10 +115,29 @@ const runSimulation = async (seed: number, steps: number) => {
       await d.restart()
     } else if (r < 0.96) {
       relay.failPushes = 1
-    } else if (r < 0.98) {
+    } else if (r < 0.97) {
       relay.loseReplies = 1
-    } else {
+    } else if (r < 0.98) {
       relay.failPulls = 1
+    } else if (r < 0.99) {
+      // a local edit saved at the moment an incoming change is applied to the same file
+      d.duringApply = (p) => {
+        if (!p.startsWith('data/books/')) return
+        const id = p.slice('data/books/'.length)
+        const here = d.book(id)
+        if (!here.length) return
+        const l = here[Math.floor(rand() * here.length)]
+        touched.add(l._id)
+        d.editLog(id, l._id, (x) => ({ ...x, note: `${x.note} / edited during apply ${step} on ${d.name}` }))
+      }
+      await d.syncNow()
+      d.duringApply = null
+    } else {
+      // a crash right after an applied write, before sync's bookkeeping
+      d.crashAfterApply = true
+      await d.syncNow()
+      d.crashAfterApply = false
+      await d.restart()
     }
     if (rand() < 0.5) await d.sync.idle().catch(() => undefined)
   }

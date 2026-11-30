@@ -71,12 +71,12 @@ export const applyToFile = (kind: SyncKind, current: any, puts: Map<string, any>
       const k = keyOf(item, field)
       if (!firstIndex.has(k)) firstIndex.set(k, i)
     })
+    // A delete removes every copy of the key (duplicates would otherwise bring it back)
     const removed = new Set<number>()
-    for (const k of deletes) {
-      if (k === ORDER) continue
-      const i = firstIndex.get(k)
-      if (i !== undefined) removed.add(i)
-    }
+    list.forEach((item, i) => {
+      const k = keyOf(item, field)
+      if (k !== ORDER && deletes.has(k)) removed.add(i)
+    })
     const appended: Array<any> = []
     for (const [k, v] of puts) {
       if (k === ORDER) continue

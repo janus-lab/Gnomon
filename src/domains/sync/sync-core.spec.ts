@@ -316,6 +316,92 @@ describe('two devices', () => {
     expect(ids(b, B2)).toEqual(['huge'])
   })
 
+  it('R1: a local edit saved while an incoming change is being applied wins, and is never silently lost', async () => {
+    const { a, b } = await pair()
+    a.addLog(B1, log('x', 'first'))
+    await a.syncNow()
+    await b.syncNow()
+    b.editLog(B1, 'x', (l: any) => ({ ...l, note: 'tablet edit' }))
+    await b.syncNow()
+    // The phone saves its own edit of the same entry at the moment the tablet's edit is applied
+    a.duringApply = () => a.editLog(B1, 'x', (l: any) => ({ ...l, note: 'phone edit, saved during the apply' }))
+    await a.syncNow()
+    await a.sync.idle()
+    await a.syncNow()
+    await b.syncNow()
+    expect(a.book(B1)[0].note).toBe('phone edit, saved during the apply')
+    expect(b.book(B1)[0].note).toBe('phone edit, saved during the apply')
+  })
+
+  it('R2: a crash right after an applied write never sends that value again as a new local edit', async () => {
+    const { relay, a, b } = await pair()
+    const c = await MemoryDevice.start('desktop', relay)
+    await c.sync.join()
+    a.addLog(B1, log('x', 'v1'))
+    await a.syncNow()
+    await b.syncNow()
+    await c.syncNow()
+    b.editLog(B1, 'x', (l: any) => ({ ...l, note: 'v2 from the tablet' }))
+    await b.syncNow()
+    a.crashAfterApply = true
+    await a.syncNow() // applies v2, then dies before its bookkeeping (not started again yet)
+    // Meanwhile the desktop edits it again: the newest version
+    await c.syncNow()
+    c.editLog(B1, 'x', (l: any) => ({ ...l, note: 'v3 from the desktop, the newest' }))
+    await c.syncNow()
+    await new Promise((r) => setTimeout(r, 5))
+    await a.restart() // the phone starts again, later than the desktop's edit
+    for (const d of [a, b, c, a, b, c]) await d.syncNow()
+    for (const d of [a, b, c]) expect(d.book(B1)[0].note).toBe('v3 from the desktop, the newest')
+  })
+
+  it('R3: a crash right after an applied write still keeps the version it replaced', async () => {
+    const { a, b } = await pair()
+    a.addLog(B1, log('x', 'shared'))
+    await a.syncNow()
+    await b.syncNow()
+    a.online = false
+    a.editLog(B1, 'x', (l: any) => ({ ...l, note: 'phone edit, not sent yet' }))
+    await a.sync.idle()
+    await new Promise((r) => setTimeout(r, 5))
+    b.editLog(B1, 'x', (l: any) => ({ ...l, note: 'tablet edit, newer' }))
+    await b.syncNow()
+    // The phone pulls (it can receive, not send), applies the newer edit, and dies before its bookkeeping
+    a.online = true
+    a.crashAfterApply = true
+    await a.sync.pullAll().catch(() => undefined)
+    await a.restart()
+    const kept = await a.sync.readKept()
+    expect(kept.map((k) => k.value.note)).toContain('phone edit, not sent yet')
+  })
+
+  it('R4: a write still in flight when a check finishes is found again after a crash', async () => {
+    const { a, b } = await pair()
+    a.addLog(B1, log('x', 'first write'))
+    // A second write of the same book starts before the first one's check has run…
+    const next = [...a.book(B1), log('y', 'second write, in flight')]
+    a.sync.willWrite(`data/books/${B1}`)
+    await a.sync.idle() // …the check of the first write runs and finishes
+    a.files.set(`data/books/${B1}`, JSON.stringify(next)) // the second write lands, then the app dies
+    await a.restart()
+    await a.syncNow()
+    await b.syncNow()
+    expect(ids(b, B1)).toEqual(['x', 'y'])
+  })
+
+  it('R5: a delete removes every copy of a duplicated id, so it never comes back', async () => {
+    const { a, b } = await pair()
+    a.addLog(B1, log('x', 'one'))
+    await a.syncNow()
+    await b.syncNow()
+    b.write(`data/books/${B1}`, [...b.book(B1), log('x', 'one')]) // the tablet happens to hold it twice
+    await b.syncNow()
+    a.deleteLog(B1, 'x')
+    for (const d of [a, b, a, b]) await d.syncNow()
+    expect(b.book(B1)).toEqual([])
+    expect(a.book(B1)).toEqual([])
+  })
+
   it('moving many entries to another day is not held', async () => {
     const { a, b } = await pair()
     for (let i = 0; i < 30; i++) a.addLog(B1, log(`l${i}`, `n${i}`))
