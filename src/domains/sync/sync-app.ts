@@ -6,11 +6,11 @@
  * the Storage facade only calls sync-hooks.ts, which does nothing until startSync() installs it.
  */
 import Storage from '../storage/storage'
-import { setSyncHooks } from './sync-hooks'
+import { setSyncHooks, SYNC_DIRTY_KEY } from './sync-hooks'
 import { SyncDevice, type ApplySummary, type RelayConnector, type SyncIO, type SyncOptions } from './sync-device'
 import { bookIdOfPath, isBookSyncPath } from './sync-paths'
 
-const DIRTY_KEY = 'nomie-sync-dirty'
+const DIRTY_KEY = SYNC_DIRTY_KEY
 
 /** Paths written but not yet checked by sync, kept in localStorage (written synchronously) */
 export const localDirty = (storage: Pick<globalThis.Storage, 'getItem' | 'setItem'> = localStorage) => {
