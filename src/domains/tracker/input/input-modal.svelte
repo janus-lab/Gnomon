@@ -48,6 +48,8 @@
   import type { TrackerInputResponseType } from './tracker-input-utils'
   import { ExerciseStore } from '../../exercise/ExerciseStore'
   import { activeSession } from '../../exercise/workout-model'
+  import { lastValueOf } from '../include-context'
+  import is from '../../../utils/is/is'
 
   // Props
 
@@ -59,6 +61,10 @@
     !!tracker && tracker.type === 'timer' && activeSession($ExerciseStore.file)?.timer?.trackerId === tracker.id
   )
   let manual = $state(false)
+  /** The number pad starts again when a quick amount is picked */
+  let calcKey = $state(0)
+  /** The value is the last amount used (not a default): the first key press replaces it */
+  let fromLast = $state(false)
   let nextLabel = $state(undefined)
   let saveLabel = $state('Save')
 
@@ -150,6 +156,10 @@
     // If the value changes, and no data.value exists.
     if (value && data.value !== undefined) {
       data.value = value
+    } else if (tracker.type === 'value' && !is.truthy(tracker.default) && lastValueOf(tracker.tag) !== undefined) {
+      // No default set: start at the last amount used (spec ALSO_INCLUDE §6); the first key replaces it
+      data.value = lastValueOf(tracker.tag)
+      fromLast = true
     } else {
       data.value = tracker.default || 0
     }
@@ -230,15 +240,36 @@
               }}
             />
           {:else if tracker.type === 'value' || tracker.type === 'tick'}
-            <NCalculator
-              value={data.value}
-              displayFormat={(input) => {
-                return tracker.displayValue(input || '')
-              }}
-              on:change={(changedValue) => {
-                data.value = changedValue.detail
-              }}
-            />
+            {#if tracker.type === 'value' && tracker.portions?.length}
+              <!-- Quick amounts (spec ALSO_INCLUDE §6): a chip fills the value, Save saves it -->
+              <div class="flex flex-wrap justify-center gap-2 px-4 pt-2" data-portions>
+                {#each tracker.portions as portion}
+                  <button
+                    type="button"
+                    data-portion={portion.value}
+                    class="h-9 px-3 rounded-full text-sm font-medium border {Number(data.value) === portion.value
+                      ? 'bg-primary-700 border-primary-700 text-white'
+                      : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-200'}"
+                    onclick={() => {
+                      data.value = portion.value
+                      calcKey++
+                    }}>{portion.label} · {tracker.displayValue(portion.value)}</button
+                  >
+                {/each}
+              </div>
+            {/if}
+            {#key calcKey}
+              <NCalculator
+                value={data.value}
+                defaultEphemeral={fromLast}
+                displayFormat={(input) => {
+                  return tracker.displayValue(input || '')
+                }}
+                on:change={(changedValue) => {
+                  data.value = changedValue.detail
+                }}
+              />
+            {/key}
           {:else if tracker.type === 'timer'}
             {#if workoutTimer}
               <p class="text-xs text-center text-gray-500 dark:text-gray-400 px-6 pt-1" data-workout-timer-note>

@@ -52,6 +52,7 @@
   import PositivityEditor from '../../positivity-editor/positivity-editor.svelte'
   import TrackableListBuilder from '../../TrackableListBuilder.svelte'
   import IncludeEditor from './include-editor.svelte'
+  import PortionsEditor from './portions-editor.svelte'
   import ExerciseConfigEditor from '../../../exercise/exercise-config-editor.svelte'
   import { normalizeExerciseConfig, primaryUom } from '../../../exercise/exercise-model'
 
@@ -114,7 +115,8 @@
           mathCheck ||
           tracker.uom !== 'num' ||
           tracker.step ||
-          tracker.one_tap
+          tracker.one_tap ||
+          tracker.portions?.length
 
         if (hasAdvancedProps) {
           advanced = true
@@ -555,6 +557,11 @@
     <List solo>
       <PositivityEditor {tracker} />
     </List>
+  {/if}
+
+  <!-- Quick amounts (spec ALSO_INCLUDE §6) -->
+  {#if tracker.type === 'value' && advanced}
+    <PortionsEditor {tracker} />
   {/if}
 
   <!-- Also Include
