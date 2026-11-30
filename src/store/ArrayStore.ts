@@ -79,9 +79,36 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
   const serialize = (state: ArrayStoreState): ArrayStoreState =>
     state.map((item) => (props.itemSerializer ? props.itemSerializer(item) : item))
 
+  /** Writes in flight: a failed sync write waits for them before it reloads what is stored */
+  const inflight = new Set<Promise<unknown>>()
+  const tracked = <T>(p: Promise<T>): Promise<T> => {
+    inflight.add(p)
+    p.then(
+      () => inflight.delete(p),
+      () => inflight.delete(p)
+    )
+    return p
+  }
+
+  /**
+   * After a failed sync write: memory becomes what is stored once the other writes have landed.
+   * Going back to a copy taken before would drop a local edit saved meanwhile (round 19). If the
+   * file can't be read, memory keeps that copy.
+   */
+  const reloadAfterFailedWrite = async (fallback: ArrayStoreState) => {
+    await Promise.allSettled([...inflight])
+    try {
+      const stored = await Storage.getStrict(path)
+      const list = Array.isArray(stored) ? stored : []
+      set(list.map((item: any) => (props.itemInitializer ? props.itemInitializer(item) : item)))
+    } catch (e) {
+      set(fallback)
+    }
+  }
+
   const _write = async (state: ArrayStoreState): Promise<ArrayStoreState> => {
     assertLoaded()
-    await Storage.put(path, serialize(state))
+    await tracked(Storage.put(path, serialize(state)))
     return state
   }
 
@@ -180,9 +207,9 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
     if (!Array.isArray(next)) throw new Error(`${path}: a list was expected`)
     set(next.map((item) => (props.itemInitializer ? props.itemInitializer(item) : item)))
     try {
-      await Storage.put(path, next)
+      await tracked(Storage.put(path, next))
     } catch (e) {
-      set(before)
+      await reloadAfterFailedWrite(before)
       throw e
     }
     return true
