@@ -59,6 +59,7 @@ docs/                these guides (ARCHITECTURE.md = file map); audit/2026-11-25
 - Location Lookup no longer delays saving (Preview 4): an entry saved without a recent position gets it a few seconds later; with no fix at all it stays without one.
 - Saving keeps an IndexedDB read and write per entry (about 30 ms at 4x CPU throttle in desktop Chromium); the button badge hides it. A memory cache of books would save the read but weaken protection against other writers, so it was not done.
 - Days with hundreds of entries still make the Timeline slow on very inflated data (TESTING.md §5b).
+- Tailwind scans every `*.html` under the project (`tailwind.config.js`, `./**/*.html`), build output and `node_modules` included, so a local build can carry a few unused CSS rules that a clean clone doesn't (Dec 2026: `.italic`, from Gradle's `android/build/reports/problems/problems-report.html`; JavaScript identical). Release APKs are built from a clean checkout. Narrowing the globs needs a check that no class the app uses comes only from outside `src/`.
 - The first start after each version runs a 5-year usage rebuild that keeps those books in memory (heap about 61 MB in the profile). It is fast now, but memory could be reduced by streaming the rebuild.
 - `svelte-navigator` uses history routing; Capacitor serves `index.html` for unknown paths, so deep routes work after a reload.
 - The OSM tile server needs network access, and its usage policy applies. Map and AI features need a network connection.
