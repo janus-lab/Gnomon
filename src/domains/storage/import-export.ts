@@ -372,6 +372,20 @@ export const writeStorageArchive = async (
   return { done, errors, localSettings }
 }
 
+/** The backup's files that this device has too, with content (sync bookkeeping not counted) */
+const filesOnBothSides = async (archive: N6StorageExport): Promise<Array<string>> => {
+  const both: Array<string> = []
+  for (const path of Object.keys(archive.files)) {
+    if (isSyncMetaPath(path)) continue
+    const here = await Storage.getStrict(path).catch(() => null)
+    const hasContent = Array.isArray(here) ? here.length > 0 : here && typeof here === 'object' ? Object.keys(here).length > 0 : !!here
+    if (hasContent) both.push(path)
+  }
+  return both
+}
+/** "trackers.json" -> "trackers", a book -> "entries" */
+const describeFile = (path: string): string => (isBookPath(path) ? 'entries' : path.replace(/^.*\//, '').replace(/\.json$/, ''))
+
 export const importStorageArchive = async (archive: N6StorageExport, props: ImportProps = {}): Promise<Boolean> => {
   const fileCount = Object.keys(archive.files).length
   const logCount =
@@ -399,13 +413,20 @@ export const importStorageArchive = async (archive: N6StorageExport, props: Impo
     // Dismissing the question keeps this device's version too.
     let mode: 'merge' | 'add-missing' = 'add-missing'
     if (!props.addMissingOnly && !props.silent) {
-      const useBackup = await Interact.confirm(
-        'Items already on this device',
-        'Some items exist on this device and in the backup. Keep this device\'s version (recommended), or use the version from the backup? Items only in the backup are always added.',
-        'Use backup version',
-        'Keep this device (recommended)'
-      )
-      mode = useBackup ? 'merge' : 'add-missing'
+      // Asked only when something of the backup is on this device too, and naming it: it was
+      // asked on every restore, also on an empty (wiped) device, where there is nothing to choose
+      const both = await filesOnBothSides(archive)
+      if (both.length) {
+        const kinds = [...new Set(both.map(describeFile))]
+        const names = kinds.slice(0, 6).join(', ') + (kinds.length > 6 ? `, and ${kinds.length - 6} more` : '')
+        const useBackup = await Interact.confirm(
+          'Items already on this device',
+          `On this device and in the backup: ${names}. Keep this device's version (recommended), or use the version from the backup? Items only in the backup are always added.`,
+          'Use backup version',
+          'Keep this device (recommended)'
+        )
+        mode = useBackup ? 'merge' : 'add-missing'
+      }
     }
     const { errors } = await writeStorageArchive(archive, (path, percent) => Interact.blocker(path, percent), mode)
 
