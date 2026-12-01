@@ -52,8 +52,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
-      - name: Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        with:
+          # The action's default list includes the old 'tools' package, which no longer exists
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+          log-accepted-android-sdk-licenses: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

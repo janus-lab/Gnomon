@@ -21,7 +21,8 @@ const apk = release ? args[2] : args[0]
 // The preview build: the owner's install (frozen ID and key). The release build: the public app,
 // signed with the release key whose certificate SHA-256 is given (docs/RELEASING.md).
 const APP_ID = release ? 'io.github.janus_lab.gnomon' : 'com.nomie6.personal.preview'
-const SIGNER = (release ? args[1] || '' : 'f8c4b4152918b7746f671bcbc0ab1515040f60db47d2298394bb591a2e3b70f2').replace(/:/g, '').toLowerCase()
+// Accepts the fingerprint as openssl prints it ("sha256 Fingerprint=AB:CD:…"), with or without colons
+const SIGNER = (release ? args[1] || '' : 'f8c4b4152918b7746f671bcbc0ab1515040f60db47d2298394bb591a2e3b70f2').replace(/^.*=/, '').replace(/[^0-9a-fA-F]/g, '').toLowerCase()
 if (!apk || !fs.existsSync(apk) || (release && !/^[0-9a-f]{64}$/.test(SIGNER))) {
   console.error('usage: node scripts/apk-check.mjs [--release <cert-sha256>] app.apk')
   process.exit(2)
