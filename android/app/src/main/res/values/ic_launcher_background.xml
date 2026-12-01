@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Gnomon navy (the launcher uses @mipmap/ic_launcher_background, this is its flat colour) -->
-    <color name="ic_launcher_background">#1A2D44</color>
-</resources>

@@ -2,7 +2,10 @@
 /**
  * Gnomon brand assets: every logo file the app, the Android build and the browser use, made
  * from the drawing below (logo B, chosen 2026-12-01: a gnomon with Nomie's eye, its long shadow
- * under a low sun, on Nomie-icon navy).
+ * under a low sun, on Nomie-icon navy). Refined 2026-12-01 (v2): one light source and one shadow.
+ * The sun is behind, to the left; the gnomon stands on the ground in front of the horizon and its
+ * single shadow falls forward to the right, tapering from its foot (v1 had a contact shadow
+ * under it as well as the long one, and a dark edge strip that read as a third).
  *
  *   PLAYWRIGHT_BROWSERS_PATH=... node scripts/brand.mjs
  *
@@ -29,15 +32,23 @@ const out = (p, data) => {
 }
 
 // ---- Colours (navy of the Nomie elephant icon, Nomie blue, the sun)
-export const C = { navyTop: '#2a4664', navyBottom: '#1a2d44', blueA: '#5ab6f0', blueB: '#2f86cc', edge: '#1f6fb0', sun: '#ffcf5c', ink: '#0b1625', pupil: '#05090f', word: '#1a2d44' }
+export const C = { navyTop: '#2a4664', navyBottom: '#1a2d44', groundTop: '#3d638c', groundBottom: '#2e5079', blueA: '#5ab6f0', blueB: '#2f86cc', sun: '#ffcf5c', ink: '#0b1625', pupil: '#05090f', word: '#1a2d44' }
 
-const defs = `<defs><linearGradient id="g-navy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.navyTop}"/><stop offset="1" stop-color="${C.navyBottom}"/></linearGradient><linearGradient id="g-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.blueA}"/><stop offset="1" stop-color="${C.blueB}"/></linearGradient><mask id="g-eye" maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108"><rect width="108" height="108" fill="#fff"/><circle cx="56.5" cy="56" r="4.6" fill="#000"/></mask></defs>`
-const GNOMON = 'M41 74 L63 74 L63 31 Z'
-// The mark (adaptive foreground): sun, ground, long shadow, the gnomon with Nomie's eye
-const markBody = `<circle cx="35" cy="35" r="9" fill="${C.sun}" opacity=".16"/><circle cx="35" cy="35" r="6.5" fill="${C.sun}"/><ellipse cx="55" cy="76" rx="25" ry="2.6" fill="${C.ink}" opacity=".45"/><polygon points="60,73.5 82,73.1 60,77.5" fill="${C.ink}" opacity=".7"/><path d="${GNOMON}" fill="url(#g-blue)" stroke="url(#g-blue)" stroke-width="4" stroke-linejoin="round"/><path d="M63 31 L63 74" stroke="${C.edge}" stroke-width="4" stroke-linecap="round" opacity=".45"/><circle cx="56.5" cy="56" r="4.6" fill="#fff"/><circle cx="57.4" cy="56.6" r="2.3" fill="${C.pupil}"/>`
-// Themed icon (Android 13+): one colour, the system tints it; the eye is a hole with its pupil
-const monoBody = `<circle cx="35" cy="35" r="6.5" fill="#000"/><polygon points="60,73.5 82,73.1 60,77.5" fill="#000" opacity=".5"/><path d="${GNOMON}" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round" mask="url(#g-eye)"/><circle cx="57.4" cy="56.6" r="2.3" fill="#000"/>`
-const bg = `<rect width="108" height="108" fill="url(#g-navy)"/>`
+const defs = `<defs><linearGradient id="g-navy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.navyTop}"/><stop offset="1" stop-color="${C.navyBottom}"/></linearGradient><linearGradient id="g-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.blueA}"/><stop offset="1" stop-color="${C.blueB}"/></linearGradient><linearGradient id="g-ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.groundTop}"/><stop offset="1" stop-color="${C.groundBottom}"/></linearGradient><mask id="g-eye" maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108"><rect width="108" height="108" fill="#fff"/><circle cx="53.5" cy="55" r="4.6" fill="#000"/></mask><radialGradient id="g-glow"><stop offset=".55" stop-color="${C.sun}" stop-opacity=".38"/><stop offset="1" stop-color="${C.sun}" stop-opacity="0"/></radialGradient><clipPath id="g-disc"><circle cx="54" cy="54" r="36"/></clipPath></defs>`
+const GNOMON = 'M39 73 L60 73 L60 30 Z'
+// The ground: a gentle horizon behind the gnomon's foot (background layer: it stays still when a
+// launcher moves the foreground)
+const GROUND = `<path d="M-10 70 Q54 62 118 70 V118 H-10 Z" fill="url(#g-ground)"/>`
+// The one shadow: from the foot, forward and to the right (away from the sun), tapering
+const SHADOW = 'M37.5 74.6 L61.5 73.4 L79 81 Z'
+// The mark (adaptive foreground): sun, shadow, the gnomon with Nomie's eye (looking along its shadow)
+const markBody = `<circle cx="34" cy="37" r="11.5" fill="url(#g-glow)"/><circle cx="34" cy="37" r="6.5" fill="${C.sun}"/><path d="${SHADOW}" fill="${C.ink}" opacity=".62" stroke="${C.ink}" stroke-opacity=".62" stroke-width="1.2" stroke-linejoin="round"/><path d="${GNOMON}" fill="url(#g-blue)" stroke="url(#g-blue)" stroke-width="4" stroke-linejoin="round"/><circle cx="53.5" cy="55" r="4.6" fill="#fff"/><circle cx="54.4" cy="55.6" r="2.3" fill="${C.pupil}"/>`
+// Themed icon (Android 13+): one colour, the system tints it; the ground is faint, the shadow
+// between, the eye a hole with its pupil
+const monoBody = `<circle cx="34" cy="37" r="6.5" fill="#000"/><path d="M18 69.2 Q54 63.4 90 69.2 V90 H18 Z" fill="#000" opacity=".22" clip-path="url(#g-disc)"/><path d="${SHADOW}" fill="#000" opacity=".5" stroke="#000" stroke-opacity=".5" stroke-width="1.2" stroke-linejoin="round"/><path d="${GNOMON}" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="round" mask="url(#g-eye)"/><circle cx="54.4" cy="55.6" r="2.3" fill="#000"/>`
+const bg = `<rect width="108" height="108" fill="url(#g-navy)"/>${GROUND}`
+// On a disc (Android 12+ splash, the web loading screen): the ground clipped to the disc
+const discGround = `<g clip-path="url(#g-disc)">${GROUND}</g>`
 const svg108 = (body, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"${extra}>${defs}${body}</svg>`
 
 // ---- Wordmark from Nomie's letters
@@ -87,10 +98,10 @@ const files = {
   'brand/gnomon-wordmark.svg': wordSvg(C.word),
   'brand/gnomon-lockup-light.svg': lockup(C.word),
   'brand/gnomon-lockup-dark.svg': lockup('#ffffff'),
-  // The launcher's view: the centre 72 units in a rounded square (favicon, "any" web icons)
-  'public/favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">${defs}<clipPath id="g-r"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath><g clip-path="url(#g-r)">${bg}${markBody}</g></svg>`,
+  // Browser tabs draw this at 16-32 px: the tighter view (centre 62 units), rounded
+  'public/favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 24 62 62">${defs}<clipPath id="g-r"><rect x="24" y="24" width="62" height="62" rx="13"/></clipPath><g clip-path="url(#g-r)">${bg}${markBody}</g></svg>`,
   // Loading screen in the browser and after Android's splash: the same disc and mark, same size
-  'public/images/gnomon-splash-mark.svg': svg108(`<circle cx="54" cy="54" r="36" fill="${C.navyTop}"/>${markBody}`),
+  'public/images/gnomon-splash-mark.svg': svg108(`<circle cx="54" cy="54" r="36" fill="${C.navyTop}"/>${discGround}${markBody}`),
   'public/images/gnomon-wordmark.svg': wordSvg(C.word),
   'public/images/gnomon-wordmark-white.svg': wordSvg('#ffffff'),
   'public/images/gnomon-lockup-light.svg': lockup(C.word),
@@ -117,24 +128,26 @@ const mono = svg108(monoBody)
 const RES = 'android/app/src/main/res'
 const DENS = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
 for (const [d, k] of Object.entries(DENS)) {
-  out(`${RES}/mipmap-${d}/ic_launcher_foreground.png`, await png(fore, 108 * k))
-  out(`${RES}/mipmap-${d}/ic_launcher_background.png`, await png(back, 108 * k, { opaque: true }))
-  out(`${RES}/mipmap-${d}/ic_launcher_monochrome.png`, await png(mono, 108 * k))
+  out(`${RES}/mipmap-${d}/ic_gnomon_foreground.png`, await png(fore, 108 * k))
+  out(`${RES}/mipmap-${d}/ic_gnomon_background.png`, await png(back, 108 * k, { opaque: true }))
+  out(`${RES}/mipmap-${d}/ic_gnomon_monochrome.png`, await png(mono, 108 * k))
   // Launchers without adaptive icons (none on Android 10+, kept for completeness)
-  out(`${RES}/mipmap-${d}/ic_launcher.png`, await png(icon, 48 * k, { crop: true, shape: 'rounded' }))
-  out(`${RES}/mipmap-${d}/ic_launcher_round.png`, await png(icon, 48 * k, { crop: true, shape: 'round' }))
+  out(`${RES}/mipmap-${d}/ic_gnomon.png`, await png(icon, 48 * k, { crop: true, shape: 'rounded' }))
+  out(`${RES}/mipmap-${d}/ic_gnomon_round.png`, await png(icon, 48 * k, { crop: true, shape: 'round' }))
 }
 // Android 12+ splash: the mark on the theme's icon disc (240 dp box, 160 dp disc = 108/72)
-out(`${RES}/drawable-nodpi/splash_icon.png`, await png(fore, 960))
+out(`${RES}/drawable-nodpi/splash_icon.png`, await png(svg108(discGround + markBody), 960))
 // Web
 for (const s of [72, 96, 120, 128, 144, 152, 180, 192, 384, 512]) out(`public/app-icons/gnomon-${s}.png`, await png(icon, s, { crop: true, shape: 'rounded' }))
 for (const s of [192, 384, 512]) out(`public/app-icons/gnomon-maskable-${s}.png`, await png(icon, s, { opaque: true }))
 out('public/app-icons/gnomon-apple-touch-180.png', await png(icon, 180, { crop: true, opaque: true }))
 out('public/favicon.png', await png(icon, 192, { crop: true, shape: 'rounded' }))
 // favicon.ico: 16, 32, 48 as PNG entries
+// 16 and 32 px: a tighter view (the centre 62 units) so the gnomon still reads
+const small = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 24 62 62">${defs}${bg}${markBody}</svg>`
 const icoSizes = [16, 32, 48]
 const imgs = []
-for (const s of icoSizes) imgs.push(await png(icon, s, { crop: true, shape: s <= 16 ? 'none' : 'rounded' }))
+for (const s of icoSizes) imgs.push(s <= 32 ? await png(small, s, { shape: s <= 16 ? 'none' : 'rounded' }) : await png(icon, s, { crop: true, shape: 'rounded' }))
 const head = Buffer.alloc(6 + 16 * imgs.length)
 head.writeUInt16LE(0, 0)
 head.writeUInt16LE(1, 2)
