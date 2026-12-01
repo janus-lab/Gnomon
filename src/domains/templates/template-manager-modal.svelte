@@ -130,7 +130,7 @@ import AvailableTemplatesList from './available-templates-list.svelte'
       </div>
     {:else}
       <AvailableTemplatesList />
-      <div class="px-4 py-4 text-center note-muted">Use templates to quickly setup Nomie.</div>
+      <div class="px-4 py-4 text-center note-muted">Use templates to quickly set up Gnomon.</div>
     {/if}
   </main>
 </BackdropModal>

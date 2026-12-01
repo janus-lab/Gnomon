@@ -232,7 +232,7 @@ import { openTimelineModal } from '../timeline/timeline-helpers';
         debounceSearch(evt.target.value)
       }}
       type="text"
-      placeholder="Search your Nomie"
+      placeholder="Search Gnomon"
       class="search-input rounded-t-2xl w-full"
     />
     <button on:click={close} class="absolute top-3 rounded-full right-3 h-7 w-7 flex items-center justify-center">

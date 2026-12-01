@@ -125,7 +125,7 @@ export const removeOccurrence = async (occ: PlanOccurrence, label: string) => {
     async () => {
       const ok = await Interact.confirm(
         `Remove ${label} from the plan?`,
-        `It is removed from every day (${days}). Logs already recorded stay in Nomie.`,
+        `It is removed from every day (${days}). Logs already recorded stay in Gnomon.`,
         'Remove'
       )
       if (ok) await updatePlan((plan) => deleteSchedule(plan, occ.activityId)).catch(report)
@@ -160,7 +160,7 @@ export const openOccurrenceMenu = (occ: PlanOccurrence, tracker: TrackerClass | 
   if (occ.done) {
     buttons.push({
       title: 'Mark as not done',
-      description: 'Only the plan changes. The log stays in Nomie.',
+      description: 'Only the plan changes. The log stays in Gnomon.',
       click: () => updatePlan((plan) => unmarkDone(plan, occ.activityId, occ.date)).catch(report),
     })
   }

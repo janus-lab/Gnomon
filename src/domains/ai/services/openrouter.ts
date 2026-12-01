@@ -66,7 +66,7 @@ export async function queryOpenRouter(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
         'HTTP-Referer': 'https://nomie.dailynomie.com',
-        'X-Title': 'Nomie - Personal Analytics'
+        'X-Title': 'Gnomon - Personal Analytics'
       },
       body: JSON.stringify({
         model,
@@ -130,7 +130,7 @@ export async function streamOpenRouter(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
         'HTTP-Referer': 'https://nomie.dailynomie.com',
-        'X-Title': 'Nomie - Personal Analytics'
+        'X-Title': 'Gnomon - Personal Analytics'
       },
       body: JSON.stringify({
         model,

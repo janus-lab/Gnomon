@@ -185,7 +185,7 @@ import Divider from '../../../components/divider/divider.svelte'
     let confirmed = await Interact.confirm(
       `Warning`,
       `This will add ${activeImporter.length()} new records to your data. Be 100% sure everything is accurate.
-      If you're unsure, launch Nomie in a private browswer and test on a local only account. Also, backup if you haven't for a while.`
+      If you're unsure, launch Gnomon in a private browser and test on a local only account. Also, backup if you haven't for a while.`
     )
     if (confirmed) {
       if (activeImporter.length() > 1000) {
@@ -345,7 +345,7 @@ import Divider from '../../../components/divider/divider.svelte'
         <ListItem bg="transparent">
           <span class="text-gray-500 text-sm leading-tight"
             >Select any CSV to begin. You can then map the appropriate fields to turn a row of data into a Note within
-            Nomie.</span
+            Gnomon.</span
           >
         </ListItem>
 

@@ -91,7 +91,7 @@
         ...addDividerToFirst(getBoardMenu($ActiveBoard)),
         ...[
           {
-            title: 'Search Nomie',
+            title: 'Search Gnomon',
             divider: true,
             icon: SearchIcon,
             click() {

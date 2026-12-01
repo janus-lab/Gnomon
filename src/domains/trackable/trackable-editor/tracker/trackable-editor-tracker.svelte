@@ -408,7 +408,7 @@
             transparent
             description={Lang.t(
               'tracker.note-description',
-              'Combine multiple trackers together using their #hashtags. For example, #mood #sleep_quality. Nomie will then ask for values one by one.'
+              'Combine multiple trackers together using their #hashtags. For example, #mood #sleep_quality. Gnomon will then ask for values one by one.'
             )}
           /> -->
     </List>

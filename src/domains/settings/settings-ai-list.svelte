@@ -180,7 +180,7 @@
               API Key Encryption Available
             </p>
             <p class="text-xs text-red-800 leading-tight">
-              Your Nomie data always stays local on your device, which provides strong security. You can add an additional layer of protection by enabling a PIN in
+              Your Gnomon data always stays local on your device, which provides strong security. You can add an additional layer of protection by enabling a PIN in
               <span class="font-semibold">More Settings → Security → Use PIN</span>
               to encrypt your API key.
             </p>

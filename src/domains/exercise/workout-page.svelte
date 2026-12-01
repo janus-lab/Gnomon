@@ -149,7 +149,7 @@
     })
   const discard = () =>
     run(async () => {
-      const ok = await Interact.confirm('Discard this workout?', 'Its timer is reset and no time is recorded. Exercises you recorded stay in Nomie.', 'Discard')
+      const ok = await Interact.confirm('Discard this workout?', 'Its timer is reset and no time is recorded. Exercises you recorded stay in Gnomon.', 'Discard')
       if (ok) await discardActiveWorkout()
     })
   const addExercise = (t: any) => onTrackerTap(new TrackerClass(t), $TrackableStore.trackables)
@@ -311,7 +311,7 @@
         <div class="flex items-center space-x-3">
           <div class="min-w-0 flex-grow">
             <div class="font-semibold text-gray-900 dark:text-white">Quick workout</div>
-            <p class="text-xs text-gray-500 dark:text-gray-400">Any exercises, no routine. The timer keeps running when Nomie is closed.</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">Any exercises, no routine. The timer keeps running when Gnomon is closed.</p>
           </div>
           <button type="button" class="wk-play" disabled={busy || $ExerciseStore.status !== 'ready'} onclick={() => start()} aria-label="Start a workout">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor" /></svg>

@@ -46,7 +46,7 @@
           {Lang.t('general.close', 'Close')}
         </Button>
       </div>
-      <h2 class="ntitle">Nomie {import.meta.env.PACKAGE_VERSION}</h2>
+      <h2 class="ntitle">Gnomon {import.meta.env.PACKAGE_VERSION}</h2>
     </ToolbarGrid>
   </header>
   {#if whatsNew && !showUpdates}

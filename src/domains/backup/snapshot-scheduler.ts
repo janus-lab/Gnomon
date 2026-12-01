@@ -59,7 +59,7 @@ export const checkForLostData = async (): Promise<boolean> => {
     const when = best.created.toLocaleString()
     const restore = await Interact.confirm(
       'Restore your data?',
-      `Nomie has no logs on this device, but an on-device snapshot from ${when} has ${best.logs.toLocaleString()} logs. This can happen when Android clears the app's web storage. Restore the snapshot?`,
+      `Gnomon has no logs on this device, but an on-device snapshot from ${when} has ${best.logs.toLocaleString()} logs. This can happen when Android clears the app's web storage. Restore the snapshot?`,
       'Restore'
     )
     if (restore) {

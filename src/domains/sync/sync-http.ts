@@ -79,7 +79,7 @@ export class HttpRelay {
 
   async getInfo(): Promise<RelayInfo> {
     const j = await this.call('GET', '/v1/info')
-    if (j.protocol !== 1) throw new RelayError('protocol', j.protocol > 1 ? 'The relay is newer than this Nomie: update Nomie' : 'Not a Nomie relay')
+    if (j.protocol !== 1) throw new RelayError('protocol', j.protocol > 1 ? 'The relay is newer than this Gnomon: update Gnomon' : 'Not a Nomie relay')
     this.info = {
       protocol: 1,
       live: !!j.live,

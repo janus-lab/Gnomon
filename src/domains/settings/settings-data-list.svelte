@@ -253,7 +253,7 @@
 <!-- <p class="list-note -mt-2 mb-2">
   {Lang.t(
     'general.update-last-used-description',
-    `When you delete a note, Nomie sometimes loses track of when a tracker, person, or context was last used. Use 'Update Last-Used Dates'  to update all of the last-used dates and values from the previous year.`
+    `When you delete a note, Gnomon sometimes loses track of when a tracker, person, or context was last used. Use 'Update Last-Used Dates'  to update all of the last-used dates and values from the previous year.`
   )}
 </p> -->
 <!-- 

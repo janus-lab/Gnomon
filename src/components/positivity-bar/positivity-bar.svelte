@@ -18,7 +18,7 @@
   })
 
   function whatsThis() {
-    let message = `Using your total negative (red), positive (green), and neutral (gray) events for the day, Nomie calculates your Positivity Score. 
+    let message = `Using your total negative (red), positive (green), and neutral (gray) events for the day, Gnomon calculates your Positivity Score. 
       ${counts.map((c) => `${math.round(c.count)} ${c.type}`).join(', ')}
     `
     Interact.alert('What is this?', message)

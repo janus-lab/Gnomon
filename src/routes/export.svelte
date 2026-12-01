@@ -45,7 +45,7 @@
       title={Lang.t('export.export-date', 'Create a Backup')}
       description={Lang.t(
         'export.backup-description',
-        'Export all your data as a single readable JSON file. This can be used to restore Nomie, or to inspect with your own programs.'
+        'Export all your data as a single readable JSON file. This can be used to restore Gnomon, or to inspect with your own programs.'
       )}
       emoji="📦"
       buttonLabel={Lang.t('export.backup-download', 'Download Backup')}

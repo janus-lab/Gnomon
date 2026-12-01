@@ -209,7 +209,7 @@ class Runner {
     const waiting = await this.device.outboxSize()
     if (result === 'held') return setStatus({ phase: 'held', waiting, error: 'Another device deleted many items: waiting for your answer', progress: null })
     if (result === 'blocked')
-      return setStatus({ phase: 'blocked', waiting, error: 'Another device uses a newer Nomie: update Nomie on this device', progress: null })
+      return setStatus({ phase: 'blocked', waiting, error: 'Another device uses a newer Gnomon: update Gnomon on this device', progress: null })
     setStatus({ phase: 'ok', lastOk: Date.now(), waiting, error: null, progress: null })
   }
 

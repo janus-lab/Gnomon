@@ -137,7 +137,7 @@
 
   const getEmptyBoardMenu = (): Array<any> => {
     const emptyBoardMenuButtons = [
-      { ...browseLibraryButton, ...{ description: `Browse Nomie's pre-built tracker library` } },
+      { ...browseLibraryButton, ...{ description: `Browse the pre-built tracker library` } },
       {
         ...getAddTrackerButton($ActiveBoard),
         ...{

@@ -120,7 +120,7 @@ import { Interact } from '../../store/interact';
     </Button>
   </div>
   <p class="mt-4 mb-1 text-gray-500 dark:text-gray-400 text-center text-sm">Location Tracking <Badge on:click={()=>{
-    Interact.alert(`Location Tracking`,'Have Nomie save your current location (lat,long) each time you record data.')
+    Interact.alert(`Location Tracking`,'Have Gnomon save your current location (lat,long) each time you record data.')
   }} value="?" /></p>
   
   

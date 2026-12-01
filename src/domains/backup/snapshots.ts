@@ -172,7 +172,7 @@ export const createSnapshotService = (deps: {
     const files = archive.counts?.files ?? Object.keys(archive.files || {}).length
     const previous = (await list())[0]
     if (!options.allowEmpty && logs === 0 && previous && previous.logs > 0) {
-      console.warn(`Snapshot skipped: Nomie has no logs, the previous snapshot has ${previous.logs}.`)
+      console.warn(`Snapshot skipped: Gnomon has no logs, the previous snapshot has ${previous.logs}.`)
       return { skipped: 'empty' }
     }
     const text = JSON.stringify(archive)

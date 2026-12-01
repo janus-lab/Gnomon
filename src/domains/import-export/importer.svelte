@@ -97,7 +97,7 @@
     async finish() {
       // Get a new latest book
       await LedgerStore.getFirstDate(true)
-      let confirmed = await Interact.confirm('Import Complete. Restart?', `It's best to reload Nomie after an import`)
+      let confirmed = await Interact.confirm('Import Complete. Restart?', `It's best to reload Gnomon after an import`)
       if (confirmed) {
         document.location.href = '/'
       }

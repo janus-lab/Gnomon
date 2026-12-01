@@ -93,7 +93,7 @@ export const deleteEverything = async () => {
   try {
     let res = await Interact.confirm(
       `${Lang.t('settings.danger-zone')}`,
-      `${Lang.t('settings.delete-warning', 'This will destroy ALL data in Nomie. Are you absolutely sure?')}`,
+      `${Lang.t('settings.delete-warning', 'This will destroy ALL data in Gnomon. Are you absolutely sure?')}`,
       `${Lang.t('settings.destroy', 'Destroy')}`
     )
 
@@ -102,7 +102,7 @@ export const deleteEverything = async () => {
 
       res = await Interact.confirm(
         `${Lang.t('settings.danger-zone')}`,
-        `${Lang.t('settings.delete-warning-again', 'So you REALLY want all ALL data in Nomie destroyed?')}`,
+        `${Lang.t('settings.delete-warning-again', 'So you REALLY want ALL data in Gnomon destroyed?')}`,
         `${Lang.t('settings.destroy', 'Destroy')}`
       )
       await wait(200)

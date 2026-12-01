@@ -383,8 +383,8 @@
 </div>
 
 <!-- <div class="list-note">
-  How does this work? Using at least 5 months of data, Nomie will compare this trackable to all others. Using a Sample
-  Correlation function, Nomie will calucate a correlation score.
+  How does this work? Using at least 5 months of data, Gnomon will compare this trackable to all others. Using a Sample
+  Correlation function, Gnomon will calculate a correlation score.
 </div> -->
 <style global lang="postcss">
   .progress-bar {

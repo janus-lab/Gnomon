@@ -159,7 +159,7 @@ try {
 
   // ---- The tablet, still on the old version (its page loaded before the update), stops
   await tablet.nudge()
-  const stopped = await tablet.waitFor(async () => /newer Nomie/.test(await tablet.syncText()), 30000)
+  const stopped = await tablet.waitFor(async () => /newer (Nomie|Gnomon)/.test(await tablet.syncText()), 30000)
   check('the old tablet stops: "Another device uses a newer Nomie"', stopped, await tablet.syncText())
   check('the old tablet did not apply the new entry', !(await tablet.notes()).includes('on the phone, new version'))
 
@@ -177,7 +177,7 @@ try {
   await tablet.open()
   await tablet.openSync()
   await tablet.nudge()
-  const resumed = await tablet.waitFor(async () => /Up to date/.test(await tablet.syncText()) && !/newer Nomie/.test(await tablet.syncText()), 30000)
+  const resumed = await tablet.waitFor(async () => /Up to date/.test(await tablet.syncText()) && !/newer (Nomie|Gnomon)/.test(await tablet.syncText()), 30000)
   check('after updating, the tablet says "Up to date" (no "update Nomie")', resumed, (await tablet.syncText()).replace(/\s+/g, ' ').slice(0, 160))
   const got = await tablet.waitFor(async () => (await tablet.notes()).includes('on the phone, new version'), 15000)
   check('after updating, the tablet has the entry it stopped at', got)

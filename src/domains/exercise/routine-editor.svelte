@@ -91,7 +91,7 @@
   }
   const remove = async () => {
     if (!routine) return
-    const ok = await Interact.confirm('Delete this routine?', 'Its Timer and Exercise trackers, their entries and past workouts stay in Nomie.', 'Delete')
+    const ok = await Interact.confirm('Delete this routine?', 'Its Timer and Exercise trackers, their entries and past workouts stay in Gnomon.', 'Delete')
     if (!ok) return
     try {
       await deleteRoutine(routine.id)

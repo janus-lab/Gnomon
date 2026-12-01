@@ -69,7 +69,7 @@
         </div>
       </div>
 
-      <nav class="flex items-center justify-center px-2" aria-label="Navigate the Nomie tips">
+      <nav class="flex items-center justify-center px-2" aria-label="Navigate the Gnomon tips">
         <Button confirm size="sm" title="Hide Tips" primary clear on:click={hideTips}>Hide Tips</Button>
       </nav>
     </div>

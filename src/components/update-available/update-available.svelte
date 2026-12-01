@@ -46,7 +46,7 @@
           <span>App ready to work offline</span>
         {:else if $needRefresh}
           <h1 class="mb-2 text-2xl font-bold text-black">🎉 Update Available</h1>
-          <p>A new version of Nomie is ready to use.</p>
+          <p>A new version of Gnomon is ready to use.</p>
         {/if}
       </div>
 

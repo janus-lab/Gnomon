@@ -178,12 +178,12 @@ export const chooseBackupDestination = async (logs: number, bytes: number): Prom
       buttons: [
         {
           title: 'Save to a folder...',
-          description: 'Pick a folder (Downloads, Drive, a USB stick). Nomie checks the saved copy.',
+          description: 'Pick a folder (Downloads, Drive, a USB stick). Gnomon checks the saved copy.',
           click: () => resolve('folder'),
         },
         {
           title: 'Share with an app...',
-          description: 'Email, messaging or any app. Android does not tell Nomie whether the app kept it.',
+          description: 'Email, messaging or any app. Android does not tell Gnomon whether the app kept it.',
           click: () => resolve('share'),
         },
       ],
@@ -215,18 +215,18 @@ export const deliverNativeBackup = async (
     const res = await saveExportFileToDocument(file, filename)
     Interact.stopBlocker()
     if (res.saved) {
-      await Interact.alert('Backup saved', `${res.name || filename} (${logs.toLocaleString()} logs, ${sizeLabel(res.bytes)}). Nomie read the saved copy back and it is complete.`)
+      await Interact.alert('Backup saved', `${res.name || filename} (${logs.toLocaleString()} logs, ${sizeLabel(res.bytes)}). Gnomon read the saved copy back and it is complete.`)
       return true
     }
     if (res.cancelled) {
       await Interact.alert('No folder chosen', 'Nothing was saved. Tap Backup Data again when you are ready.')
       return false
     }
-    await Interact.alert('Backup not saved', `${res.error || 'The backup could not be written to the chosen place.'} Your data in Nomie is not affected.`)
+    await Interact.alert('Backup not saved', `${res.error || 'The backup could not be written to the chosen place.'} Your data in Gnomon is not affected.`)
     return false
   }
 
-  const shared = await shareExportFile(file, 'Nomie backup')
+  const shared = await shareExportFile(file, 'Gnomon backup')
   if (!shared.opened) {
     await Interact.alert('Could not open the share sheet', `${shared.error || ''} Use "Save to a folder" instead.`)
     return false
@@ -235,7 +235,7 @@ export const deliverNativeBackup = async (
     'Did the app save the backup?',
     `The backup file was made and checked (${logs.toLocaleString()} logs). ${
       shared.target ? `It was handed to ${shared.target}. ` : ''
-    }Android does not tell Nomie whether the app you picked kept it. If it did, the backup reminder is reset.`,
+    }Android does not tell Gnomon whether the app you picked kept it. If it did, the backup reminder is reset.`,
     'Yes, it was saved',
     'No'
   )

@@ -49,7 +49,7 @@
       Interact.error('This plugin cannot be removed')
       return
     }
-    const confirmed = await Interact.confirm(`Uninstall ${plugin.name} from Nomie?`)
+    const confirmed = await Interact.confirm(`Uninstall ${plugin.name} from Gnomon?`)
     if (confirmed) {
       try {
         await PluginStore.remove(plugin)
@@ -186,7 +186,7 @@
         <List solo>
           <Empty emoji="🔌" title="No Plugins Installed">
             <p class="text-xs text-center text-gray-500 leading-snug">
-              Plugins allow others to create entirely new ways of tracking and monitoring your data within Nomie. <strong
+              Plugins allow others to create entirely new ways of tracking and monitoring your data within Gnomon. <strong
                 >WARNING: This feature is under heavy development.</strong
               >
             </p>

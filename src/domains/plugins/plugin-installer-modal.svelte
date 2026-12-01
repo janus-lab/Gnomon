@@ -37,7 +37,7 @@
   />
 
   <p class="text-description text-xs text-center mt-4">
-    Plugins are externally hosted websites that can communicate back and forth with Nomie. Plugins are responsible for
+    Plugins are externally hosted websites that can communicate back and forth with Gnomon. Plugins are responsible for
     their own privacy policy.
   </p>
   {#if url}<p class="text-xs text-black dark:text-white mt-2 text-center">Source: {new URL(url).origin}</p>{/if}
