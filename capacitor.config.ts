@@ -4,7 +4,10 @@ import type { CapacitorConfig } from '@capacitor/cli'
  * Nomie personal Android app.
  *
  * FROZEN VALUES - read docs/ANDROID_BUILD.md before changing any of these:
- * - appId: the Android package. Changing it installs a different app with empty data.
+ * - appId: only used by Capacitor's tooling. The real app IDs are set in
+ *   android/app/build.gradle: io.github.janus_lab.gnomon (public release) and
+ *   com.nomie6.personal.preview (the owner's install, frozen). Changing an installed app's ID
+ *   installs a different app with empty data.
  * - server.androidScheme + server.hostname: together they are the web origin
  *   (https://localhost). IndexedDB and localStorage belong to that origin, so
  *   changing either makes all existing Nomie data invisible to the app.

@@ -5,12 +5,21 @@ apply plugin: 'com.android.application'
 def appVersion = new Properties()
 file('version.properties').withInputStream { appVersion.load(it) }
 
-// Your personal release key. The file lives OUTSIDE the repository:
-// NOMIE_KEYSTORE_PROPERTIES=/path/to/keystore.properties, or ~/.nomie/keystore.properties
-// It holds storeFile, storePassword, keyAlias, keyPassword. Never commit it or the keystore.
+// Release key (the public app, io.github.janus_lab.gnomon). It never lives in the repository.
+// Either environment variables (GitHub Actions: .github/workflows/release.yml, docs/RELEASING.md)
+//   GNOMON_RELEASE_KEYSTORE (path to a .p12 or .jks), GNOMON_RELEASE_STORE_PASSWORD,
+//   GNOMON_RELEASE_KEY_ALIAS, GNOMON_RELEASE_KEY_PASSWORD (defaults to the store password)
+// or a properties file with storeFile, storePassword, keyAlias, keyPassword:
+//   NOMIE_KEYSTORE_PROPERTIES=/path/to/keystore.properties, or ~/.nomie/keystore.properties
+// Without a key, assembleRelease makes an unsigned APK (and fails on CI).
 def keystorePropsFile = file(System.getenv('NOMIE_KEYSTORE_PROPERTIES') ?: "${System.getProperty('user.home')}/.nomie/keystore.properties")
 def keystoreProps = new Properties()
-if (keystorePropsFile.exists()) {
+if (System.getenv('GNOMON_RELEASE_KEYSTORE')) {
+    keystoreProps['storeFile'] = System.getenv('GNOMON_RELEASE_KEYSTORE')
+    keystoreProps['storePassword'] = System.getenv('GNOMON_RELEASE_STORE_PASSWORD') ?: ''
+    keystoreProps['keyAlias'] = System.getenv('GNOMON_RELEASE_KEY_ALIAS') ?: 'gnomon'
+    keystoreProps['keyPassword'] = System.getenv('GNOMON_RELEASE_KEY_PASSWORD') ?: keystoreProps['storePassword']
+} else if (keystorePropsFile.exists()) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
 
@@ -25,7 +34,8 @@ android {
     namespace = "com.nomie6.personal"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.nomie6.personal"
+        // The public app. The Java package (namespace) stays com.nomie6.personal: it is internal.
+        applicationId "io.github.janus_lab.gnomon"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersion['versionCode'].toInteger()
@@ -47,6 +57,7 @@ android {
         if (keystoreProps['storeFile']) {
             personal {
                 storeFile file(keystoreProps['storeFile'])
+                storeType(keystoreProps['storeFile'].toLowerCase() =~ /\.(p12|pfx)$/ ? 'pkcs12' : 'jks')
                 storePassword keystoreProps['storePassword']
                 keyAlias keystoreProps['keyAlias']
                 keyPassword keystoreProps['keyPassword']
@@ -59,25 +70,32 @@ android {
             versionNameSuffix "-debug"
             manifestPlaceholders = [appLabel: "Gnomon Debug"]
         }
-        // The app you use every day: com.nomie6.personal, signed with YOUR key only.
+        // The public app (io.github.janus_lab.gnomon), signed with the release key only. GitHub
+        // Releases attach this APK (docs/RELEASING.md).
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             manifestPlaceholders = [appLabel: "Gnomon"]
             signingConfig keystoreProps['storeFile'] ? signingConfigs.personal : null
         }
-        // Release-mode test build that installs NEXT TO the real app (own id, own data).
-        // Signed with the pinned preview key (a debug key), so it can never be confused with
-        // or replace the real app. Use it for device testing and performance checks.
+        // The owner's own install since Preview 1: app ID com.nomie6.personal.preview (set
+        // below, frozen: it holds their data) and the pinned preview key. A release build in
+        // every other way; installs next to the public app with its own data.
         preview {
             initWith release
-            applicationIdSuffix ".preview"
             // No "-preview" in the version name since Gnomon 1.0.0: this is the everyday app
             // The owner's everyday app since Preview 1 (app ID frozen): labelled Gnomon, no "Preview"
             manifestPlaceholders = [appLabel: "Gnomon"]
             signingConfig signingConfigs.previewKey
             matchingFallbacks = ['release']
         }
+    }
+}
+
+// The preview build keeps the app ID it was first installed with (CLAUDE.md I9, I45).
+androidComponents {
+    onVariants(selector().withBuildType('preview')) { variant ->
+        variant.applicationId.set('com.nomie6.personal.preview')
     }
 }
 
@@ -111,8 +129,11 @@ try {
 }
 
 // Never let a preview build fall back to a freshly generated key: it could not update the
-// installed preview app.
+// installed preview app. On CI, never make an unsigned release.
 gradle.taskGraph.whenReady { graph ->
+    if (System.getenv('CI') && graph.allTasks.any { it.name == 'packageRelease' } && !keystoreProps['storeFile']) {
+        throw new GradleException("Release key not set (GNOMON_RELEASE_KEYSTORE). See docs/RELEASING.md.")
+    }
     if (graph.allTasks.any { it.name.toLowerCase().contains('preview') && it.name.startsWith('package') } && !previewKeystore.exists()) {
         throw new GradleException("Preview keystore not found: ${previewKeystore}. See docs/ANDROID_BUILD.md section 1.")
     }
