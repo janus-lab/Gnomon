@@ -9,6 +9,17 @@ import {
 } from '../../components/icon/nicons'
 
 import type NLog from '../../domains/nomie-log/nomie-log'
+import { showToast } from '../../components/toast/ToastStore'
+
+/** Pin/Unpin: the write is awaited, and a failure is said (it failed silently) */
+const savePin = async (log: NLog) => {
+  try {
+    await LedgerStore.updateLog(log)
+  } catch (e) {
+    console.error('Pin could not be saved', e)
+    showToast({ message: `Could not save: ${(e as any)?.message || e}` })
+  }
+}
 import type { PopMenuButton } from '../../components/pop-menu/usePopmenu'
 import type { Trackable } from '../../domains/trackable/Trackable.class'
 import capitalize from 'lodash/capitalize'
@@ -72,18 +83,18 @@ export const getLogPopButtons = (log: NLog, includeDescription: boolean = true):
     buttons.push({
       title: 'Unpin Note',
       icon: MagnetOutlineSvelte,
-      click() {
+      async click() {
         delete log.pinned;
-        LedgerStore.updateLog(log);
+        await savePin(log);
       }
     })
   } else {
     buttons.push({
       title: 'Pin Note',
       icon: MagnetOutlineSvelte,
-      click() {
+      async click() {
         log.pinned = true;
-        LedgerStore.updateLog(log);
+        await savePin(log);
       }
     })
   }

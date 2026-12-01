@@ -381,20 +381,27 @@ const interactInit = () => {
         log.expanded()
       }
       return new Promise((resolve, reject) => {
+        // Settles when the menu closes, or (Delete) when the delete has finished: it never
+        // settled, so a caller waiting to refresh (search) never did
+        let deleting = false
         const deleteButton = {
           title: `${Lang.t('general.delete-this-note', 'Delete this note...')}`,
           click: async () => {
+            deleting = true
             await wait(300)
             let confirmed = await methods.confirm('Delete this note?', 'Are you sure? Deleting a log cannot be undone.', Lang.t('general.delete', 'Delete'))
             if (confirmed) {
               try {
                 await LedgerStore.deleteLogs([log])
                 showToast({ message: Lang.t('general.note-deleted','Note Deleted') })
+                resolve({ action: 'deleted' })
               } catch (e) {
                 methods.error(e.message)
+                resolve(null)
               }
               return { action: 'deleted' }
             } else {
+              resolve(null)
               return null
             }
           },
@@ -417,6 +424,9 @@ const interactInit = () => {
           title: dayjs(log.end).fromNow(),
           description: log.note,
           id: `log-options-${log._id}`,
+          onClose: () => {
+            if (!deleting) resolve(undefined)
+          },
           buttons: [
             ...getLogPopButtons(log, false),
             ...trackableButton,
