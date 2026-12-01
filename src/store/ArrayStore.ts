@@ -61,10 +61,20 @@ export const createArrayStore = (path: string, props: DocStorePropTypes) => {
       await Storage.put(path, storageData)
     }
 
-    const items = (storageData || []).map((item: any) => {
-      if (props.itemInitializer) return props.itemInitializer(item)
-      return item
-    })
+    // An item that can't be built blocks writes, like a failed read (else the next write
+    // replaced the file with what little was in memory)
+    let items: Array<any>
+    try {
+      items = (storageData || []).map((item: any) => {
+        if (props.itemInitializer) return props.itemInitializer(item)
+        return item
+      })
+    } catch (e) {
+      loadError = e instanceof Error ? e : new Error(String(e))
+      loaded = false
+      console.error(`Could not read the items of ${path}; writes to it are blocked`, e)
+      throw e
+    }
 
     update((s) => items)
     if(props.onInitalized) props.onInitalized(items, data);

@@ -77,11 +77,21 @@ export const createKVStore = (path: string, props: DocStorePropTypes) => {
 
     // Loop over each time
     // initialize if there's an initializer
-    Object.keys(map).forEach((key: string) => {
-      if (props.itemInitializer) {
-        map[key] = props.itemInitializer(map[key], key)
-      }
-    })
+    // An item that can't be built (e.g. a malformed tracker from an import) blocks writes, like
+    // a failed read: the store was left 'loaded' with nothing in memory, and the next write
+    // replaced the whole file with the one new item
+    try {
+      Object.keys(map).forEach((key: string) => {
+        if (props.itemInitializer) {
+          map[key] = props.itemInitializer(map[key], key)
+        }
+      })
+    } catch (e) {
+      loadError = e instanceof Error ? e : new Error(String(e))
+      loaded = false
+      console.error(`Could not read the items of ${path}; writes to it are blocked`, e)
+      throw e
+    }
     update((s) => map)
 
     if(props.initialized) {

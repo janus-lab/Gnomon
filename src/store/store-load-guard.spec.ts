@@ -90,3 +90,25 @@ describe('Array store load guard', () => {
     expect(JSON.parse(mem.files.get('new.json') as string)).toEqual([{ id: 'a' }])
   })
 })
+
+describe('an item that cannot be built (ready build review)', () => {
+  const bad = (i: any) => {
+    if (i.broken) throw new Error('cannot build')
+    return i
+  }
+  it('KV store: init fails and writes are refused, so the file keeps every item', async () => {
+    mem.files.set('trackers.json', JSON.stringify({ a: { tag: 'a' }, b: { tag: 'b', broken: true } }))
+    const store = createKVStore('trackers.json', { label: 't', key: 'tag', itemInitializer: bad })
+    await expect(store.init()).rejects.toThrow('cannot build')
+    // Before: the store counted as loaded with nothing in memory; this wrote { c } over the file
+    await expect(store.upsert({ tag: 'c' })).rejects.toThrow('could not be loaded')
+    expect(Object.keys(JSON.parse(mem.files.get('trackers.json') as string))).toEqual(['a', 'b'])
+  })
+  it('Array store: the same', async () => {
+    mem.files.set('goals.json', JSON.stringify([{ id: 'g1' }, { id: 'g2', broken: true }]))
+    const store = createArrayStore('goals.json', { label: 'goals', key: 'id', itemInitializer: bad })
+    await expect(store.init()).rejects.toThrow('cannot build')
+    await expect(store.upsert({ id: 'g3' })).rejects.toThrow('could not be loaded')
+    expect(JSON.parse(mem.files.get('goals.json') as string)).toEqual([{ id: 'g1' }, { id: 'g2', broken: true }])
+  })
+})
