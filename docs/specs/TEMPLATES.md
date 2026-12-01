@@ -225,5 +225,5 @@ If something doesn't work as assumed, the template changes, not the app.
   - **Weekly goals were wrong across a month boundary** (`YYYY-MM-w` split such a week in two). Fixed: grouped by the week's first day (`goal-week.spec.ts`).
   - **The Last Used widget froze its dashboard** once its tracker had a log (an effect that wrote and read the same state). Fixed with derived values (`widget-last-used.spec.ts`). Last caffeine and When did I last…? depend on it.
   - Goals on Timer trackers are in seconds and show as times ("2h 0m"): Push day ≥ 1800 per week means 30 minutes.
-  - The four originals are unchanged. Self Care's `#water` is in fl oz (converted on install); installed after one of the new templates, the phone's `#water` (ml) is kept.
+  - The four originals are unchanged, except Self Care's `#water`: in ml since the ready build (250 ml, goal 1500 ml a day; it was 12 fl oz, goal 48), like the new templates. Installed after one of them, the phone's `#water` is kept.
 - The templates are made by `scripts/build-templates.mjs` from a readable source; edit there and run it (`--check` verifies the files match).

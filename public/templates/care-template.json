@@ -362,16 +362,16 @@
         "color": "#0693E3",
         "math": "sum",
         "ignore_zeros": false,
-        "uom": "fluidounce",
+        "uom": "milliliter",
         "emoji": "💧",
         "avatar": null,
-        "default": "12",
+        "default": "250",
         "score": "1",
         "score_calc": [],
         "goal": {
           "time": "day",
           "is": "gte",
-          "v": 48
+          "v": 1500
         },
         "one_tap": false,
         "include": "",
