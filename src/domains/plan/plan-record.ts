@@ -36,6 +36,8 @@ type Deps = {
   now: () => number
   /** What "done" means in the plan (default: this activity's day; a task: its outcome) */
   mark: (plan: PlanFile, occ: PlanOccurrence, done: { at: number; logId?: string; end?: number }) => PlanFile
+  /** Still to be finished (a task: not finished meanwhile from its menu); checked before saving */
+  stillOpen?: () => boolean
 }
 
 const defaultDeps = (): Deps => ({
@@ -47,7 +49,10 @@ const defaultDeps = (): Deps => ({
   mark: (p, occ, done) => markDone(p, occ.activityId, occ.date, { at: done.at, logId: done.logId }),
 })
 
-const inFlight = new Set<string>()
+/** Occurrence and task keys being saved right now, shared by every way of finishing one
+ * (record, Done, Didn't do), so two of them at once can't save two notes */
+export const recordingNow = new Set<string>()
+const inFlight = recordingNow
 
 /** How the card explains its action button */
 export const recordHint = (tracker?: TrackerClass): string => {
@@ -65,7 +70,7 @@ export const recordOccurrence = async (
 ): Promise<RecordResult> => {
   const deps = { ...defaultDeps(), ...overrides }
   if (!tracker) return { status: 'unavailable' }
-  if (inFlight.has(occ.key)) return { status: 'busy' }
+  if (inFlight.has(occ.key) || (deps.stillOpen && !deps.stillOpen())) return { status: 'busy' }
 
   const note = await deps.getInput({
     tracker,
@@ -82,7 +87,8 @@ export const recordOccurrence = async (
     return { status: 'added-to-note' }
   }
 
-  if (inFlight.has(occ.key)) return { status: 'busy' }
+  // Finished another way while its input was open (Didn't do, Done on the card)
+  if (inFlight.has(occ.key) || (deps.stillOpen && !deps.stillOpen())) return { status: 'busy' }
   inFlight.add(occ.key)
   PlanRecording.update((s) => ({ ...s, [occ.key]: true }))
   try {

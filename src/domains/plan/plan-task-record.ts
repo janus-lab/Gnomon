@@ -12,9 +12,10 @@ import NomieLog from '../nomie-log/nomie-log'
 import { saveLog } from '../ledger/LedgerStore'
 import type TrackerClass from '../../modules/tracker/TrackerClass'
 import { Lang } from '../../store/lang'
-import { updatePlan } from './PlanStore'
-import { PlanRecording, recordOccurrence, type RecordResult } from './plan-record'
-import { finishTask, missedNote, taskOccurrence, DEFAULT_MISSED_LABELS, type PlanTask } from './plan-tasks'
+import { get } from 'svelte/store'
+import { PlanStore, updatePlan } from './PlanStore'
+import { PlanRecording, recordOccurrence, recordingNow, type RecordResult } from './plan-record'
+import { allTasks, finishTask, isOpen, missedNote, taskOccurrence, DEFAULT_MISSED_LABELS, type PlanTask } from './plan-tasks'
 import { todayKey } from './plan-dates'
 
 type Deps = {
@@ -22,6 +23,15 @@ type Deps = {
   plan: typeof updatePlan
   now: () => number
   today: () => string
+  /** The task is still open in the loaded plan (a card or menu can be older than the plan) */
+  stillOpen: (id: string) => boolean
+}
+
+export const taskStillOpen = (id: string): boolean => {
+  const state = get(PlanStore)
+  if (state.status !== 'ready') return true // not loaded: updatePlan decides
+  const t = allTasks(state.plan).find((x) => x.id === id)
+  return !!t && isOpen(t)
 }
 
 const defaultDeps = (): Deps => ({
@@ -29,9 +39,11 @@ const defaultDeps = (): Deps => ({
   plan: updatePlan,
   now: () => Date.now(),
   today: () => todayKey(),
+  stillOpen: taskStillOpen,
 })
 
-const inFlight = new Set<string>()
+// Shared with recordOccurrence: a tracker task's record and its Didn't do are one finish
+const inFlight = recordingNow
 export const taskKey = (task: PlanTask) => `task:${task.id}`
 
 export const missedLabels = () => ({
@@ -46,7 +58,7 @@ export const recordTaskNote = async (task: PlanTask, kind: 'done' | 'missed', no
   const text = `${note || ''}`.trim()
   if (!text) return { status: 'cancelled' }
   const key = taskKey(task)
-  if (inFlight.has(key)) return { status: 'busy' }
+  if (inFlight.has(key) || !deps.stillOpen(task.id)) return { status: 'busy' }
   inFlight.add(key)
   PlanRecording.update((s) => ({ ...s, [key]: true }))
   try {
@@ -82,8 +94,11 @@ export const missTask = (task: PlanTask, trackerLabel?: string, overrides: Parti
 }
 
 /** A tracker task: the tracker's own input; its log is the outcome */
-export const recordTrackerTask = (task: PlanTask, tracker: TrackerClass | undefined, trackables: any, overrides: any = {}) =>
-  recordOccurrence(taskOccurrence(task), tracker, trackables, {
+export const recordTrackerTask = (task: PlanTask, tracker: TrackerClass | undefined, trackables: any, overrides: any = {}) => {
+  const { stillOpen = taskStillOpen, ...rest } = overrides
+  return recordOccurrence(taskOccurrence(task), tracker, trackables, {
     mark: (p, _occ, done) => finishTask(p, task.id, { kind: 'done', at: done.end || done.at, logId: done.logId }, done.at),
-    ...overrides,
+    ...rest,
+    stillOpen: () => stillOpen(task.id),
   })
+}

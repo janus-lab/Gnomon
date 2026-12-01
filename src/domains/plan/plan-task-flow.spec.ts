@@ -139,6 +139,37 @@ describe('finishing a task', () => {
   })
 })
 
+describe('two ways of finishing one task at once (ready build review)', () => {
+  it("Didn't do while the tracker task's note is still saving: one note, the first outcome", async () => {
+    const [id] = seed([{ text: 'Run', trackerTag: 'running' }])
+    await loadPlan()
+    const t = get(PlanStore).plan.tasks![id]
+    const tracker: any = { tag: 'running', type: 'value', default: 0 }
+    let release: () => void = () => {}
+    const slowSave = vi.fn(async (log: any) => {
+      await new Promise<void>((r) => (release = r))
+      return okSave(log)
+    })
+    const first = recordTrackerTask(t, tracker, {}, { getInput: async () => ({ raw: '#running(5)', action: 'save' }), save: slowSave })
+    await new Promise((r) => setTimeout(r, 0))
+    const second = await missTask(t, 'Running', { save: okSave })
+    release()
+    expect((await first).status).toBe('recorded')
+    expect(second.status).toBe('busy')
+    expect(okSave).toHaveBeenCalledTimes(1)
+    expect(task(id).result.kind).toBe('done')
+  })
+  it("a menu opened before the task was finished saves nothing more (Done, then the old card's Didn't do)", async () => {
+    const [id] = seed([{ text: 'Call mum' }])
+    await loadPlan()
+    const stale = get(PlanStore).plan.tasks![id]
+    expect((await doneText(stale, undefined, { save: okSave })).status).toBe('recorded')
+    expect((await missTask(stale, undefined, { save: okSave })).status).toBe('busy')
+    expect(okSave).toHaveBeenCalledTimes(1)
+    expect(task(id).result).toMatchObject({ kind: 'done', logId: 'log-1' })
+  })
+})
+
 describe('a task follows its note', () => {
   it('deleting the note (Undo, Timeline, Reopen) reopens the task in storage', async () => {
     const [a, b] = seed([{ text: 'A' }, { text: 'B' }])
