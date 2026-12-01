@@ -1,0 +1,30 @@
+{
+  "Night navy": {
+    "hex": "#1a2d44",
+    "use": "Launch screen, wordmark on light, deep background"
+  },
+  "Dusk navy": {
+    "hex": "#2a4664",
+    "use": "Sky, icon background (top), splash disc"
+  },
+  "Ground": {
+    "hex": "#3d638c",
+    "use": "The ground the gnomon stands on"
+  },
+  "Gnomon blue": {
+    "hex": "#5ab6f0",
+    "use": "The gnomon, lit side; accents on dark"
+  },
+  "Deep blue": {
+    "hex": "#2f86cc",
+    "use": "The gnomon, far side; links and buttons on light"
+  },
+  "Sun": {
+    "hex": "#ffcf5c",
+    "use": "The sun. Use sparingly: one warm spot per picture"
+  },
+  "Shadow": {
+    "hex": "#0b1625",
+    "use": "The one shadow"
+  }
+}
