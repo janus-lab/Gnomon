@@ -8,6 +8,12 @@
 | `npm run test:watch` | Vitest in watch mode | While developing |
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
+| `node scripts/input-check.mjs dist [--out dir]` | Tracker input through the screens (ready build review): keypad decimals, quick amount then a key, range default 0, `{value}ml`, a combo's 0, long press with Also Include, a habit's default, no trackers.json rewrite on save. Reads stored notes; exit 1 on failure |
+| `node scripts/restore-check.mjs dist [--out dir]` | An original-format Nomie backup restored on a fresh install through Settings → Import Data: tabs, trackers, logs, positivity, no needless question. Exit 1 on failure |
+| `node scripts/include-check.mjs dist [--out dir]` | Also Include 2 (round 20+): what taps store, the editor, quick amounts, Light and Dark shots |
+| `node scripts/sync-check.mjs dist [--out dir] [--relay https://…]` | Sync between two browser devices through a local home-server relay (or a deployed relay with `--relay`) |
+| `node scripts/note-time-check.mjs dist [--out dir]` | The note box's time question (ready build) with a controlled clock: under 5 minutes, Now, When you started, closing it, a picked date. Exit 1 on failure |
+| `node scripts/update-check.mjs <oldDist> <newDist> [--via dist]` | Sync across an app update (round 21): the old version stops at a new batch, then recovers after updating |
 | `node scripts/layout-check.mjs dist [--shots dir]` | Emulated edge-to-edge phone (40px status bar, 24px gesture bar; and full screen with a 32px cutout): lists controls under the top inset on Track, tracker editor, a dialog, Timeline, Settings. Wide layout (1000 px): the side navigation lists Workout and hides sections hidden in Settings | After layout or CSS changes |
 | `node scripts/profile-tap.mjs dist [--kind simple\|complex\|location] [--locate on] [--geo-delay 2500] [--geo-cold] [--warm 60] [--trace f] [--profile f]` | Taps a Save-on-tap tracker: tap → badge painted, tap → write, tap → "Saved", the app's own step timings, main-thread work while idle, how many new entries got a position, and 10 rapid taps must store exactly 10 entries. `--geo-delay N` answers location requests like the Android WebView (a new fix after N ms, or a timeout); `--geo-cold` forgets cached positions before each tap. **Desktop Chromium answers location at once: without `--geo-*` a slow location step cannot show up** | Tracker, capture, toast, location or save changes |
 | `node scripts/plan-check.mjs dist [--out dir] [--schemes a,b] [--many 300]` | Plan: screenshots (Light/Dark, schemes) and 32 checks (round 11: + and free time ask Task or Activity) read from storage: six tabs fit at 320 px, order and overlaps, free-time rows, now line (today only, ignores touches), deleted tracker, other weekdays, recording a tick and a value tracker, restart, editor create, only-this-day change, hide/show Plan, a 300-activity day | Any change in `domains/plan/` or the navigation |
@@ -647,6 +653,53 @@ Automated (desktop Chromium): `update-check.mjs /tmp/d19 <released 20>` fails (2
 | P7 | Pick Good in Positivity, Save, reopen | Good is kept |
 
 Automated (desktop Chromium, measured): unit tests 927 (4 new ones fail on 21; the others are guards). `include-check.mjs` 31/31 on this build, 12 failing on 21, including "saving the editor leaves an unset positivity unset" (21 stored `-2`). Template, exercise 50/50, task 58/58, new day 14/14 pass; none of the 185 template trackers is affected (no template includes a tracker with an amount that has its own include). Tap → Saved (complex Save-on-tap tracker, 4× throttle, median of 20 taps, alternating): 21: 83, 85, 83, 85 ms; 22: 87, 77, 88, 79 ms. Boot (3 years of data, median of 3): 21: 1035, 1051 ms; 22: 1066, 1047 ms. Hidden: 0 wake-ups. No sync format change (nothing new is stored).
+
+## 20i. Ready build (6.8.0-android.23 for testing; the renamed final build follows): review fixes
+
+Five read-only reviews covered the whole port (data path, feature logic, trackers and numbers, app life cycle, consistency). Every finding was checked in the code before being fixed; most were reproduced in the released Preview 22 by a browser check that fails there and passes now.
+
+| # | Check on the phone | Pass when |
+|---|---|---|
+| R1 | Tap the note box, type a word, wait 5+ minutes (or start before midnight, save after), press Save | A menu: "You started this note at …" with **Now: …** and **When you started: …**; each saves once with that time |
+| R2 | Same, then close the menu (tap outside or Back) | Nothing saved, the text is still in the box; Save asks again |
+| R3 | Type and save within a few minutes | No menu, saved at once |
+| R4 | Pick yesterday in the note box's date picker (or change the time), wait 5+ minutes, Save | No menu; saved at the day/time you picked |
+| R5 | Type a note on Track, go to Timeline and back, tap the box, wait 5+ minutes, Save | The note is still there and Save asks (with the time you started) |
+| R6 | Type a note on Track (don't save), go to Plan and mark a task Done | Back on Track, the note is still in the box |
+| R7 | Double-tap Save on a note | One entry |
+| R8 | Leave Nomie open on Track overnight; in the morning tap a tracker | The entry is on today |
+| R9 | Keypad: 3 + 1.5, Save | 4.5 |
+| R10 | Quick amount "My bowl", then type 90 | 90 (not 18090) |
+| R11 | Long press a food without a default (Egg) | "Save Note?" shows its nutrients too |
+| R12 | A combo ("eat…"): type 0 in one field | `#…(0)` is saved |
+| R13 | Open a habit's More Options, Save | Its default stays "No default" |
+| R14 | Edit a past note from the Timeline while text waits in the note box | The text stays |
+| R15 | Open Templates, a template's preview, Search, Sync | Their bottom edge stays above the gesture bar |
+| R16 | (Only without a #water tracker) install Self Care | Water is in ml (250 ml, goal 1500 ml a day) |
+| R17 | Switch-over: Delete everything, then Settings → Import Data → your original Nomie backup | No "Items already on this device" question (nothing overlaps on an empty phone); after the restart Main has only what it had in the original Nomie |
+
+Automated (desktop Chromium; measured):
+
+| | Preview 22 | This build |
+|---|---|---|
+| Unit tests | 927 | 968 (every new test fails on the code before its fix) |
+| `input-check.mjs` (new: keypad, quick amount, range 0, `{value}ml`, combo 0, long press, habit default, no trackers.json rewrite) | 1 of 11 | 11/11 |
+| `restore-check.mjs` (new: an original-format backup restored on a fresh install via Settings) | Main gets 4 extra trackers; asks needlessly | 9/9 |
+| `note-time-check.mjs` (double tap, midnight tap, box re-created) | 2 copies on a double tap; a tap after midnight dated 23:50 | 19/19 |
+| `idle-energy.mjs --sync` (now with a network change while hidden) | fetches from the relay while hidden | 0 relay traffic, 0 wake-ups |
+| Other checks | | include 31/31, template 30/30, exercise 50/50, plan 32/32, task 58/58, tabs 16/16, new day 16/16 (answers the time question), sync 42/42; UI sweep with a 24 px gesture bar, Light and Dark: no problems |
+| Tap → Saved (complex Save-on-tap tracker, 4× throttle, median of 20, alternating) | 114, 107, 102 ms | 109, 96, 102 ms |
+| Start-up (3 years of data, median of 3, alternating) | 1280, 1221 ms | 1131, 1141 ms |
+| Sync format | | unchanged: devices on 22 keep syncing with this build |
+
+**Documented, not changed** (each needs a design change or a very rare trigger):
+- A store reload at midnight (`bootCoreComponents`) could, in a window of milliseconds, race an edit to the same file.
+- Restore writes books outside the ledger lock (matters only if something saves during the restore itself).
+- Restore without wiping first: "Use backup version" unions lists (a pick removed later returns), and a note moved to another book after the backup gets its old copy back. Wiping first avoids both.
+- Notes created in the full editor (capture expand, journal, calendar "add note") get no computed score or "Saved / Undo" toast; editing a note's time doesn't move its start.
+- `{#x.last}` and the last-amount prefill use the last occurrence of a tag in a note, not the total.
+- After Undo, an exercise's logger starts from its defaults instead of the session before.
+- Two finishes of one Plan task at the same instant (the record save still running, then Didn't do from its menu) can save two notes.
 
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 

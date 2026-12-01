@@ -9,6 +9,8 @@
  *    day; Plan shows the new day.
  * 2. Left on screen across midnight into a new month (the 2-minute check): the same, and
  *    the tap goes into the new month's book.
+ * The note typed before midnight is saved 5+ minutes later, so Save asks which time to use
+ * (ready build); the check answers "When you started".
  * Every check reads the stored data or the page; exit 1 on any failure.
  */
 import http from 'node:http'
@@ -99,7 +101,13 @@ async function scenario(label, startAt, crossMidnight, newDay) {
   if (state.capture) {
     // Save the note typed before midnight (its Save row also covers the tabs)
     await page.locator('#note-capture button', { hasText: /^\s*Save\s*$/ }).first().click()
-    await page.waitForTimeout(2500)
+    await page.waitForTimeout(1200)
+    // Typed before midnight, saved 5+ minutes later: Save asks which time (ready build); the
+    // note keeps the time typing began, as Nomie always dated it
+    const asked = page.locator('.pop-menu2', { hasText: 'You started this note at' })
+    check(`${label}: Save asks which time to use (typed 5+ minutes earlier)`, (await asked.count()) === 1)
+    await page.locator('.pop-menu2 button', { hasText: 'When you started' }).first().click().catch(() => undefined)
+    await page.waitForTimeout(2000)
     // leave the note box (a focused box takes tracker taps into the note, on any day)
     await page.mouse.click(200, 420)
     await page.waitForTimeout(800)
