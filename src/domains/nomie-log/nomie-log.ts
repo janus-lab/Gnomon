@@ -39,7 +39,10 @@ export type NomieLogType = {
  * They are never read back from storage and never written to storage, so a
  * stored log can never carry stale tokens from an earlier version of its note.
  */
-const DERIVED_KEYS = new Set(['trackers', 'people', 'context', 'pointers', 'duration', 'startDate', 'endDate', '_dirty'])
+// 'tokens' too (ready build review): expanded() sets it, and since rewrites keep unknown
+// fields, Pin/Unpin and edits stored a parse of the note in the book, stale after edits.
+// Original Nomie never stored it.
+const DERIVED_KEYS = new Set(['trackers', 'people', 'context', 'pointers', 'duration', 'startDate', 'endDate', '_dirty', 'tokens'])
 
 /** Fields the constructor reads explicitly */
 const HANDLED_KEYS = new Set(['_id', 'note', 'notes', 'start', 'end', 'score', 'lat', 'lng', 'location', 'offset', 'modified', 'source', 'pinned', 'exercise'])
