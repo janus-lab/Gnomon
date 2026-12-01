@@ -24,6 +24,7 @@
  * --sync: sync turned on first (a local home-server relay, set up through the Sync screen). Hidden
  *   must then also mean no request to the relay and no live-connection traffic (SYNC.md §12).
  *
+ * With --sync, the hidden phase also includes a network change (offline, then online) halfway.
  * --check: exit 1 when the app wakes up at all while hidden, shows an endless animation on
  * any screen, or sends any request off the device (the rules of CLAUDE.md I35; the
  * scenarios use no map, AI or installed plugin, which are allowed to use the network). Without it the exit code is always 0.
@@ -277,7 +278,13 @@ await page.evaluate(() => {
 })
 await page.waitForTimeout(500)
 const hiddenFrom = Date.now()
+// With --sync: halfway, the network changes (Wi-Fi <-> mobile data) while the screen is off.
+// Sent from here, not a page timer; the app must not sync until it is shown (ready build)
+const netSwitch = SYNC
+  ? setTimeout(() => page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')) }).catch(() => undefined), (HIDDEN_S * 1000) / 2)
+  : null
 report.hidden = await window_(HIDDEN_S)
+clearTimeout(netSwitch)
 const hiddenTo = Date.now()
 if (SYNC) report.hidden.relayTraffic = relayTraffic.filter((x) => x.t >= hiddenFrom && x.t <= hiddenTo).map((x) => x.what)
 // Coming back (screen on): what the app does in the first 5 s

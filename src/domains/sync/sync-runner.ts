@@ -42,6 +42,10 @@ const BACKOFF = [3, 10, 30, 60, 120, 300]
 const POLL_NO_LIVE = 60
 /** ...and this often with one, in case a ping was missed (s) */
 const POLL_LIVE = 300
+/** A live connection that closes this soon after opening counts as failed */
+const LIVE_SHORT_MS = 10_000
+/** After this many failed live connections in a row, only poll (POLL_NO_LIVE) until the app is shown again */
+const LIVE_MAX_SHORT = 3
 /** Tell the other devices this one is still here (devices list) at most this often */
 const ANNOUNCE_MS = 12 * 3600 * 1000
 
@@ -77,6 +81,9 @@ class Runner {
   config!: SyncConfig
   private live: { close(): void } | null = null
   private liveWanted = false
+  /** When the live connection last opened, and how often in a row it closed within LIVE_SHORT_MS */
+  private liveOpenedAt = 0
+  private liveShortCloses = 0
   private timer: any = null
   private pushTimer: any = null
   private failures = 0
@@ -104,7 +111,11 @@ class Runner {
       this.listeners.push(() => target.removeEventListener(ev, fn))
     }
     on(document, 'visibilitychange', () => (document.visibilityState === 'visible' ? this.onVisible() : this.onHidden()))
-    on(window, 'online', () => this.kick())
+    // Back online: sync, but only on screen (the WebView keeps running JavaScript while the
+    // screen is off, and a Wi-Fi/mobile switch then started a full sync in the background, I35)
+    on(window, 'online', () => {
+      if (this.visible()) this.kick()
+    })
     on(window, 'pagehide', () => this.onHidden())
     setStatus({ phase: 'starting', error: null })
     if (document.visibilityState === 'visible') this.onVisible()
@@ -127,6 +138,8 @@ class Runner {
   }
 
   private onVisible() {
+    // shown again: the live connection gets a fresh try
+    this.liveShortCloses = 0
     this.kick()
   }
 
@@ -208,7 +221,11 @@ class Runner {
 
   private openLive() {
     if (this.live || !this.visible() || this.http.info?.live === false) return
+    // A relay whose live connection never holds (e.g. a proxy without WebSocket upgrade): poll
+    // instead. Each sync reopened it and each close planned a sync in 3 s, forever
+    if (this.liveShortCloses >= LIVE_MAX_SHORT) return
     this.liveWanted = true
+    this.liveOpenedAt = Date.now()
     this.live = openLive(this.http, this.keys.token, {
       batch: (seq) => {
         if (seq > this.device.state.lastSeq) this.kick()
@@ -216,8 +233,10 @@ class Runner {
       closed: () => {
         this.live = null
         setStatus({ live: false })
-        // Reconnect at the next sync, never by itself while hidden
-        if (this.liveWanted && this.visible()) this.plan(BACKOFF[Math.min(this.failures, BACKOFF.length - 1)])
+        this.liveShortCloses = Date.now() - this.liveOpenedAt < LIVE_SHORT_MS ? this.liveShortCloses + 1 : 0
+        // Reconnect at the next sync, never by itself while hidden; backing off while it keeps failing
+        if (this.liveWanted && this.visible())
+          this.plan(this.liveShortCloses >= LIVE_MAX_SHORT ? POLL_NO_LIVE : BACKOFF[Math.min(Math.max(this.failures, this.liveShortCloses), BACKOFF.length - 1)])
       },
     })
     setStatus({ live: !!this.live })
