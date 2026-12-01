@@ -5,9 +5,9 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_gnomon"
         android:label="${appLabel}"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_gnomon_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
@@ -19,11 +19,6 @@
             android:launchMode="singleTask"
             android:exported="true">
 
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
             <!-- Sync pairing links from the relay's /join page (docs/specs/SYNC.md §9). No permission needed -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -33,6 +28,23 @@
             </intent-filter>
 
         </activity>
+
+        <!-- The launcher entry (since Gnomon 1.0.0, build 25). It opens MainActivity; it is its own
+             component so launchers that keep an app's icon across updates (ColorOS kept showing
+             Nomie's icon after build 24) load Gnomon's icon fresh. Launchers drop the old
+             MainActivity entry; the app, its data and the sync link are unchanged. -->
+        <activity-alias
+            android:name=".GnomonLauncher"
+            android:targetActivity=".MainActivity"
+            android:label="${appLabel}"
+            android:icon="@mipmap/ic_gnomon"
+            android:roundIcon="@mipmap/ic_gnomon_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"
