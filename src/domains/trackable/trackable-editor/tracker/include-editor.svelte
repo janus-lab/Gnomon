@@ -153,6 +153,8 @@
         return p.ref === 'value' ? `#${p.tag} needs a value, so it is left out.` : `{${p.ref}} has no value yet, so #${p.tag} is left out.`
       case 'math':
         return `#${p.tag}: the formula doesn't give a number, so it is left out or saved as text.`
+      case 'comma':
+        return `#${p.tag}(${p.value}) is read as ${p.value.split(',')[0]}: write ${p.value.replace(',', '.')} with a dot.`
       case 'loop':
         return `#${p.tag} is already in this chain, so it isn't added again.`
       case 'depth':

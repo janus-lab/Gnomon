@@ -90,6 +90,28 @@ describe('formulas are worked out when saving (1 decimal)', () => {
   })
 })
 
+describe('formulas with units and decimal commas (ready build review)', () => {
+  it('a unit after {value} is written with the bare number, as Preview 19 did', () => {
+    // Preview 20-22 wrote "#water((250)ml)", which Nomie reads as 1
+    const r = expandInclude(t({ tag: 'glass', type: 'value', include: '#water({value}ml)' }), 250, ctxOf([{ tag: 'water' }]))
+    expect(r.text).toBe('#water(250ml)')
+    expect(r.problems).toEqual([])
+  })
+  it('a decimal comma works in a formula', () => {
+    expect(t({ tag: 'rice', type: 'value', include: '#protein({value}*0,027)' }).getIncluded(180)).toBe('#protein(4.9)')
+  })
+  it('maths mixed with text stays text and is reported', () => {
+    const r = expandInclude(t({ tag: 'x', type: 'value', include: '#water({value}/2 ml)' }), 250, ctxOf([{ tag: 'water' }]))
+    expect(r.text).toBe('#water(250/2 ml)')
+    expect(r.problems).toContainEqual({ kind: 'math', tag: 'water' })
+  })
+  it('a fixed amount with a comma stays as written, and the editor says it reads as 2', () => {
+    const r = expandInclude(t({ tag: 'x', include: '#protein(2,5)' }), undefined, ctxOf([{ tag: 'protein' }]))
+    expect(r.text).toBe('#protein(2,5)')
+    expect(r.problems).toEqual([{ kind: 'comma', tag: 'protein', value: '2,5' }])
+  })
+})
+
 describe('values of other trackers', () => {
   const ctx = () => ctxOf([{ tag: 'protein' }, { tag: 'weight', type: 'value' }, { tag: 'ppk', type: 'value' }], { weight: 80 }, { protein: 120 })
   it('{#tag.last} and {#tag.today}', () => {

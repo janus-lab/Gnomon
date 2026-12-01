@@ -37,6 +37,8 @@ export type IncludeProblem =
   | { kind: 'missing'; tag: string; ref: string }
   /** The result isn't a number (division by 0, an unknown {…}): left out, or kept as text */
   | { kind: 'math'; tag: string }
+  /** A fixed amount with a decimal comma (2,5): Nomie reads it as 2 */
+  | { kind: 'comma'; tag: string; value: string }
   /** A tracker that includes itself through others: not expanded again */
   | { kind: 'loop'; tag: string }
   /** More than MAX_DEPTH trackers deep: not expanded further */
@@ -199,23 +201,26 @@ const expand = (
     }
     seg.chained = chained
     if (seg.inner !== undefined) {
-      const tpl = seg.inner
+      // A formula may use a decimal comma (0,027): new syntax, so nothing old changes
+      const tpl = seg.inner.includes('{') ? seg.inner.replace(/(\d),(\d)/g, '$1.$2') : seg.inner
       if (tpl.includes('{') || /[+*/()]|\d\s*-|^\s*-\s*\D/.test(tpl)) {
-        let expr = tpl
         let missing: string | null = null
-        if (/\{value\}/i.test(expr)) {
-          if (v === undefined) missing = 'value'
-          else expr = expr.replace(/\{value\}/gi, `(${v})`)
-        }
-        expr = expr.replace(REF, (_m, ref: string, which: string) => {
-          const k = ref.toLowerCase()
-          const n = which.toLowerCase() === 'last' ? ctx.last?.(k) : (ctx.today?.(k) ?? 0)
-          if (n === undefined || !Number.isFinite(n)) {
-            missing = missing || `#${ref}.${which.toLowerCase()}`
-            return '0'
-          }
-          return `(${n})`
-        })
+        if (/\{value\}/i.test(tpl) && v === undefined) missing = 'value'
+        // In brackets for the maths ((-2)*3); as bare numbers when the result stays text
+        // (#water({value}ml) is 250ml, as Preview 19 wrote it, not "(250)ml", read as 1)
+        const fill = (wrap: boolean) =>
+          tpl
+            .replace(/\{value\}/gi, v === undefined ? '0' : wrap ? `(${v})` : `${v}`)
+            .replace(REF, (_m, ref: string, which: string) => {
+              const k = ref.toLowerCase()
+              const n = which.toLowerCase() === 'last' ? ctx.last?.(k) : (ctx.today?.(k) ?? 0)
+              if (n === undefined || !Number.isFinite(n)) {
+                missing = missing || `#${ref}.${which.toLowerCase()}`
+                return '0'
+              }
+              return wrap ? `(${n})` : `${n}`
+            })
+        const expr = fill(true)
         if (missing) {
           problems.push({ kind: 'missing', tag: seg.tag, ref: missing })
           seg.drop = true
@@ -239,14 +244,18 @@ const expand = (
             seg.drop = true
           }
         } else {
-          // text Nomie can still read (80kg, 1:30, …) or an unknown {…}: kept as it is
-          if (expr.includes('{')) problems.push({ kind: 'math', tag: seg.tag })
-          seg.out = expr
-          seg.num = toNumber(expr)
+          // text Nomie can still read (250ml, 80kg, 1:30, …) or an unknown {…}: kept as it is,
+          // with bare numbers. Maths mixed with text can't be worked out: said in the editor
+          const text = fill(false)
+          if (text.includes('{') || (/[+*/()]/.test(text) && !/^[\d\s.:]+$/.test(text))) problems.push({ kind: 'math', tag: seg.tag })
+          seg.out = text
+          seg.num = toNumber(text)
         }
       } else {
         seg.out = tpl
         seg.num = NUMBER.test(tpl) ? parseFloat(tpl) : undefined
+        // Nomie reads #protein(2,5) as 2: kept as written (old notes), but said in the editor
+        if (/^\s*-?\d+,\d+\s*$/.test(tpl)) problems.push({ kind: 'comma', tag: seg.tag, value: tpl.trim() })
         // Two eggs: each fixed amount twice. Only for trackers that add up (a rating stays)
         if (count !== 1 && seg.num !== undefined && (ctx.tracker?.(seg.key)?.math || 'sum') !== 'mean') {
           seg.num = seg.num * count
