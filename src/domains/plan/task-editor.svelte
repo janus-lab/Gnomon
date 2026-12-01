@@ -169,7 +169,7 @@
               class="task-look stiff"
               style={color ? `background-color:${color} !important;` : ''}
               onclick={chooseLook}
-              aria-label={Lang.t('plan.task-look', 'Emoji and colour')}
+              aria-label={Lang.t('plan.task-look', 'Emoji and color')}
             >
               <Avatar size={40} {emoji} label={text.trim().replace(/[#@+^]/g, '') || '?'} color={emoji ? undefined : color || 'rgb(var(--nomie-primary-700))'} />
             </button>

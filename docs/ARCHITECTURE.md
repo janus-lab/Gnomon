@@ -204,6 +204,6 @@ What runs when nobody looks at the app (CLAUDE.md I35):
 | App lifecycle (`lifecycle.ts`, `capture-draft.ts`) | Android can kill the app in the background | Typed text and pending edits saved on change or on pause |
 | Reactive state | Effect loops freeze the app (`effect_update_depth_exceeded`) | The smoke test seeds data; run it |
 | Location Lookup | A wait for GPS in the save path makes every tap take seconds on the phone (desktop browsers answer at once, so it does not show up there) | `save-location.spec.ts`; `profile-tap.mjs --locate on --geo-delay 2500 --geo-cold` |
-| Tab navigation and gestures | Easy to break swipes or create accidental taps | `scripts/track-tabs-check.mjs` must stay 12/12 |
+| Tab navigation and gestures | Easy to break swipes or create accidental taps | `scripts/track-tabs-check.mjs` must keep passing (all checks) |
 | Colours | A hard-coded accent breaks every scheme but Classic; Classic must not change | Use tokens (CLAUDE.md I24); `color-schemes.spec.ts`; `scripts/theme-shots.mjs` before/after |
 | Launch theme | Theme-wide attributes reach every view | `android-launch.spec.ts` |

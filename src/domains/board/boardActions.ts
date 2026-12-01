@@ -16,7 +16,6 @@ import { openTrackableLibrary } from '../library/tracker-library'
 import {
   UniboardStore,
   addNewBoard,
-  getBoardsFromStorage,
   getLastBoardId,
   toggleBoardEditMode,
   updateBoards,
@@ -50,7 +49,6 @@ import appConfig from '../../config/appConfig'
 import { deleteTrackableFromNomie } from '../trackable/TrackableStore'
 import { getDateFormats } from '../preferences/Preferences'
 import { goBackInTime } from '../usage/today/TodayStore'
-import { objectHash } from '../../modules/object-hash/object-hash'
 import { openBoardSorter } from './useBoardSortModal'
 import { openCalendarView } from '../calendar-view/CalendarViewStore'
 import { openDropMenu } from '../../components/menu/useDropmenu'

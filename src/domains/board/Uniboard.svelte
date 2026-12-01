@@ -38,7 +38,6 @@
   import { PeopleStore } from '../people/PeopleStore'
   import { TrackerStore } from '../tracker/TrackerStore'
   import { onTrackerLongPress } from '../../modules/tracker/tracker-utils'
-  import NLog from '../nomie-log/nomie-log'
   import { UsageStore } from '../usage/UsageStore'
 
   let { searching = $bindable(undefined), sort = $bindable(undefined), filter = $bindable((ele: Trackable) => true) } = $props<{

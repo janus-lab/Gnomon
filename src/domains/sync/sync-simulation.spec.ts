@@ -87,12 +87,12 @@ const runSimulation = async (seed: number, steps: number) => {
       else t[tag] = { tag, label: `${tag} ${step} ${d.name}` }
       d.write('trackers.json', t)
     } else if (r < 0.66) {
-      let boards = d.read('uniboards.json') || []
+      let boards = d.read('boards.json') || []
       const id = pick(BOARDS)
       if (boards.find((b: any) => b.id === id) && rand() < 0.4) boards = boards.filter((b: any) => b.id !== id)
       else if (rand() < 0.5) boards = [...boards.filter((b: any) => b.id !== id), { id, label: `${id} ${step}` }]
       else boards = boards.slice().reverse()
-      d.write('uniboards.json', boards)
+      d.write('boards.json', boards)
     } else if (r < 0.7) {
       const plan = d.read('plan.json') || { schema: 2, activities: {}, tasks: {} }
       const id = `t${Math.floor(rand() * 4)}`

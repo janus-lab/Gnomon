@@ -90,7 +90,7 @@ export const validateTask = (input: TaskInput): string | undefined => {
   if (!text && !(input.tracker && input.tracker.tag)) return 'Write the task, or choose a tracker'
   if (!isDateKey(input.on)) return 'Choose a day'
   if (input.emoji !== undefined && (typeof input.emoji !== 'string' || input.emoji.length > MAX_EMOJI)) return 'Choose a shorter emoji'
-  if (input.color !== undefined && (typeof input.color !== 'string' || input.color.length > 40)) return 'Choose a colour'
+  if (input.color !== undefined && (typeof input.color !== 'string' || input.color.length > 40)) return 'Choose a color'
   if (input.start !== undefined) {
     if (!Number.isFinite(input.start) || input.start < 0 || input.start >= MINUTES_IN_DAY) return 'Choose a time'
     const d = input.duration ?? DEFAULT_TASK_DURATION

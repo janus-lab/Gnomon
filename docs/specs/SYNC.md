@@ -57,7 +57,7 @@ Nomie stores whole files (a 10-day book, `trackers.json`). Sync splits each file
 | `trackers.json`, `people.json`, `context.json` | map key | the KV store (`createKVStore` gains `applyRemote`) |
 | `goals.json`, `templates.json`, `locations.json`, `pivots.json`, `plugins.json`, `csv-templates.json` | `id` | the Array store (`createArrayStore` gains `applyRemote`) |
 | `pointers.json` | `tag` | the Array store |
-| `uniboards.json` (tabs), `dashboards.json` | `id`, plus an `@order` item for their order | `UniboardStore`, `DashStore` |
+| `boards.json` (tabs), `dashboards.json` | `id`, plus an `@order` item for their order | `UniboardStore`, `DashStore` |
 | `plan.json` | `activities.<id>`, `tasks.<id>`, plus `@rest` | Plan queue |
 | `exercise.json` | `sessions.<id>`, `routines.<id>`, `recent.<trackerId>`, `deletedRoutines.<id>`, `settings` | `updateExercise` |
 
