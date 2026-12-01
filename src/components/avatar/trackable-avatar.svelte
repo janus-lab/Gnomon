@@ -27,7 +27,7 @@
     {style}
     src={trackable.person.avatar}
     emoji={trackable.person.emoji}
-    label={trackable.person.label}
+    label={trackable.person.displayName || trackable.person.username}
     color={trackable.person.color}
   />
   {:else if trackable.type == "context"}
