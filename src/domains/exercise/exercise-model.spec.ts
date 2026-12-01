@@ -337,3 +337,23 @@ describe('routines in exercise.json', () => {
     expect(lastRoutineSession(f, 'zz')).toBeUndefined()
   })
 })
+
+describe('workouts (ready build review)', () => {
+  const t0 = new Date('2026-12-01T10:00:00').getTime()
+  const min = 60_000
+  it('a paused workout ended from its Timer button: the pause is not workout time', () => {
+    let f = startWorkout(emptyExerciseFile(), 'w1', t0, { timer: { trackerId: 't', tag: 'push_day' } } as any)
+    f = pauseWorkout(f, 'w1', t0 + 20 * min)
+    f = finishWithTimerLog(f, 'w1', t0 + 80 * min, { logId: 'l', seconds: 1200, end: t0 + 80 * min })
+    const s = f.sessions.w1
+    // Before: the hour of pause counted, so the workout lasted 80 minutes for a 20-minute timer
+    expect(elapsedMs(s, t0 + 90 * min)).toBe(20 * min)
+    expect(s.time?.seconds).toBe(1200)
+  })
+  it('a finished workout takes no more entries', () => {
+    let f = startWorkout(emptyExerciseFile(), 'w1', t0)
+    f = finishWorkout(f, 'w1', t0 + 30 * min)
+    f = addWorkoutEntry(f, 'w1', { id: 'late', trackerId: 'curls', at: t0 + 40 * min } as any)
+    expect(f.sessions.w1.entries.map((e: any) => e.id)).toEqual([])
+  })
+})

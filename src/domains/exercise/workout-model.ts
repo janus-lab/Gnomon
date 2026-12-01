@@ -196,7 +196,10 @@ export const finishWithTimerLog = (file: ExerciseFile, id: string, now: number, 
     if (isFinished(s) || !s.timer) return s
     const { pausedAt, ...rest } = s
     const endedAt = Math.max(s.startedAt, log.end || now) // the timer log's end is the workout's end
-    return { ...rest, endedAt, updated: now, time: { trackerId: s.timer.trackerId, tag: s.timer.tag, logId: log.logId, seconds: Math.round(log.seconds), state: 'saved' } }
+    // Paused (pausing stops the Timer) and saved later: the time since the pause is a pause,
+    // not workout time (it was dropped, so the workout counted the whole pause)
+    const pausedMs = s.pausedMs + (pausedAt ? Math.max(0, endedAt - pausedAt) : 0)
+    return { ...rest, endedAt, pausedMs, updated: now, time: { trackerId: s.timer.trackerId, tag: s.timer.tag, logId: log.logId, seconds: Math.round(log.seconds), state: 'saved' } }
   })
 
 export const discardWorkout = (file: ExerciseFile, id: string, now: number): ExerciseFile =>
@@ -205,8 +208,9 @@ export const discardWorkout = (file: ExerciseFile, id: string, now: number): Exe
 export const setTimeState = (file: ExerciseFile, id: string, state: WorkoutTimeRecord['state']): ExerciseFile =>
   withSession(file, id, (s) => (s.time ? { ...s, time: { ...s.time, state } } : s))
 
+// A finished workout takes no more entries (a logger opened during it and saved after it ended)
 export const addWorkoutEntry = (file: ExerciseFile, id: string, entry: WorkoutEntryRef): ExerciseFile =>
-  withSession(file, id, (s) => (s.entries.some((e) => e.id === entry.id) ? s : { ...s, entries: [...s.entries, entry], updated: Date.now() }))
+  withSession(file, id, (s) => (isFinished(s) || s.entries.some((e) => e.id === entry.id) ? s : { ...s, entries: [...s.entries, entry], updated: Date.now() }))
 
 /** Remember the latest entry of an exercise (prefills the next session) */
 export const rememberRecent = (file: ExerciseFile, trackerId: string, logId: string, at: number): ExerciseFile => {
