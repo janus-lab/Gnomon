@@ -25,7 +25,9 @@ export const trackOnThisDay = async (trackable: Trackable, date: Date, known: IT
 
     if (trackable.tracker) {
       if (trackable.tracker.type === 'tick') {
-        log.note = `${trackable.tag} ${trackable.tracker.getIncluded(1).trim()}`
+        // As a tap saves it: the default and Also Include (it used to ignore the default
+        // and leave the entry without a score)
+        log.note = trackable.tracker.toNoteString()
       } else {
         const response = await getTrackerInputAsString({
           tracker: trackable.tracker,
@@ -43,16 +45,15 @@ export const trackOnThisDay = async (trackable: Trackable, date: Date, known: IT
         // Exercise trackers: the sets go on the same log, as from the tracker button
         // (TrackerInputStore.onTrackerTap); they used to be dropped here
         if (response.exercise) log.exercise = response.exercise
-
-        // Score the Note
-        let knownTrackers: ITrackers = {}
-        Object.keys(known).map((tag) => {
-          if (tag.substring(0, 1) === '#') {
-            knownTrackers[tag.replace('#', '')] = known[tag].tracker
-          }
-        })
-        log.score = ScoreNote(log.note, log.end, knownTrackers)
       }
+      // Score the Note
+      let knownTrackers: ITrackers = {}
+      Object.keys(known).map((tag) => {
+        if (tag.substring(0, 1) === '#') {
+          knownTrackers[tag.replace('#', '')] = known[tag].tracker
+        }
+      })
+      log.score = ScoreNote(log.note, log.end, knownTrackers)
       await saveLog(log)
     } else if(trackable.type == 'person') {
       openLogEditor(new NLog({

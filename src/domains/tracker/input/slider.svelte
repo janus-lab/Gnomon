@@ -18,13 +18,15 @@
   }
   const toStepValue = (v: any): number => Number(toNumber(v).toFixed(decimalsOfStep()))
 
-  let values = $state([Number(value) || toNumber(tracker.min) || 0])
+  // 0 is a value: only an empty or invalid value falls back to the minimum
+  const startOf = (v: any): number => (`${v ?? ''}`.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : toNumber(tracker.min) || 0)
+  let values = $state([startOf(value)])
 
   const dispatch = createEventDispatcher()
 
 
   $effect(() => {
-    const newValue = Number(value) || toNumber(tracker.min) || 0
+    const newValue = startOf(value)
     if (values[0] !== newValue) {
       values = [newValue]
     }
@@ -32,7 +34,7 @@
 
   onMount(() => {
     // Trigger initial change event
-    if (values[0]) {
+    if (Number.isFinite(values[0])) {
       dispatch('change', toStepValue(values[0]))
     }
   })

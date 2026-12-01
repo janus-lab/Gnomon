@@ -90,3 +90,14 @@ describe('track on this day (Streak, Calendar)', () => {
     expect(calls.saved).toEqual([])
   })
 })
+
+describe('what a long press saves (ready build review)', () => {
+  // A long press saved "#egg" without the include when the tracker had no default
+  it('the include is added with or without a default, as a tap adds it', async () => {
+    const { default: TrackerClass } = await import('./TrackerClass')
+    expect(new TrackerClass({ tag: 'egg', type: 'tick', include: '#protein(6) #calories(78)' }).toNoteString()).toBe('#egg #protein(6) #calories(78)')
+    expect(new TrackerClass({ tag: 'egg', type: 'tick', default: 2, include: '#protein({value}*6)' }).toNoteString()).toBe('#egg(2) #protein(12)')
+    expect(new TrackerClass({ tag: 'water', type: 'value', default: 0 }).toNoteString()).toBe('#water(0)')
+    expect(new TrackerClass({ tag: 'water', type: 'value' }).toNoteString(3)).toBe('#water(3)')
+  })
+})

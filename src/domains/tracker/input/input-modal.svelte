@@ -65,6 +65,8 @@
   let calcKey = $state(0)
   /** The value is the last amount used (not a default): the first key press replaces it */
   let fromLast = $state(false)
+  /** A quick amount was tapped: the keypad's first key replaces it */
+  let chipPicked = $state(false)
   let nextLabel = $state(undefined)
   let saveLabel = $state('Save')
 
@@ -99,7 +101,9 @@
           note: `#${tracker.tag}${data.value ? `(${data.value})` : ``} ${tracker.getIncluded(data.value)}`.trim(),
         }
         // dispatch('save', results)
-        resetTimer(tracker)
+        // Only a timer has time to reset: for every other type this rewrote trackers.json (and
+        // reloaded all trackers) on each save, alongside the entry's own write
+        if (tracker.type === 'timer') resetTimer(tracker)
         payload.onComplete(results)
         closeModal(id)
         data.saving = false
@@ -108,7 +112,7 @@
     // When Add is hit
     onAdd() {
       // Dispatch add
-      resetTimer(tracker)
+      if (tracker.type === 'timer') resetTimer(tracker)
       payload.onComplete({
         value: data.value,
         action: 'add',
@@ -160,6 +164,10 @@
       // No default set: start at the last amount used (spec ALSO_INCLUDE §6); the first key replaces it
       data.value = lastValueOf(tracker.tag)
       fromLast = true
+    } else if (tracker.type === 'range') {
+      // A default of 0 is a value (a range from -5 to 5 opened at -5); no default: the minimum
+      const d = `${tracker.default ?? ''}`.trim()
+      data.value = d !== '' && Number.isFinite(Number(d)) ? Number(d) : undefined
     } else {
       data.value = tracker.default || 0
     }
@@ -211,7 +219,7 @@
           {#if tracker.type === 'range'}
             <SliderInput
               {tracker}
-              value={(data.value || tracker.min) + ''}
+              value={(data.value === undefined || data.value === null || data.value === '' ? tracker.min : data.value) + ''}
               min={(tracker.min || 0) + ''}
               max={(tracker.max || 0) + ''}
               on:change={(value) => {
@@ -252,6 +260,8 @@
                       : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-200'}"
                     onclick={() => {
                       data.value = portion.value
+                      // the first key after a quick amount replaces it, like a pre-filled last amount
+                      chipPicked = true
                       calcKey++
                     }}>{portion.label} · {tracker.displayValue(portion.value)}</button
                   >
@@ -261,7 +271,7 @@
             {#key calcKey}
               <NCalculator
                 value={data.value}
-                defaultEphemeral={fromLast}
+                defaultEphemeral={fromLast || chipPicked}
                 displayFormat={(input) => {
                   return tracker.displayValue(input || '')
                 }}

@@ -128,9 +128,11 @@ export default class TrackerClass {
     this.default = starter.default
     // max
     if (this.type === 'range') {
-      this.max = starter.max ? starter.max.toString() : '10'
-      // min
-      this.min = starter.max ? starter.min.toString() : '1'
+      // Each end on its own: the minimum used to depend on the maximum (a range with a maximum
+      // and no minimum threw on null.toString(), and a maximum of 0 became 10)
+      const given = (v: any) => v !== undefined && v !== null && `${v}`.trim() !== ''
+      this.max = given(starter.max) ? `${starter.max}` : '10'
+      this.min = given(starter.min) ? `${starter.min}` : '1'
       // step
       this.step = starter.step || '1'
       this.minLabel = starter.minLabel;
@@ -203,22 +205,17 @@ export default class TrackerClass {
    * Generate a Note Chunk for this Tracker
    * @param value
    */
+  /**
+   * The note a long press (or a timer's stop) saves: #tag(value), else #tag(default), else #tag,
+   * plus Also Include, as a tap saves it. (Before: without a default the include was left out,
+   * so a long press on Egg saved "#egg" without its nutrients, and a default of 0 was lost.)
+   */
   toNoteString(value: number | undefined = undefined) {
-    const parts = []
-    parts.push(`#${this.tag}`)
-    if (value !== undefined) {
-      parts.push(`(${value})`)
-      if (this.include && this.include.length) {
-        parts.push(` ${this.getIncluded(value)}`)
-      }
-    } else if (this.default) {
-      parts.push(`(${this.default})`)
-      if (this.include && this.include.length) {
-        parts.push(' ')
-        parts.push(` ${this.getIncluded(this.default)}`)
-      }
-    }
-    return parts.join('').trim()
+    const hasDefault = this.default !== undefined && this.default !== null && `${this.default}` !== ''
+    const v = value !== undefined ? value : hasDefault ? this.default : undefined
+    const head = v !== undefined ? `#${this.tag}(${v})` : `#${this.tag}`
+    const included = this.include && this.include.trim() ? this.getIncluded(v) : ''
+    return `${head} ${included}`.trim()
   }
 
   /** What Also Include adds for this value: formulas worked out, chains expanded (include-expand.ts) */
