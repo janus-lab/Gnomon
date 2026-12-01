@@ -1,6 +1,8 @@
-# Gnomon (Nomie 6 fork)
+# The original Nomie 6 README
 
-> **Gnomon** is a personal Android (and web) build of Nomie 6: see `CLAUDE.md`, `docs/PROJECT_GUIDE.md` and `docs/BRANDING.md`. Based on Nomie by Happy Data and DailyNomie (MIT). The original README follows.
+Kept as it was in `dailynomie/nomie6-oss` (the fork Gnomon is built from), for its history, its
+explanation of how notes become data, and its licence and trademark notes. Gnomon's own README is
+`../README.md`.
 
 # Nomie 6 Open Source
 
