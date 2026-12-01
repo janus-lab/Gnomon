@@ -44,7 +44,7 @@
     </div>
     <div class="header-title">
       💬 Chat with
-      <img src="/images/nomie-words.svg" alt="Nomie" class="header-nomie-logo" />
+      <img src="/images/gnomon-wordmark-white.svg" alt="Gnomon" class="header-nomie-logo" />
     </div>
     <div style="flex-shrink: 0; width: 60px;" />
   </div>

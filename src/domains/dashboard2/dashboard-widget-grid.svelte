@@ -176,7 +176,7 @@
     <h1 class="text-lg font-bold text-center mt-2 dark:text-white">
       {dashboard.label} - {dayjs().format(dateFormats.mmm_d_yyyy)}
     </h1>
-    <p class="mb-2 text-sm text-center text-primary">Nomie.app</p>
+    <p class="mb-2 text-sm text-center text-primary">Gnomon</p>
   {/if}
   <div id="widget-grid" class="grid grid-cols-2 lg:grid-cols-6 gap-2 lg:gap-4 lg:gap-6 p-2 lg:p-4 ">
     {#each widgets as widgetWrapper}

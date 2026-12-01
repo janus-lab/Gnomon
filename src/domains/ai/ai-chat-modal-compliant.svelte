@@ -50,7 +50,7 @@
         <Text bold size="md" className="text-white dark:text-gray-100">
           💬 Chat with
         </Text>
-        <img src="/images/nomie-words.svg" alt="Nomie" class="header-nomie-logo" />
+        <img src="/images/gnomon-wordmark-white.svg" alt="Gnomon" class="header-nomie-logo" />
       </div>
 
       <div slot="right" />

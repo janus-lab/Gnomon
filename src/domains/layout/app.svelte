@@ -12,7 +12,7 @@
 
   $effect(() => {
     if (title) {
-      document.title = `Nomie ${title}`
+      document.title = `Gnomon ${title}`
     }
   })
 

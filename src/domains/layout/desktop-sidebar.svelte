@@ -180,11 +180,11 @@
   class="desktop-sidebar bg-white dark:bg-gray-900 px-4 shadow-xl z-50 not-printable"
   role="menu"
   aria-hidden="false"
-  title="Nomie Navigation"
+  title="Gnomon Navigation"
 >
   <div class="logo-container">
     {#if loggedIn}
-      <img src={isDarkMode ? '/images/nomie-splash-dark.svg' : '/images/nomie-splash-light.svg'} alt="app-logo" class="nomie-logo" />
+      <img src={isDarkMode ? '/images/gnomon-lockup-dark.svg' : '/images/gnomon-lockup-light.svg'} alt="Gnomon" class="nomie-logo" />
       <!-- <Logo size={22} className="-mt-2" /> -->
     {/if}
   </div>

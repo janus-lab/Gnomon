@@ -315,20 +315,20 @@ export const memoryStore = () => {
 
 /**
  * The page a pairing QR code opens (`<relay>/join#<code>`). The code is after `#`, so it never
- * reaches the relay: this page reads it in the browser. On Android it hands it to the Nomie app;
+ * reaches the relay: this page reads it in the browser. On Android it hands it to the Gnomon app;
  * anywhere it can open the web version of Nomie (when this relay serves it) to join there.
  */
 export const joinPage = () =>
   new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>Join Nomie sync</title>
+<meta name="referrer" content="no-referrer"><title>Join Gnomon sync</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:24px;background:#f3f4f6;color:#111827}
 main{max-width:28rem;margin:0 auto}a.b{display:block;text-align:center;padding:14px;border-radius:12px;margin:12px 0;text-decoration:none;font-weight:600}
 .p{background:#1d4ed8;color:#fff}.s{background:#e5e7eb;color:#111827}code{font-size:15px;word-break:break-all}
 @media (prefers-color-scheme:dark){body{background:#111827;color:#f9fafb}.s{background:#374151;color:#f9fafb}}</style></head>
-<body><main><h1>Join Nomie sync</h1><p id="m">Open this on the device you want to add.</p>
-<a class="b p" id="app" href="#" hidden>Open in the Nomie app</a><a class="b s" id="web" href="/" hidden>Use Nomie in this browser</a>
-<p id="c" hidden>Or type this pairing code in Nomie (Settings → Sync → Join with a code), with this relay address:<br><code id="code"></code><br><code id="relay"></code></p>
+<body><main><h1>Join Gnomon sync</h1><p id="m">Open this on the device you want to add.</p>
+<a class="b p" id="app" href="#" hidden>Open in the Gnomon app</a><a class="b s" id="web" href="/" hidden>Use Gnomon in this browser</a>
+<p id="c" hidden>Or type this pairing code in Gnomon (Settings → Sync → Join with a code), with this relay address:<br><code id="code"></code><br><code id="relay"></code></p>
 <p><small>Treat this link like a password.</small></p></main>
 <script>(function(){var code=decodeURIComponent(location.hash.slice(1)).replace(/[^A-Za-z0-9]/g,'');if(code.length!==26){document.getElementById('m').textContent='This link has no pairing code. Show the QR code again on your first device.';return}
 var relay=location.origin;history.replaceState(null,'',location.pathname);document.getElementById('code').textContent=code.replace(/(.{5})(?=.)/g,'$1-');document.getElementById('relay').textContent=relay;document.getElementById('c').hidden=false;

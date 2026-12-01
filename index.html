@@ -4,9 +4,13 @@
 <head>
       <meta charset="UTF-8" />
       <link rel="icon"
-            href="/favicon.ico" />
+            href="/favicon.ico"
+            sizes="16x16 32x32 48x48" />
+      <link rel="icon"
+            type="image/svg+xml"
+            href="/favicon.svg" />
 
-      <title>Nomie 6 OSS</title>
+      <title>Gnomon</title>
       <script>
             var global = global || window
             var Buffer = Buffer || []
@@ -20,9 +24,9 @@
       <meta name="description"
             content="Privately, measure, monitor and master your life. Daily journal with the tap of a button." />
       <meta name="apple-mobile-web-app-title"
-            content="Nomie 6" />
+            content="Gnomon" />
       <meta name="theme-color"
-            content="#000000" />
+            content="#1a2d44" />
       <meta name="apple-mobile-web-app-capable"
             content="yes" />
       <meta name="apple-mobile-web-app-status-bar-style"
@@ -31,14 +35,12 @@
             content="yes" />
 
       <link rel="apple-touch-icon"
-            href="/app-icons/nomie6-head-512.png" />
-      <link rel="icon"
-            type="image/png"
-            href="/favicon.png" />
+            sizes="180x180"
+            href="/app-icons/gnomon-apple-touch-180.png" />
       <link rel="icon"
             type="image/png"
             sizes="192x192"
-            href="/app-icons/nomie6-head-192.png" />
+            href="/app-icons/gnomon-192.png" />
 
 
 
@@ -76,7 +78,6 @@
             .loading-screen:after {
                   transition: all 0.5s ease-in-out;
                   content: "";
-                  /* background-image: url(/images/nomie-splash.svg); */
                   background-size: cover;
                   position: absolute;
                   top: 0;
@@ -115,8 +116,25 @@
                   opacity: 0;
             }
 
+            /* Gnomon navy, as Android's launch screen (res/values/colors.xml) */
             .launch-gradient {
-                  background: linear-gradient(135deg, #00EAFF 0%, #3C8CE7 100%);
+                  background: #1a2d44;
+            }
+
+            /* The mark at the size and place of Android's splash icon (240 dp box, centred),
+               so the hand-over from the launch screen doesn't jump; the wordmark below it */
+            .launch-mark {
+                  position: relative;
+                  width: 240px;
+                  height: 240px;
+            }
+
+            .launch-word {
+                  position: absolute;
+                  left: 50%;
+                  top: 232px;
+                  height: 34px;
+                  transform: translateX(-50%);
             }
 
             body .woot--bubble-holder {
@@ -127,9 +145,14 @@
 
 <body>
       <div class="loading-screen delete-on-app launch-gradient">
-            <div class="text-center h-16">
-                  <img src="/images/nomie-splash-on-blue-ai.svg"
-                       style="max-width: 400px; width: 90vw;" />
+            <div class="launch-mark">
+                  <img src="/images/gnomon-splash-mark.svg"
+                       width="240"
+                       height="240"
+                       alt="" />
+                  <img class="launch-word"
+                       src="/images/gnomon-wordmark-white.svg"
+                       alt="Gnomon" />
             </div>
             <div class="version"></div>
       </div>

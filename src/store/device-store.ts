@@ -114,7 +114,7 @@ const DeviceStoreInit = () => {
     restoreURL() {
       update((s) => {
         let last = s.lastUrl
-        window.history.pushState({}, 'Nomie', last)
+        window.history.pushState({}, 'Gnomon', last)
         s.lastUrl = undefined
         return s
       })

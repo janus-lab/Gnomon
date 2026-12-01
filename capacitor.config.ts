@@ -11,7 +11,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
  */
 const config: CapacitorConfig = {
   appId: 'com.nomie6.personal',
-  appName: 'Nomie',
+  appName: 'Gnomon',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
