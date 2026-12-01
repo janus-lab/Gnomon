@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Nomie</string>
-    <string name="title_activity_main">Nomie</string>
+    <string name="app_name">Gnomon</string>
+    <string name="title_activity_main">Gnomon</string>
     <string name="package_name">com.nomie6.personal</string>
     <string name="custom_url_scheme">com.nomie6.personal</string>
 </resources>
