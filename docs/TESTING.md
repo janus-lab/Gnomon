@@ -9,6 +9,7 @@
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/input-check.mjs dist [--out dir]` | Tracker input through the screens (ready build review): keypad decimals, quick amount then a key, range default 0, `{value}ml`, a combo's 0, long press with Also Include, a habit's default, no trackers.json rewrite on save. Reads stored notes; exit 1 on failure |
+| `node scripts/plan-swipe-check.mjs dist [--out dir]` | Plan's day swipe with real touch input (Chrome DevTools touch events): next/previous day across weeks, snap back, flick, vertical scroll, a swipe over a card, mouse, empty day; `--out` saves a mid-swipe shot. Exit 1 on failure |
 | `node scripts/restore-check.mjs dist [--out dir]` | An original-format Nomie backup restored on a fresh install through Settings → Import Data: tabs, trackers, logs, positivity, no needless question. Exit 1 on failure |
 | `node scripts/include-check.mjs dist [--out dir]` | Also Include 2 (round 20+): what taps store, the editor, quick amounts, Light and Dark shots |
 | `node scripts/sync-check.mjs dist [--out dir] [--relay https://…]` | Sync between two browser devices through a local home-server relay (or a deployed relay with `--relay`) |
@@ -677,13 +678,17 @@ Five read-only reviews covered the whole port (data path, feature logic, tracker
 | R15 | Open Templates, a template's preview, Search, Sync | Their bottom edge stays above the gesture bar |
 | R16 | (Only without a #water tracker) install Self Care | Water is in ml (250 ml, goal 1500 ml a day) |
 | R17 | Switch-over: Delete everything, then Settings → Import Data → your original Nomie backup | No "Items already on this device" question (nothing overlaps on an empty phone); after the restart Main has only what it had in the original Nomie |
+| R18 | Plan: swipe the day left and right (anywhere below the day strip, also on an empty day); scroll up and down; swipe over a card | Next day / day before (the strip follows into other weeks); scrolling never changes the day; a swipe over a card opens nothing; a tap still opens it |
+| R19 | Log an exercise twice (different weights), Undo the second, log it again | The logger starts from the first session's values, not the defaults |
+| R20 | A tracker task: tap it, and while its input is open (or right after Save) choose Didn't do from its menu | One note, the task Done |
 
 Automated (desktop Chromium; measured):
 
 | | Preview 22 | This build |
 |---|---|---|
-| Unit tests | 927 | 968 (every new test fails on the code before its fix) |
+| Unit tests | 927 | 975 (every new test fails on the code before its fix) |
 | `input-check.mjs` (new: keypad, quick amount, range 0, `{value}ml`, combo 0, long press, habit default, no trackers.json rewrite) | 1 of 11 | 11/11 |
+| `plan-swipe-check.mjs` (new: real touch input; swipes, flick, snap back, scroll, card under the finger, mouse, empty day) | 6 of 17 fail (no swiping) | 17/17 |
 | `restore-check.mjs` (new: an original-format backup restored on a fresh install via Settings) | Main gets 4 extra trackers; asks needlessly | 9/9 |
 | `note-time-check.mjs` (double tap, midnight tap, box re-created) | 2 copies on a double tap; a tap after midnight dated 23:50 | 19/19 |
 | `idle-energy.mjs --sync` (now with a network change while hidden) | fetches from the relay while hidden | 0 relay traffic, 0 wake-ups |
@@ -698,8 +703,6 @@ Automated (desktop Chromium; measured):
 - Restore without wiping first: "Use backup version" unions lists (a pick removed later returns), and a note moved to another book after the backup gets its old copy back. Wiping first avoids both.
 - Notes created in the full editor (capture expand, journal, calendar "add note") get no computed score or "Saved / Undo" toast; editing a note's time doesn't move its start.
 - `{#x.last}` and the last-amount prefill use the last occurrence of a tag in a note, not the total.
-- After Undo, an exercise's logger starts from its defaults instead of the session before.
-- Two finishes of one Plan task at the same instant (the record save still running, then Didn't do from its menu) can save two notes.
 
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 

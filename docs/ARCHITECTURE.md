@@ -52,6 +52,7 @@ Plans the day with **existing trackers**; it never creates a second kind of trac
 - **Extending**: new activity fields are plain JSON (kept by older versions); new per-day state goes in a `{ [date]: … }` map like `done`; keep reducers pure (`plan-schedule.ts`) and covered by `plan-schedule.spec.ts`.
 
 - **Day strip** (`plan-day-strip.svelte`): the week of the selected day (week start from Settings). The arrows go to the adjacent day across the week boundary (`stepWeek`): → the next week's first day, ← the previous week's last day, so Sunday → is Monday.
+- **Day swipe** (`plan-day-swipe.ts`, action on `.plan-body`, listening on the Layout's `.layout-frame` so the empty screen under a short day counts): the day follows a sideways finger; letting go past 25% of the width or a flick (> 0.45 px/ms, at least 30 px) moves one day (`addDays`), finger left = next day. `touch-action: pan-y` on the frame and the content leaves vertical scrolling to the browser (a scroll cancels the pointer). `#nomie-main` on Plan has `overflow-x: clip`: `hidden` would make it a scroll container and the frame's touch-action would stop there. The click that ends a swipe is swallowed (any next press clears that). Touch and pen only. No timers except a 400 ms backstop while a slide runs. Check: `scripts/plan-swipe-check.mjs`.
 
 ### One-time tasks (round 11; spec `docs/specs/ONE_TIME_TASKS.md`)
 
