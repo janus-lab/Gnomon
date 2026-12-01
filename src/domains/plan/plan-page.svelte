@@ -22,7 +22,7 @@
   import { PlanStore, loadPlan } from './PlanStore'
   import { PlanRecording } from './plan-record'
   import { occurrencesOn, isUsableActivity } from './plan-schedule'
-  import { fromDateKey, minutesOfDay, todayKey, MINUTES_IN_DAY, type DateKey } from './plan-dates'
+  import { addDays, fromDateKey, minutesOfDay, todayKey, MINUTES_IN_DAY, type DateKey } from './plan-dates'
   import { trackerIndex, trackerForTask } from './plan-trackers'
   import { createActivity, openOccurrenceMenu, recordFromPlan } from './plan-actions'
   import { allTasks, hasTasksOn, taskOccurrence, tasksOnDay, type PlanTask } from './plan-tasks'
@@ -31,6 +31,7 @@
   import TaskCard from './task-card.svelte'
   import PlanDayStrip from './plan-day-strip.svelte'
   import PlanTimeline from './plan-timeline.svelte'
+  import { daySwipe } from './plan-day-swipe'
 
   let today: DateKey = $state(todayKey())
   let selected: DateKey = $state(todayKey())
@@ -93,6 +94,12 @@
   const select = (date: DateKey) => {
     selected = date
     if (date === today) scrollToNow()
+  }
+
+  /** A swipe on the day: the day before or after (the strip follows into other weeks) */
+  const stepDay = async (step: -1 | 1) => {
+    select(addDays(selected, step))
+    await tick()
   }
 
   const planFree = (start: number, minutes: number) => {
@@ -158,7 +165,7 @@
     </div>
   </header>
 
-  <div class="plan-body px-3 pt-3 pb-8">
+  <div class="plan-body px-3 pt-3 pb-8" use:daySwipe={{ onstep: stepDay, surface: '.layout-frame' }}>
     {#if $PlanStore.status === 'error'}
       <div class="plan-empty" role="alert">
         <p class="font-semibold text-gray-900 dark:text-white">{Lang.t('plan.load-error-title', 'The plan could not be loaded')}</p>
@@ -250,5 +257,10 @@
   .plan-body {
     @apply mx-auto w-full;
     max-width: 720px;
+  }
+  .plan-layout #nomie-main {
+    /* the day sliding out never adds a sideways scroll; clip (not hidden) keeps main from
+       becoming a scroll container, which would stop the swipe's touch-action */
+    overflow-x: clip;
   }
 </style>
