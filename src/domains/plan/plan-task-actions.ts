@@ -190,7 +190,9 @@ export const reopen = async (task: PlanTask, tracker?: TrackerClass) => {
   try {
     await LedgerStore.deleteLogs([{ _id: task.result.logId, end: task.result.at }])
   } catch (e) {
-    report(e)
+    // Its note is already gone (deleted elsewhere): reopen the task all the same
+    if ((e as any)?.notFound) await updatePlan((plan) => reopenTask(plan, task.id)).catch(report)
+    else report(e)
   }
 }
 

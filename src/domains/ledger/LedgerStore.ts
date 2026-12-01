@@ -41,6 +41,17 @@ import { TrackableUsage } from '../usage/trackable-usage.class'
 import type { TrackableUsageMap } from '../usage/trackable-usage.class'
 import { getBookIdFromDate } from './ledger-books-to-get'
 
+/**
+ * The books a log with this time can be in: its book by the time here, then the books either
+ * side. A log made in another time zone near a book's edge (days 9/10, 19/20, month end) is
+ * stored in a neighbour; edit and delete looked only in the first.
+ */
+const bookCandidates = (end: any): Array<string> => {
+  const t = new Date(end).getTime()
+  const day = 24 * 60 * 60 * 1000
+  return [...new Set([t, t - day, t + day].map((x) => getBookIdFromDate(new Date(x))))]
+}
+
 import { loadToday } from '../usage/today/TodayStore'
 import { logAppendLocationIfNeeded, markAwaitingLocation, needsLocationAfterSave, whenLocated, type LogLocation } from './ledger-add-location'
 // Nomie log is the base Log item that is saved in a ledger
@@ -157,8 +168,8 @@ const ledgerInit = () => {
      * @param {String} bookDateString
      */
 
-    async getBook(dateString: string, allowUndefined: boolean = false): Promise<any> {
-      return await ledgerTools.getBook(dateString, allowUndefined)
+    async getBook(dateString: string, allowUndefined: boolean = false, forWrite: boolean = false): Promise<any> {
+      return await ledgerTools.getBook(dateString, allowUndefined, forWrite)
     },
     /**
      * Put a Book
@@ -214,14 +225,11 @@ const ledgerInit = () => {
       log.modified = new Date().getTime()
 
       const bookDate = log.bookId
-      // Without a previous date the log is assumed to stay in its own book
-      const previousBookDate = getBookIdFromDate(previousEndDate ?? log.end)
-      const isSameBook = bookDate === previousBookDate
 
       try {
         const result = await ledgerLock.run(async () => {
           // Read the latest stored version of the book inside the lock
-          const book: ILedgerBook = await methods.getBook(bookDate)
+          const book: ILedgerBook = await methods.getBook(bookDate, false, true)
           const foundIndex: number = book.findIndex((r) => r._id == log._id)
           if (foundIndex > -1) {
             book[foundIndex] = log
@@ -231,15 +239,25 @@ const ledgerInit = () => {
           // Destination first: if the second write fails the log is duplicated, never lost
           const saved = await methods.putBook(bookDate, book)
 
+          // The old copy, where it really is: the book of its previous time (without one: its
+          // time), or a neighbour (another time zone). Before, a log stored in a neighbour kept
+          // a second copy with the same id, and the edit could look lost
+          let previousBookDate: string | null = null
           let previousBook: ILedgerBook
-          if (!isSameBook) {
-            previousBook = (await methods.getBook(previousBookDate)).filter((row) => row._id !== log._id)
-            await methods.putBook(previousBookDate, previousBook)
+          for (const d of bookCandidates(previousEndDate ?? log.end)) {
+            if (d === bookDate) continue
+            const rows: ILedgerBook = await methods.getBook(d, false, true)
+            if (rows.some((row) => row._id === log._id)) {
+              previousBookDate = d
+              previousBook = rows.filter((row) => row._id !== log._id)
+              await methods.putBook(d, previousBook)
+              break
+            }
           }
 
           update((s) => {
             s.books[bookDate] = book
-            if (!isSameBook) s.books[previousBookDate] = previousBook
+            if (previousBookDate) s.books[previousBookDate] = previousBook
             s.hash = methods.getHash(s)
             return s
           })
@@ -462,6 +480,10 @@ const ledgerInit = () => {
               return s
             })
             showToast({ message: 'Undo complete' })
+          }).catch((e) => {
+            // the entry is still there: say so (a failed Undo showed nothing)
+            console.error('Undo failed', e)
+            showToast({ message: `Undo failed: ${e?.message || e}` })
           })
         },
       })
@@ -491,29 +513,36 @@ const ledgerInit = () => {
      * @param {Array} logs
      */
     async deleteLogs(logs) {
-      // Group the log ids by the book they are stored in
-      const targets: { [bookId: string]: Array<string> } = {}
-      logs.forEach((log) => {
-        const book = getBookIdFromDate(log.end)
-        if (Storage.storageType() == 'firebase') {
-          deleteLogFromCache(log)
-        }
-        targets[book] = targets[book] || []
-        targets[book].push(log._id)
-      })
+      if (Storage.storageType() == 'firebase') logs.forEach((log) => deleteLogFromCache(log))
+      const deletedIds: Array<string> = []
 
       // Each book is rewritten, and the store updated, only after its write succeeded.
       // The returned promise resolves after every write, or rejects with the first failure.
       const results = await ledgerLock.run(async () => {
+        // Group the log ids by the book they are really stored in (see bookCandidates)
+        const books: { [bookId: string]: ILedgerBook } = {}
+        const read = async (d: string) => (books[d] = books[d] ?? (await methods.getBook(d, false, true)))
+        const targets: { [bookId: string]: Set<string> } = {}
+        for (const log of logs) {
+          let where: string | null = null
+          for (const d of bookCandidates(log.end)) {
+            if ((await read(d)).some((row) => row._id === log._id)) {
+              where = d
+              break
+            }
+          }
+          if (!where) {
+            console.warn(`deleteLogs: ${log._id} was not found in its book or the books either side`)
+            continue
+          }
+          ;(targets[where] = targets[where] || new Set()).add(log._id)
+        }
         const written = []
         for (const date of Object.keys(targets)) {
-          const book = await methods.getBook(date)
-          const ids = new Set(targets[date])
-          const newBook = book.filter((log) => !ids.has(log._id))
-          if (newBook.length === book.length) {
-            console.warn(`deleteLogs: none of ${targets[date].join(', ')} was found in book ${date}`)
-          }
+          const ids = targets[date]
+          const newBook = books[date].filter((row) => !ids.has(row._id))
           written.push(await methods.putBook(date, newBook))
+          deletedIds.push(...ids)
           update((s) => {
             s.books[date] = newBook
             s.hash = methods.getHash(s)
@@ -522,9 +551,15 @@ const ledgerInit = () => {
         }
         return written
       })
+      // Nothing found: say so (it said "Note Deleted" and reopened Plan tasks for a note that stayed)
+      if (logs.length && !deletedIds.length) {
+        const err: any = new Error('That note was not found, so nothing was deleted.')
+        err.notFound = true
+        throw err
+      }
       methods.hooks.run('onLogsDeleted', results)
       // The ids of the deleted logs, for views that patch their lists (timeline-loader)
-      methods.hooks.run('onLogIdsDeleted', Object.values(targets).flat())
+      methods.hooks.run('onLogIdsDeleted', deletedIds)
       return results
     },
 

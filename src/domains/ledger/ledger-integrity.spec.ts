@@ -365,3 +365,33 @@ describe('inline note edits (onLogNoteChange)', () => {
     await expect(done).resolves.toBeTruthy()
   })
 })
+
+describe('logs stored in a neighbouring book (another time zone; ready build review)', () => {
+  // 10 Jan 00:30 here is in the book of days 10-19; the same log made in a zone a few hours
+  // behind was stored in the book of days 0-9
+  const end = dayjs('2026-01-10T00:30:00').valueOf()
+  const neighbour = dayjs('2026-01-09T12:00:00').valueOf()
+
+  it('delete finds the log in the book next to it, and removes only it', async () => {
+    const log = new NLog({ _id: 'tz', note: 'made abroad', end })
+    seed(neighbour, [{ _id: 'tz', note: 'made abroad', end }, { _id: 'other', note: 'other', end: neighbour }])
+    await LedgerStore.deleteLogs([log])
+    // Before: only its own book was looked at; the note stayed and "Note Deleted" was shown
+    expect(stored(neighbour).map((l) => l._id)).toEqual(['other'])
+  })
+
+  it('a delete that finds nothing rejects and reports no deleted ids (Plan tasks stay done)', async () => {
+    const ids: Array<string> = []
+    const off = LedgerStore.hook('onLogIdsDeleted', (d: Array<string>) => ids.push(...d))
+    await expect(LedgerStore.deleteLogs([new NLog({ _id: 'nowhere', note: 'x', end })])).rejects.toThrow('not found')
+    off()
+    expect(ids).toEqual([])
+  })
+
+  it('an edit removes the old copy from the neighbouring book (no second copy with the same id)', async () => {
+    seed(neighbour, [{ _id: 'tz', note: 'before', end }])
+    await LedgerStore.updateLog(new NLog({ _id: 'tz', note: 'after', end }), new Date(end))
+    expect(stored(end).map((l) => [l._id, l.note])).toEqual([['tz', 'after']])
+    expect(stored(neighbour)).toEqual([])
+  })
+})

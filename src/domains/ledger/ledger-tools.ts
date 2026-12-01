@@ -184,8 +184,13 @@ export default class LedgerTools {
     return new Date(y, 0, d)
   }
 
-  public async getBook(dateString: string, allowUndefined: boolean = false): Promise<IBook> {
+  public async getBook(dateString: string, allowUndefined: boolean = false, forWrite: boolean = false): Promise<IBook> {
     let bookRaw = await this.storage.get(this.bookPathLookup(dateString))
+    // A book about to be rewritten (edit, delete) must be a list: anything else was read as
+    // empty and then overwritten with [] or one log. Views still read it as empty
+    if (forWrite && bookRaw !== null && bookRaw !== undefined && !(bookRaw instanceof Array)) {
+      throw new Error(`The stored book ${dateString} is not a list of logs; nothing was changed.`)
+    }
     let book = bookRaw instanceof Array ? bookRaw : []
     if (allowUndefined && !bookRaw) {
       return undefined
