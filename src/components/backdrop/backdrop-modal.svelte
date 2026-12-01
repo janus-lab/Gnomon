@@ -31,6 +31,11 @@
   .modal-fullscreen .bd-modal {
     @apply rounded-none lg:rounded-2xl;
   }
+  /* A full-height sheet (Templates, Search, Sync): 100% plus the 0.25rem top margin made it
+     end 4-5 px inside the gesture bar; it keeps the gap and ends at the safe area */
+  .bd-modal.h-full {
+    height: calc(100% - 0.25rem);
+  }
   .modal-fullscreen .bd-modal > main {
     max-height: 100vh !important;
   }
