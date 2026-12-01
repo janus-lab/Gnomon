@@ -677,7 +677,7 @@ Five read-only reviews covered the whole port (data path, feature logic, tracker
 | R14 | Edit a past note from the Timeline while text waits in the note box | The text stays |
 | R15 | Open Templates, a template's preview, Search, Sync | Their bottom edge stays above the gesture bar |
 | R16 | (Only without a #water tracker) install Self Care | Water is in ml (250 ml, goal 1500 ml a day) |
-| R17 | Switch-over: Delete everything, then Settings → Import Data → your original Nomie backup | No "Items already on this device" question (nothing overlaps on an empty phone); after the restart Main has only what it had in the original Nomie |
+| R17 | Switch-over: Settings → Destroy all Data, then Settings → Import Data → your original Nomie backup | No "Items already on this device" question (nothing overlaps on an empty phone); after the restart Main has only what it had in the original Nomie |
 | R18 | Plan: swipe the day left and right (anywhere below the day strip, also on an empty day); scroll up and down; swipe over a card | Next day / day before (the strip follows into other weeks); scrolling never changes the day; a swipe over a card opens nothing; a tap still opens it |
 | R19 | Log an exercise twice (different weights), Undo the second, log it again | The logger starts from the first session's values, not the defaults |
 | R20 | A tracker task: tap it, and while its input is open (or right after Save) choose Didn't do from its menu | One note, the task Done |
