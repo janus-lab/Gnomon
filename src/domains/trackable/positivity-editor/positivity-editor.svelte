@@ -34,10 +34,13 @@
 
   const dispatch = createEventDispatcher()
 
-  let showNeutral = $state(true)
-
+  // The select has its own value: bound straight to tracker.score, a tracker without a
+  // positivity got the first option ("Awful", -2) written into it just by opening the editor,
+  // and saved with it. Unset shows as Neutral; only a choice made here changes the tracker.
+  const shown = (score: any) => (score === undefined || score === null || score === '' ? '0' : `${score}`)
+  let selected = $state(shown(tracker?.score))
   $effect(() => {
-    showNeutral = !tracker?.score
+    selected = shown(tracker?.score)
   })
 
   let state = $state({
@@ -126,26 +129,24 @@
 
 {#if tracker}
   <div class={className}>
-    {#key showNeutral}
       <NInput
         listItem
         type="select"
-        bind:value={tracker.score}
+        bind:value={selected}
         placeholder="Select a Positivity"
-        on:change={methods.change}
+        on:change={(e: any) => {
+          // NInput sends a select's chosen value as the detail
+          if (typeof e?.detail === 'string') selected = e.detail
+          tracker.score = selected
+          methods.change()
+        }}
         label={Lang.t('tracker.positivity', 'Positivity')}
       >
-        <div slot="left" class="pt-3 text-black dark:text-white">
-          {#if showNeutral}
-            <div class="pl-2">😐 {Lang.t('tracker.neutral', 'Neutral')}</div>
-          {/if}
-        </div>
         {#each appConfig.positivity as positivity}
           <option value={`${positivity.score}`}>{positivity.emoji} {positivity.label}</option>
         {/each}
         <option value="custom">🛠 {Lang.t('general.customize', ' Custom')}</option>
       </NInput>
-    {/key}
     {#if tracker.score === 'custom'}
       <section class="points-editor">
         {#if !state.showConditionForm}

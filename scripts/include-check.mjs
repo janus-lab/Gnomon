@@ -198,8 +198,10 @@ await shot('amount-sheet-light')
 await page.getByRole('button', { name: 'Insert' }).click()
 await page.waitForTimeout(500)
 check('...and inserts the amount as written', (await includeField().inputValue()) === '#egg(2) #toast(1) #calories(20)', await includeField().inputValue())
+check('a tracker without a positivity shows Neutral in its editor', /Neutral/.test(await page.locator('select').filter({ has: page.locator('option[value="custom"]') }).evaluate((el) => el.options[el.selectedIndex]?.textContent || '').catch(() => '')))
 await editorSave()
 check('the include is saved', (await getFile('trackers.json')).breakfast.include === '#egg(2) #toast(1) #calories(20)', (await getFile('trackers.json')).breakfast.include)
+check('saving the editor leaves an unset positivity unset (not "Awful")', !('score' in (await getFile('trackers.json')).breakfast) || [undefined, null, '', '0', 0].includes((await getFile('trackers.json')).breakfast.score), JSON.stringify((await getFile('trackers.json')).breakfast.score))
 await tap('breakfast')
 check('...and a tap uses it', (await lastNote()) === '#breakfast #egg(2) #toast(1) #calories(256) #protein(15)', await lastNote())
 
@@ -229,6 +231,13 @@ await shot('editor-rice-light')
 await editorSave()
 check('a new quick amount is saved', JSON.stringify((await getFile('trackers.json')).rice.portions) === '[{"label":"My bowl","value":180},{"label":"Small","value":90}]', JSON.stringify((await getFile('trackers.json')).rice.portions))
 check('trackers without quick amounts store no new field', !('portions' in (await getFile('trackers.json')).egg))
+
+// ---- Positivity: a choice made in the editor is still saved
+await openEditor(1) // toast
+await page.locator('select').filter({ has: page.locator('option[value="custom"]') }).selectOption('1')
+await page.waitForTimeout(300)
+await editorSave()
+check('...and a positivity chosen in the editor is saved (Good = 1)', `${(await getFile('trackers.json')).toast.score}` === '1', JSON.stringify((await getFile('trackers.json')).toast.score))
 
 // ---- A value tracker with a fixed amount, included by weight: added once, and said so
 await page.goto(origin)
