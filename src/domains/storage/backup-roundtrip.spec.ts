@@ -657,3 +657,29 @@ describe('restoring the tabs (ready build review)', () => {
     expect(JSON.parse(store.get('main-board-seen-trackers') || '[]').sort()).toEqual(['#coffee', '#egg'])
   })
 })
+
+describe('workouts in a backup (ready build review)', () => {
+  const exercise = () => ({
+    schema: 1,
+    recent: {},
+    settings: {},
+    routines: {},
+    sessions: {
+      done: { id: 'done', startedAt: 1, endedAt: 2, pausedMs: 0, entries: [], updated: 2 },
+      running: { id: 'running', startedAt: 3, pausedMs: 0, entries: [], updated: 3 },
+    },
+  })
+  it.each(['merge', 'add-missing'] as const)('a workout running when the backup was made is not restored as running (%s, no exercise.json here)', async (mode) => {
+    memory.files.clear()
+    const { errors } = await writeStorageArchive({ version: '6', created: '', files: { 'exercise.json': exercise() } } as any, undefined, mode)
+    expect(errors).toEqual([])
+    // Before: the whole file was written, and the pill showed the old workout running
+    expect(Object.keys(memory.files.get('exercise.json').sessions)).toEqual(['done'])
+  })
+  it("this device's own running workout is kept", async () => {
+    memory.files.clear()
+    memory.files.set('exercise.json', { ...exercise(), sessions: { mine: { id: 'mine', startedAt: 9, pausedMs: 0, entries: [], updated: 9 } } })
+    await writeStorageArchive({ version: '6', created: '', files: { 'exercise.json': exercise() } } as any, undefined, 'merge')
+    expect(Object.keys(memory.files.get('exercise.json').sessions).sort()).toEqual(['done', 'mine'])
+  })
+})

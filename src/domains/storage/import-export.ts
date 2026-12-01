@@ -315,6 +315,17 @@ type ImportProps = {
  * Write every file of an archive into the storage engine, merging with what is
  * already there (see smartMerge). Also restores allow-listed local settings.
  */
+/**
+ * A backup made during a workout holds it unfinished: restored, it showed as running for days
+ * (and Finish saved days of seconds). Only finished or discarded workouts come back, in both
+ * restore modes and onto a device without exercise.json (I31)
+ */
+const withoutRunningWorkouts = (path: string, content: any): any => {
+  if (path !== 'exercise.json' || !content || typeof content !== 'object' || !content.sessions || typeof content.sessions !== 'object') return content
+  const sessions = Object.fromEntries(Object.entries(content.sessions).filter(([, s]: [string, any]) => !!s && (!!s.endedAt || !!s.discardedAt)))
+  return { ...content, sessions }
+}
+
 export const writeStorageArchive = async (
   archive: N6StorageExport,
   onProgress?: (path: string, percent: number) => void,
@@ -333,7 +344,7 @@ export const writeStorageArchive = async (
       const path = file.path
       // Normalize context.json from array to key-value format (KVStore)
       // Pointers.json is left as-is since PointerStore uses ArrayStore format
-      const content = normalizeContextFile(path, file.content)
+      const content = withoutRunningWorkouts(path, normalizeContextFile(path, file.content))
 
       // Merge with existing data when there is any; otherwise write as-is
       const existing = await Storage.getStrict(path)
