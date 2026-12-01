@@ -33,6 +33,8 @@
   import { saveThenClear } from './capture-save'
   import { startSaveTiming } from '../../modules/perf/save-timings'
   import { ActiveLogStore, clearHighlightedTrackers, setCaptureLogDate } from './CaptureLogStore'
+  /** Save asks which time to use when typing began at least this long ago */
+  const NOTE_TIME_ASK_MS = 5 * 60 * 1000
 
   import { Lang } from '../../store/lang'
 
@@ -138,6 +140,7 @@
   $effect(() => {
     if ($TodayStore.date.format('YYYY-MM-DD') !== dayjs().format('YYYY-MM-DD')) {
       $ActiveLogStore.end = $TodayStore.date.toDate()
+      timeFromTyping = false
     }
   })
 
@@ -152,10 +155,45 @@
   let dateTimeFormat = $state($Prefs.use24hour ? 'HH:mm' : 'h:mm a')
   let selectedDateFormated = $derived(dayjs(new Date($ActiveLogStore.end || new Date().getTime())).format(dateTimeFormat))
 
+  /**
+   * Typing began 5 or more minutes ago: save with that time or with the time now?
+   * 'keep' and 'now' come from the two buttons; closing the menu is 'cancel'.
+   */
+  const askNoteTime = (): Promise<'keep' | 'now' | 'cancel'> => {
+    const end = $ActiveLogStore.end ? new Date($ActiveLogStore.end) : null
+    if (!timeFromTyping || !end || Math.abs(Date.now() - end.getTime()) < NOTE_TIME_ASK_MS) return Promise.resolve('keep')
+    const now = dayjs()
+    const fmt = (d: dayjs.Dayjs) => (d.isSame(now, 'day') ? d.format(dateTimeFormat) : d.format(`ddd ${dateTimeFormat}`))
+    const started = fmt(dayjs(end))
+    return new Promise((resolve) => {
+      let answered = false
+      const answer = (a: 'keep' | 'now' | 'cancel') => {
+        if (answered) return
+        answered = true
+        resolve(a)
+      }
+      Interact.popmenu({
+        id: 'note-time',
+        title: `You started this note at ${started}`,
+        buttons: [
+          { title: `Now: ${fmt(now)}`, click: () => answer('now') },
+          { title: `When you started: ${started}`, click: () => answer('keep') },
+        ],
+        onClose: () => answer('cancel'),
+      })
+    })
+  }
+
+  /**
+   * The note's time came from when typing began (not chosen with the date picker or by
+   * viewing another day): only then Save asks if it is 5+ minutes old (askNoteTime)
+   */
+  let timeFromTyping = false
   const setFocused = () => {
     showCaptureTextarea = true
     if (!$ActiveLogStore.end || !isFocused) {
       setCaptureLogDate(new Date().getTime())
+      timeFromTyping = true
     }
     isFocused = true
   }
@@ -242,16 +280,23 @@
       // Save button and Ctrl+Enter: one save at a time, never the same note twice
       if (saving) return
       saving = true
-      const timing = startSaveTiming('Capture box')
+      try {
+        // Nomie dates a note when typing began; 5+ minutes later, ask which time to use
+        const when = await askNoteTime()
+        if (when === 'cancel') return // the menu was closed: nothing saved, the note stays
+        if (when === 'now') setCaptureLogDate(new Date())
+        const timing = startSaveTiming('Capture box')
 
-      // The note is cleared only when it was saved; after a failed save the text stays
-      await saveThenClear(
-        () => saveLog(new NLog($ActiveLogStore), { timing }),
-        () => {
-          wait(300).then(() => methods.clear())
-        }
-      )
-      saving = false
+        // The note is cleared only when it was saved; after a failed save the text stays
+        await saveThenClear(
+          () => saveLog(new NLog($ActiveLogStore), { timing }),
+          () => {
+            wait(300).then(() => methods.clear())
+          }
+        )
+      } finally {
+        saving = false
+      }
     },
 
     /**
@@ -279,6 +324,7 @@
     async clear(scroll: boolean = false) {
       await wait(100)
       ActiveLogStore.clear()
+      timeFromTyping = false
       showDateSelector = false
       isFocused = false
       showCaptureTextarea = false
@@ -332,6 +378,7 @@
 
   const eventDateChange = (e: CustomEvent) => {
     $ActiveLogStore.end = dayjs(e.detail).toDate()
+    timeFromTyping = false
     loadToday({
       knownTrackables: $TrackableStore.trackables,
       date: dayjs(e.detail),
