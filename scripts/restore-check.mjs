@@ -1,6 +1,7 @@
 /**
  * Restoring an original Nomie 6 backup on a fresh (or wiped) install, end to end in desktop
- * Chromium through Settings > Import (ready build review):
+ * Chromium after Settings > Destroy all Data, through Settings > Import (ready build review; the
+ * owner's switch-over):
  *   node scripts/restore-check.mjs [distDir] [--out dir]
  *
  * The backup is in the original format ({version, created, files}: no counts, no local
@@ -120,14 +121,44 @@ const backup = {
       { _id: 'l2', note: '#egg #protein(6) #calories(78)', end: day('2025-11-26'), start: day('2025-11-26') - 1000 },
     ],
     'data/books/2025-11-1': [{ _id: 'l3', note: '#mood(7) feeling good', end: day('2025-11-15'), start: day('2025-11-15') - 1000 }],
+    // As in a real original-Nomie backup: the files the app also writes on its own first start
+    'awards.json': [{ id: 'nomie-6', name: 'Started Nomie 6', value: 1 }, { id: 'open-streak-7', name: 'Opened 7 days in a row', value: 1 }],
+    'plugins.json': [{ id: 'nomie-blockly', name: 'Nomie Blockly', url: 'https://dailynomie.github.io/nomie-plugin-blockly/' }, { id: 'my-plugin', name: 'My plugin', url: 'https://example.invalid/' }],
+    'open-streak.json': { lastOpened: '2025-12-01T09:00:00.000Z', streak: 40 },
+    'trackable-usage.json': {},
   },
 }
 const file = path.join(os.tmpdir(), `nomie-original-backup-${Date.now()}.json`)
 fs.writeFileSync(file, JSON.stringify(backup))
 
-// ---- A fresh install (as after Delete everything), then Settings > Import
+// ---- The owner's switch-over: a phone with (test) data, Settings > Destroy all Data, then
+// Settings > Import. The first start after the wipe writes awards, open streak and plugins
+// by itself; Preview 23 then asked "Items already on this device" (the owner's R17)
 await page.goto(origin)
 await boot()
+await page.evaluate(async () => {
+  await window.NStorage.put('trackers.json', { tea: { tag: 'tea', id: 'x-tea', type: 'tick', label: 'Tea' } })
+  await window.NStorage.put('boards.json', [{ id: 'main', label: 'Main', elements: ['#tea'] }])
+  await window.NStorage.put('data/books/2026-12-0', [{ _id: 'z1', note: '#tea', end: Date.now(), start: Date.now() }])
+})
+await page.goto(`${origin}/settings`)
+await page.waitForTimeout(1500)
+await page.getByText('Destroy all Data', { exact: true }).first().scrollIntoViewIfNeeded()
+await page.getByText('Destroy all Data', { exact: true }).first().tap()
+for (let i = 0; i < 2; i++) {
+  await page.locator('#alert-ok').first().waitFor({ timeout: 10000 })
+  await page.locator('#alert-ok').first().click()
+  await page.waitForTimeout(900)
+}
+for (let i = 0; i < 3; i++) {
+  // "No safety snapshot" (web: no native snapshots) and "Done"
+  if (!(await page.locator('.alert-dialog-window').count())) break
+  await Promise.all([page.waitForNavigation({ timeout: 8000 }).catch(() => undefined), page.locator('#alert-ok').first().click()])
+  await page.waitForTimeout(1500)
+}
+await boot()
+const afterWipe = await page.evaluate(async () => (await window.NStorage.list()).sort())
+check('Destroy all Data left only what a first start writes', !afterWipe.some((p) => /trackers|boards|books/.test(p)), afterWipe.join(','))
 await page.goto(`${origin}/settings`)
 await page.waitForTimeout(1500)
 await page.getByText('Import Data', { exact: true }).first().scrollIntoViewIfNeeded()
@@ -151,7 +182,7 @@ if (conflictAsked) {
 }
 check('on an empty device nothing is asked about items on both sides', !conflictAsked)
 const done = ((await page.locator('.alert-dialog-window').textContent().catch(() => '')) || '').replace(/\s+/g, ' ')
-check('...and says it restored every file', /Successfully restored 4 files/.test(done), done.slice(0, 120))
+check('...and says it restored every file', /Successfully restored 8 files/.test(done), done.slice(0, 120))
 await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => undefined), page.locator('#alert-ok').click()])
 await page.waitForTimeout(3000) // the app reloads after a restore
 await page.goto(origin)
@@ -168,6 +199,8 @@ check('Main keeps only what the backup put there (Preview 22 appended every trac
 check('the Food tab is as in the backup', JSON.stringify((boards || []).find((b) => b.id === 'food')?.elements) === '["#egg","#breakfast","#protein","#calories"]')
 const t = await getFile('trackers.json')
 check('every tracker is restored, positivity left as it was (unset, or Good for mood)', Object.keys(t || {}).sort().join() === 'breakfast,calories,coffee,egg,mood,protein' && t.egg.score === undefined && `${t.mood.score}` === '1', JSON.stringify(Object.keys(t || {})))
+const aw = await getFile('awards.json')
+check("the backup's awards and plugins are back (the first start's didn't hide them)", (aw || []).some((a) => a.id === 'open-streak-7') && ((await getFile('plugins.json')) || []).some((p) => p.id === 'my-plugin'), JSON.stringify((aw || []).map((a) => a.id)))
 const all = await notes()
 check('every log is restored once', ['#coffee', '#egg #protein(6) #calories(78)', '#mood(7) feeling good'].every((n) => all.filter((x) => x === n).length === 1), JSON.stringify(all))
 

@@ -326,6 +326,23 @@ const withoutRunningWorkouts = (path: string, content: any): any => {
   return { ...content, sessions }
 }
 
+/**
+ * Files the app writes by itself on its first start, also right after Destroy all Data: the
+ * "Started Nomie 6" award, the open streak, the built-in Blockly plugin. While they hold only
+ * that, they aren't the owner's data: a restore never asks about them, and the backup's
+ * version replaces them (kept, they hid the backup's awards and plugins, and a restore onto a
+ * wiped phone asked "Items already on this device" about awards, open-streak and plugins).
+ */
+export const isStartUpDefault = (path: string, here: any): boolean => {
+  const name = `${path}`.split('/').pop()
+  if (name === 'awards.json') return Array.isArray(here) && here.every((a) => a && a.id === 'nomie-6')
+  if (name === 'plugins.json') return Array.isArray(here) && here.every((p) => p && p.id === 'nomie-blockly')
+  if (name === 'open-streak.json') return !!here && typeof here === 'object' && !Array.isArray(here) && (Number(here.streak) || 0) <= 1
+  return false
+}
+/** Rebuilt from the logs: never a reason to ask */
+const isDerivedCache = (path: string): boolean => `${path}`.split('/').pop() === 'trackable-usage.json'
+
 export const writeStorageArchive = async (
   archive: N6StorageExport,
   onProgress?: (path: string, percent: number) => void,
@@ -348,7 +365,7 @@ export const writeStorageArchive = async (
 
       // Merge with existing data when there is any; otherwise write as-is
       const existing = await Storage.getStrict(path)
-      if (existing && typeof existing !== 'string') {
+      if (existing && typeof existing !== 'string' && !isStartUpDefault(path, existing)) {
         await Storage.put(path, mode === 'add-missing' ? addMissingFile(path, existing, content) : mergeFile(path, existing, content))
       } else {
         await Storage.put(path, content)
@@ -387,8 +404,9 @@ export const writeStorageArchive = async (
 const filesOnBothSides = async (archive: N6StorageExport): Promise<Array<string>> => {
   const both: Array<string> = []
   for (const path of Object.keys(archive.files)) {
-    if (isSyncMetaPath(path)) continue
+    if (isSyncMetaPath(path) || isDerivedCache(path)) continue
     const here = await Storage.getStrict(path).catch(() => null)
+    if (isStartUpDefault(path, here)) continue
     const hasContent = Array.isArray(here) ? here.length > 0 : here && typeof here === 'object' ? Object.keys(here).length > 0 : !!here
     if (hasContent) both.push(path)
   }

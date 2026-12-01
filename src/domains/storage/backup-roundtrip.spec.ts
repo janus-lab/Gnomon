@@ -683,3 +683,55 @@ describe('workouts in a backup (ready build review)', () => {
     expect(Object.keys(memory.files.get('exercise.json').sessions).sort()).toEqual(['done', 'mine'])
   })
 })
+
+describe('restore onto a phone just wiped (ready build, owner R17)', () => {
+  // What the app writes by itself on its first start after Destroy all Data
+  const startUp = () => {
+    memory.files.clear()
+    memory.files.set('awards.json', [{ id: 'nomie-6', name: 'Started Nomie 6', value: 1 }])
+    memory.files.set('plugins.json', [{ id: 'nomie-blockly', name: 'Nomie Blockly' }])
+    memory.files.set('open-streak.json', { lastOpened: '2026-12-01T10:00:00Z', streak: 0 })
+    memory.files.set('trackable-usage.json', { '#tea': { dates: [] } })
+  }
+  const original = () => ({
+    version: '6.0.0',
+    created: '2025-12-01T10:00:00.000Z',
+    files: {
+      'trackers.json': { coffee: { tag: 'coffee', type: 'tick' } },
+      'awards.json': [{ id: 'nomie-6', name: 'Started Nomie 6', value: 1 }, { id: 'open-streak-7', name: 'A week', value: 1 }],
+      'plugins.json': [{ id: 'nomie-weather', name: 'Weather' }],
+      'open-streak.json': { lastOpened: '2025-12-01T10:00:00Z', streak: 40 },
+      'trackable-usage.json': { '#coffee': { dates: [] } },
+    },
+  })
+
+  it('asks nothing about awards, open streak, plugins or usage (they were only the first start)', async () => {
+    startUp()
+    const { Interact } = await import('../../store/interact')
+    const confirm = vi.mocked(Interact.confirm)
+    confirm.mockClear()
+    await importStorageArchive(original() as any)
+    const asked = confirm.mock.calls.map((c) => `${c[0]}`)
+    expect(asked).not.toContain('Items already on this device')
+  })
+  it("the backup's awards, plugins and streak come back (the first-start ones no longer hide them)", async () => {
+    startUp()
+    await writeStorageArchive(original() as any, undefined, 'add-missing')
+    expect(memory.files.get('awards.json').map((a: any) => a.id)).toEqual(['nomie-6', 'open-streak-7'])
+    expect(memory.files.get('plugins.json').map((p: any) => p.id)).toEqual(['nomie-weather'])
+    expect(memory.files.get('open-streak.json').streak).toBe(40)
+  })
+  it('a device in use keeps its own (awards earned here, a streak, its plugins) and is asked', async () => {
+    startUp()
+    memory.files.set('awards.json', [{ id: 'nomie-6' }, { id: 'open-streak-2' }])
+    memory.files.set('open-streak.json', { streak: 9 })
+    await writeStorageArchive(original() as any, undefined, 'add-missing')
+    expect(memory.files.get('awards.json').map((a: any) => a.id)).toEqual(['nomie-6', 'open-streak-2', 'open-streak-7'])
+    expect(memory.files.get('open-streak.json').streak).toBe(9)
+    const { Interact } = await import('../../store/interact')
+    const confirm = vi.mocked(Interact.confirm)
+    confirm.mockClear()
+    await importStorageArchive(original() as any)
+    expect(confirm.mock.calls.map((c) => `${c[0]}`)).toContain('Items already on this device')
+  })
+})
