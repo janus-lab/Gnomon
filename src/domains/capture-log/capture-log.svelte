@@ -15,7 +15,7 @@
    */
 
   // Svelte
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
 
   // import { slide } from "svelte/transition";
 
@@ -30,9 +30,9 @@
   import { Interact } from '../../store/interact'
 
   import { LedgerStore, LedgerStoreSaving, saveLog } from '../../domains/ledger/LedgerStore'
-  import { saveThenClear } from './capture-save'
+  import { takeAndSave } from './capture-save'
   import { startSaveTiming } from '../../modules/perf/save-timings'
-  import { ActiveLogStore, clearHighlightedTrackers, setCaptureLogDate } from './CaptureLogStore'
+  import { ActiveLogStore, clearHighlightedTrackers, noteTimeSource, setCaptureLogDate } from './CaptureLogStore'
   /** Save asks which time to use when typing began at least this long ago */
   const NOTE_TIME_ASK_MS = 5 * 60 * 1000
 
@@ -55,7 +55,6 @@
   import ScoreNote from '../../modules/scoring/score-note'
   import MenuInline from '../../components/menu/menu-inline.svelte'
   import { getPositivityButtons } from '../board/boardActions'
-  import NLog from '../nomie-log/nomie-log'
   import throttle from 'lodash/throttle'
   import { Device } from '../../store/device-store'
 
@@ -81,6 +80,8 @@
   let saved = $state(false)
   let showDateSelector = $state(false)
   let isFocused = $state(false)
+  /** The box's own Save is running (the time question may be open) */
+  let saveBusy = false
   let showCaptureTextarea = $state(false)
 
   let promptMenu = $state<Array<PopMenuButton>>([])
@@ -138,10 +139,27 @@
    */
 
   $effect(() => {
-    if ($TodayStore.date.format('YYYY-MM-DD') !== dayjs().format('YYYY-MM-DD')) {
-      $ActiveLogStore.end = $TodayStore.date.toDate()
-      timeFromTyping = false
-    }
+    const viewing = $TodayStore.date
+    // Only TodayStore is followed: the writes below must not make the box's every keystroke
+    // run this again
+    untrack(() => {
+      const setEnd = (end: Date | null) => {
+        const now = $ActiveLogStore.end ? new Date($ActiveLogStore.end).getTime() : null
+        if (now !== (end ? end.getTime() : null)) ActiveLogStore.update((st) => ({ ...st, end }))
+      }
+      if (viewing.format('YYYY-MM-DD') !== dayjs().format('YYYY-MM-DD')) {
+        // Track shows another day: the note goes there (unless a time was picked)
+        if (noteTimeSource.value !== 'picked') {
+          setEnd(viewing.toDate())
+          noteTimeSource.value = 'day'
+        }
+      } else if (noteTimeSource.value === 'day') {
+        // Back on today (or the day changed while the box was open: Track showed yesterday
+        // until today loaded). The note no longer follows yesterday: it takes its time from typing
+        setEnd(null)
+        noteTimeSource.value = null
+      }
+    })
   })
 
   /**
@@ -161,7 +179,7 @@
    */
   const askNoteTime = (): Promise<'keep' | 'now' | 'cancel'> => {
     const end = $ActiveLogStore.end ? new Date($ActiveLogStore.end) : null
-    if (!timeFromTyping || !end || Math.abs(Date.now() - end.getTime()) < NOTE_TIME_ASK_MS) return Promise.resolve('keep')
+    if (noteTimeSource.value !== 'typing' || !end || Math.abs(Date.now() - end.getTime()) < NOTE_TIME_ASK_MS) return Promise.resolve('keep')
     const now = dayjs()
     const fmt = (d: dayjs.Dayjs) => (d.isSame(now, 'day') ? d.format(dateTimeFormat) : d.format(`ddd ${dateTimeFormat}`))
     const started = fmt(dayjs(end))
@@ -185,15 +203,16 @@
   }
 
   /**
-   * The note's time came from when typing began (not chosen with the date picker or by
-   * viewing another day): only then Save asks if it is 5+ minutes old (askNoteTime)
+   * The note's time: set when typing begins (noteTimeSource 'typing'; Save asks if it is 5+
+   * minutes old, askNoteTime). An empty box takes the time again on focus; a note with text
+   * keeps its time, also after the box was re-created (Timeline, the day change).
    */
-  let timeFromTyping = false
   const setFocused = () => {
     showCaptureTextarea = true
-    if (!$ActiveLogStore.end || !isFocused) {
+    const src = noteTimeSource.value
+    if (!$ActiveLogStore.end || (!isPopulated && src !== 'picked' && src !== 'day')) {
       setCaptureLogDate(new Date().getTime())
-      timeFromTyping = true
+      noteTimeSource.value = 'typing'
     }
     isFocused = true
   }
@@ -277,8 +296,11 @@
      * This is important!
      */
     async logSave() {
-      // Save button and Ctrl+Enter: one save at a time, never the same note twice
-      if (saving) return
+      // Save button and Ctrl+Enter: one save at a time, never the same note twice (its own
+      // flag: 'saving' also follows the ledger, which other saves finish)
+      if (saveBusy || saving) return
+      if (!($ActiveLogStore.note || '').trim()) return
+      saveBusy = true
       saving = true
       try {
         // Nomie dates a note when typing began; 5+ minutes later, ask which time to use
@@ -286,15 +308,13 @@
         if (when === 'cancel') return // the menu was closed: nothing saved, the note stays
         if (when === 'now') setCaptureLogDate(new Date())
         const timing = startSaveTiming('Capture box')
-
-        // The note is cleared only when it was saved; after a failed save the text stays
-        await saveThenClear(
-          () => saveLog(new NLog($ActiveLogStore), { timing }),
-          () => {
-            wait(300).then(() => methods.clear())
-          }
-        )
+        // The box is emptied at once (a second tap finds nothing to save twice) and gets the
+        // text back if the write fails, as tracker taps do. A delayed clear used to wipe
+        // what was typed in the next second, and let a quick second tap save the note again.
+        const saved = await takeAndSave(ActiveLogStore, '', (log) => saveLog(log, { timing }))
+        if (saved) resetBox()
       } finally {
+        saveBusy = false
         saving = false
       }
     },
@@ -324,7 +344,7 @@
     async clear(scroll: boolean = false) {
       await wait(100)
       ActiveLogStore.clear()
-      timeFromTyping = false
+      noteTimeSource.value = null
       showDateSelector = false
       isFocused = false
       showCaptureTextarea = false
@@ -342,15 +362,30 @@
     },
   }
 
-  // Clear the settings when saved
-  LedgerStore.hook('onLogSaved', (res) => {
+  /** After the box's own save: the box closes and Track shows today (the text is already gone) */
+  const resetBox = () => {
+    showDateSelector = false
+    isFocused = false
+    showCaptureTextarea = false
     setTimeout(() => {
-      methods.clear()
-    }, 100)
-  })
+      loadToday({ knownTrackables: $TrackableStore.trackables, date: dayjs() })
+    }, 120)
+  }
 
-  ActiveLogStore.hook('onAddElement', (element) => {
-    monitorNoteChange({})
+  // Hooks live as long as this box: each Track/Timeline visit and each day change creates a new
+  // one, and they used to pile up. The saved-log hook clears the box only when what was saved
+  // is the note in it (the full editor opened from the box); a save from Plan, a workout or the
+  // log editor used to wipe a note being typed here.
+  onMount(() => {
+    const offSaved = LedgerStore.hook('onLogSaved', (log) => {
+      const inBox = ($ActiveLogStore.note || '').trim()
+      if (inBox && `${log?.note || ''}`.trim() === inBox) setTimeout(() => methods.clear(), 100)
+    })
+    const offAdd = ActiveLogStore.hook('onAddElement', () => monitorNoteChange({}))
+    return () => {
+      if (typeof offSaved === 'function') offSaved()
+      if (typeof offAdd === 'function') offAdd()
+    }
   })
 
   // When a tag is added by a button or other service
@@ -378,7 +413,7 @@
 
   const eventDateChange = (e: CustomEvent) => {
     $ActiveLogStore.end = dayjs(e.detail).toDate()
-    timeFromTyping = false
+    noteTimeSource.value = 'picked'
     loadToday({
       knownTrackables: $TrackableStore.trackables,
       date: dayjs(e.detail),

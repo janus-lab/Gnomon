@@ -150,6 +150,56 @@ if (await page.locator('section[aria-label="date-time-setting"]').count()) {
   check('a day picked in the date picker: no question, saved on that day', (await question().count()) === 0 && picked?.note === 'yesterday on purpose' && (await page.evaluate(() => Date.now())) - picked.end > 20 * 3600_000, `${new Date(picked?.end).toISOString()}`)
 } else check('the date picker opens', false)
 
+// G. The box is re-created (Track -> Timeline -> Track): the note keeps its time and Save still asks
+await page.goto(origin)
+await boot()
+t0 = await page.evaluate(() => Date.now())
+await type('across screens')
+await page.goto(`${origin}/timeline`)
+await page.waitForTimeout(1500)
+await page.goto(origin)
+await boot()
+check('the typed note is still in the box after visiting Timeline', (await boxText()) === 'across screens', await boxText())
+await box().tap() // tapping the box again must not re-date the note
+await page.waitForTimeout(300)
+await page.clock.fastForward('06:00')
+await save()
+check('...and Save still asks, with the time typing began (was lost when the box was re-created)', (await question().count()) === 1 && new RegExp(`When you started: ${hm(t0)}`).test((await question().textContent()) || ''), (await question().textContent().catch(() => ''))?.slice(0, 80))
+await answer('When you started')
+check('...saved once at that time', (await logs()).filter((l) => l.note === 'across screens').length === 1 && Math.abs((await logs()).find((l) => l.note === 'across screens').end - t0) < 60_000)
+
+// H. A double tap on Save stores the note once, and text typed right after is kept
+await type('double tap')
+const saveBtn = page.locator('#note-capture button', { hasText: /^\s*Save\s*$/ }).first()
+await saveBtn.tap()
+await saveBtn.tap({ timeout: 1000 }).catch(() => undefined)
+await page.waitForTimeout(150)
+await type('typed right after')
+await page.waitForTimeout(1500)
+check('a double tap on Save stores the note once', (await logs()).filter((l) => l.note === 'double tap').length === 1, `${(await logs()).filter((l) => l.note === 'double tap').length} copies`)
+check('...and what is typed right after the save is kept (was wiped by a delayed clear)', (await boxText()) === 'typed right after', await boxText())
+await save()
+
+// I. Left open on Track over midnight, then a tap: the entry is on the new day (was yesterday's time)
+await page.evaluate(async () => {
+  const t = (await window.NStorage.get('trackers.json')) || {}
+  t.coffee = { id: 'coffee', tag: 'coffee', label: 'Coffee', type: 'tick', one_tap: true, color: '#a0522d', emoji: '☕', math: 'sum', uom: 'num' }
+  await window.NStorage.put('trackers.json', t)
+  await window.NStorage.put('boards.json', [{ id: 'main', label: 'Main', elements: ['#coffee'] }])
+})
+await page.clock.setSystemTime(new Date('2026-12-02T23:50:00+02:00'))
+await page.goto(origin)
+await boot()
+await page.clock.fastForward('16:00') // past midnight; the app checks the day every 2 minutes on screen
+await page.waitForTimeout(2500)
+await shot('after-midnight')
+await closeAwards()
+await page.locator('#tracker-coffee').first().tap({ timeout: 8000 })
+await page.waitForTimeout(1500)
+const coffee = (await logs()).filter((l) => /#coffee/.test(l.note)).slice(-1)[0]
+const coffeeDay = coffee ? new Date(coffee.end).toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }) : null
+check('after midnight with the app open, a tap is stored on the new day', coffeeDay === '2026-12-03', `${coffeeDay} ${coffee ? hm(coffee.end) : ''}`)
+
 // Dark
 await page.evaluate(() => {
   const p = JSON.parse(localStorage.getItem('data/localDB/preferences'))

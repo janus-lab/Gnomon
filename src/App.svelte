@@ -23,6 +23,7 @@
 
   // Domains
   import Interactions from './domains/interactions/interactions.svelte'
+  import { TodayStore } from './domains/usage/today/TodayStore'
 
   import { Prefs, getRawPrefs, setDocumentTheme } from './domains/preferences/Preferences'
 
@@ -109,6 +110,9 @@
     const checkKey = dayjs().format(todayCheckFormat)
     if (todayKey === checkKey) return
     showToast({ message: `It's ${dayjs().format('dddd')}!` })
+    // Track moves to the new day first: the screens re-created below must not see yesterday
+    // (the note box copied it into the next entry's time until today had loaded)
+    TodayStore.update((st) => ({ ...st, date: dayjs() }))
     // The screens are keyed by the day ({#key todayKey} below): they start again on the new day
     todayKey = checkKey
     // Only what depends on the date (today's values, boards, goals, …). Never the whole

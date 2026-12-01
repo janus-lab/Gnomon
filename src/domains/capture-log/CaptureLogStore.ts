@@ -23,6 +23,7 @@ const activeLogInit = () => {
 
   const debouncedClear = debounce(() => {
     clearHighlightedTrackers()
+    noteTimeSource.value = null
     update((state) => {
       state = {}
       state.start = null
@@ -41,8 +42,8 @@ const activeLogInit = () => {
       debouncedClear()
     },
     hook(hookType, func) {
-      // pass to hooky
-      hooky.hook(hookType, func)
+      // pass to hooky; returns the remover (a component must remove its hooks when destroyed)
+      return hooky.hook(hookType, func)
     },
     journal(log: NLog) {
       log = log instanceof NLog ? log : new NLog(log || {})
@@ -69,6 +70,7 @@ const activeLogInit = () => {
     take(element?: string): { log: NLog; taken: NomieLogType } {
       let log: NLog
       let taken: NomieLogType
+      noteTimeSource.value = null
       update((state) => {
         const note = [(state.note || '').trim(), (element || '').trim()].filter((p) => p.length).join(' ')
         taken = { ...state, note }
@@ -150,6 +152,14 @@ const activeLogInit = () => {
     ...methods,
   }
 }
+
+/**
+ * Where the capture box's time (end) came from, kept here so it survives the box being
+ * re-created (Track <-> Timeline, the day-change remount): 'typing' (set when typing began:
+ * Save asks if that was 5+ minutes ago), 'picked' (date or time picker: never questioned),
+ * 'day' (Track shows another day: follows it), null (no time yet). Not part of the log.
+ */
+export const noteTimeSource: { value: null | 'typing' | 'picked' | 'day' } = { value: null }
 
 export const ActiveLogStore = activeLogInit()
 
