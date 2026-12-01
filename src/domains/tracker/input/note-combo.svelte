@@ -8,6 +8,7 @@
 
   import ToggleSwitch from '../../../components/toggle-switch/toggle-switch.svelte'
   import ManualTime from '../../../components/counter/manual-time.svelte'
+  import { isComboItemSelected } from './combo-selection'
   import { TrackableStore } from '../../trackable/TrackableStore'
   import { Trackable } from '../../trackable/Trackable.class'
   import TrackableAvatar from '../../../components/avatar/trackable-avatar.svelte'
@@ -41,15 +42,9 @@
     if (trackable.tag) touched = new Set([...touched, trackable.tag])
   }
   // Selected means the user changed it and it has a value. Anything else is greyed out.
-  // Range and value items: touched, or (unless the combo is touch only) logged at their default
-  const isSelected = (t: Trackable): boolean => {
-    if (t.value === true) return true
-    const n = Number(t.value)
-    if (isNaN(n) || n === 0) return false
-    if (touched.has(t.tag)) return true
-    const isValueItem = t.tracker?.type === 'range' || t.tracker?.type === 'value'
-    return tracker.combo_touch_only !== true && isValueItem
-  }
+  // Range, value and timer items: touched (0 included), or (unless the combo is touch only)
+  // logged at a non-zero default (combo-selection.ts)
+  const isSelected = (t: Trackable): boolean => isComboItemSelected(t as any, touched, tracker.combo_touch_only === true)
 
   async function main() {
     const noteElements: Array<Token> = tokenizeLite(tracker.note)
@@ -119,7 +114,7 @@
       <article class="flex flex-col justify-center items-center" />
       <ListItem
         bottomLine={64}
-        className="bg-white dark:bg-gray-900 {(trackable.tracker?.type === 'range' || trackable.tracker?.type === 'value') && !isSelected(trackable) ? 'opacity-40' : ''}"
+        className="bg-white dark:bg-gray-900 {['range', 'value', 'timer'].includes(`${trackable.tracker?.type}`) && !isSelected(trackable) ? 'opacity-40' : ''}"
       >
         <TrackableAvatar slot="left" {trackable} size={46} />
         <main class="filler">
@@ -177,6 +172,7 @@
                 on:click={async () => {
                   const res = await getTrackableInputValue(trackable, $TrackableStore.trackables, 'Next')
                   trackable.value = res.value
+                  markTouched(trackable)
                   fireChange()
                 }}
                 icon
@@ -195,7 +191,14 @@
             />
             
           {:else if trackable.tracker?.type === 'timer'}
-            <ManualTime size="sm" bind:value={trackable.value} />
+            <ManualTime
+              size="sm"
+              bind:value={trackable.value}
+              on:change={() => {
+                markTouched(trackable)
+                fireChange()
+              }}
+            />
             <!-- {:else if trackable.tracker?.type === 'note'} -->
           {:else if trackable.person || trackable.context || trackable.pointer}
             <ToggleSwitch
