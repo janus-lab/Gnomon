@@ -35,7 +35,9 @@ for (const theme of ['light', 'dark']) {
   await p.goto(`${origin}/settings`); await p.waitForTimeout(1800); await p.locator('text=Based on Nomie').first().scrollIntoViewIfNeeded().catch(() => {}); await p.waitForTimeout(500)
   const bb = await p.locator('text=Based on Nomie').first().boundingBox().catch(() => null)
   if (bb) await p.screenshot({ path: `${OUT}/settings-${theme}.png`, clip: { x: 0, y: Math.max(0, bb.y - 60), width: 412, height: 110 } })
-  check(`${theme}: Settings shows Gnomon and the Nomie credit`, !!bb && (await p.locator('text=Gnomon').count()) > 0); await c.close()
+  check(`${theme}: Settings shows Gnomon and the Nomie credit`, !!bb && (await p.locator('text=Gnomon').count()) > 0)
+  const about = (await p.locator('text=Based on Nomie').first().locator('xpath=..').innerText().catch(() => '')).replace(/\s+/g, ' ')
+  check(`${theme}: Settings names the version tidily (Version 1.2.3 (45), no preview/dn label)`, /Gnomon · Version \d+\.\d+\.\d+ \(\d+\)/.test(about) && !/preview|Version v?dn/i.test(about.split('Based on')[0]), about.slice(0, 90)); await c.close()
   const d = await ctx(theme, 1280, 800); const q = await d.newPage(); await q.goto(origin); await boot(q); await q.screenshot({ path: `${OUT}/desktop-${theme}.png`, clip: { x: 0, y: 0, width: 420, height: 200 } })
   check(`${theme}: wide layout shows the ${theme} lockup`, (await q.locator(`img[src*="gnomon-lockup-${theme}"]`).count()) === 1); await d.close()
 }
