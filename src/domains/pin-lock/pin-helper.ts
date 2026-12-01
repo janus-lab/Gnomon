@@ -16,6 +16,9 @@ export const openPinLock = async (props: OpenPinLockProps) => {
       position: 'center',
       component: PinModal,
       tappable: props.canClose,
+      // Closed (Back, a tap outside) while setting a PIN: no PIN (the Settings toggle waited
+      // forever and looked on). The start-up lock can't be closed, so it never resolves this way
+      onClose: props.canClose ? () => resolve(undefined) : undefined,
       componentProps: {
         title: props.title,
         canClose: props.canClose,

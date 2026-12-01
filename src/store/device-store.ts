@@ -12,6 +12,9 @@ import { showToast } from '../components/toast/ToastStore'
 // Svelte
 import { writable } from 'svelte/store'
 
+/** Device listeners are added once (see init) */
+let deviceListening = false
+
 // Vendors
 const console = new Logger('📲 Device Store')
 
@@ -173,9 +176,14 @@ const DeviceStoreInit = () => {
           })
         }
       }
-      window.addEventListener('online', fireChange)
-      window.addEventListener('offline', fireChange)
-      window.addEventListener('resize', fireChange)
+      // Once: init() runs again on every new day (bootCoreComponents), and each run added
+      // three more listeners (every keyboard open fired them all)
+      if (!deviceListening) {
+        deviceListening = true
+        window.addEventListener('online', fireChange)
+        window.addEventListener('offline', fireChange)
+        window.addEventListener('resize', fireChange)
+      }
       fireChange()
     },
   }

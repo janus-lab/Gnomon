@@ -489,6 +489,8 @@ const interactInit = () => {
         openModal({
           id: `pickLocation`,
           component: NLocationModal,
+          // closed without a choice: no location (the caller waited forever)
+          onClose: () => resolve(undefined),
           componentProps: {
             location,
             onSelect: (location) => {

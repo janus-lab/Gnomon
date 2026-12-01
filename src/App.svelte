@@ -249,17 +249,23 @@
     await boot()
 
     // Initialize the Plugins - must await to load from storage before adding buildin plugins
-    await PluginStore.init({})
-    initializeBuildinPlugins()
-    // Register listeners for real-time plugin preference sync via CouchDB
-    await registerPluginPreferencesListeners()
-    pluginsInitizlied = true
+    // Plugins on their own: a plugin file that can't be read used to stop everything below
+    // (snapshots, sync, the back button and saving drafts on pause)
+    try {
+      await PluginStore.init({})
+      initializeBuildinPlugins()
+      // Register listeners for real-time plugin preference sync via CouchDB
+      await registerPluginPreferencesListeners()
+      pluginsInitizlied = true
 
-    // Register listeners for real-time chart options sync via CouchDB
-    await registerChartOptionsListener()
+      // Register listeners for real-time chart options sync via CouchDB
+      await registerChartOptionsListener()
 
-    // Run auto-cleanup if scheduled
-    autoCleanupPlugins()
+      // Run auto-cleanup if scheduled
+      autoCleanupPlugins()
+    } catch (e) {
+      console.error('Plugins could not start; the rest of the app does', e)
+    }
 
     // Android app: automatic on-device snapshots and the start-up data check
     startSnapshotScheduler()

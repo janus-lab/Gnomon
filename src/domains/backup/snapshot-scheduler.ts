@@ -73,14 +73,28 @@ export const checkForLostData = async (): Promise<boolean> => {
   }
 }
 
+/** Run now if the app is on screen, else when it is next shown (snapshots are heavy file work, I35) */
+const onScreen = () => typeof document === 'undefined' || document.visibilityState === 'visible'
+const whenVisible = (fn: () => void) => {
+  if (onScreen()) return fn()
+  const on = () => {
+    if (document.visibilityState !== 'visible') return
+    document.removeEventListener('visibilitychange', on)
+    fn()
+  }
+  document.addEventListener('visibilitychange', on)
+}
+
 export const startSnapshotScheduler = () => {
   if (!isNative() || started) return
   started = true
   getSnapshots().recover().catch((e) => console.error('Snapshot recovery failed', e))
 
-  setTimeout(async () => {
-    const offered = await checkForLostData()
-    if (!offered) snapshotIfDue('daily', DAILY_MS)
+  setTimeout(() => {
+    whenVisible(async () => {
+      const offered = await checkForLostData()
+      if (!offered) snapshotIfDue('daily', DAILY_MS)
+    })
   }, START_DELAY_MS)
 
   const onWrite = () => {
@@ -96,6 +110,10 @@ export const startSnapshotScheduler = () => {
   let resumeTimer: ReturnType<typeof setTimeout> | undefined
   App.addListener('resume', () => {
     clearTimeout(resumeTimer)
-    resumeTimer = setTimeout(() => snapshotIfDue('daily', DAILY_MS), START_DELAY_MS)
+    resumeTimer = setTimeout(() => {
+      // gone to the background again in the meantime: the next return checks
+      if (onScreen()) snapshotIfDue('daily', DAILY_MS)
+    }, START_DELAY_MS)
   })
+  App.addListener('pause', () => clearTimeout(resumeTimer))
 }
