@@ -181,7 +181,7 @@
     pointer-events: none;
   }
   .plan-now-time {
-    @apply text-white bg-primary-500 rounded-full font-semibold text-center;
+    @apply text-white bg-primary-700 rounded-full font-semibold text-center;
     /* follows the text-size setting (was a fixed 10px) */
     font-size: 0.625rem;
     line-height: 16px;

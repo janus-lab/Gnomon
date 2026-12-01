@@ -41,7 +41,7 @@
     min-height: 34px;
   }
   .nav-tab-chip.on {
-    @apply bg-primary-500 border-primary-500 text-white;
+    @apply bg-primary-700 border-primary-700 text-white;
   }
   .nav-tab-chip.locked {
     @apply opacity-60;

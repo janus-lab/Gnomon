@@ -288,7 +288,7 @@
     min-height: 36px;
   }
   .plan-editor .plan-chip.selected {
-    @apply bg-primary-500 border-primary-500 text-white;
+    @apply bg-primary-700 border-primary-700 text-white;
   }
   .plan-editor .plan-segment {
     @apply rounded-lg py-1 text-sm font-medium text-gray-700 dark:text-gray-300;
@@ -302,6 +302,6 @@
     @apply bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700;
   }
   .plan-editor .plan-daydot.on {
-    @apply bg-primary-500 border-primary-500 text-white;
+    @apply bg-primary-700 border-primary-700 text-white;
   }
 </style>

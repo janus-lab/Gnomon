@@ -69,7 +69,7 @@
     @apply text-primary-500;
   }
   .plan-strip-day.selected {
-    @apply bg-primary-500 text-white shadow-md;
+    @apply bg-primary-700 text-white shadow-md;
   }
   .plan-strip-day.selected .plan-strip-date,
   .plan-strip-day.selected .plan-strip-wd {

@@ -224,7 +224,7 @@
     @apply self-start mt-2;
   }
   .task-badge.done {
-    @apply text-white bg-primary-500;
+    @apply text-white bg-primary-700;
   }
   .task-badge.missed {
     @apply text-gray-600 bg-gray-200 dark:text-gray-300 dark:bg-gray-700;

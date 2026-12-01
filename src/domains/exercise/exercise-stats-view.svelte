@@ -162,7 +162,7 @@
     min-height: 30px;
   }
   .ex-stats .ex-metric.selected {
-    @apply bg-primary-500 text-white;
+    @apply bg-primary-700 text-white;
   }
   .ex-stats .ex-chart-line {
     fill: none;

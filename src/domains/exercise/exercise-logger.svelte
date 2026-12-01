@@ -311,7 +311,7 @@
     @apply bg-primary-50 text-primary-600 dark:bg-gray-800 dark:text-primary-300;
   }
   .exercise-logger .ex-watch.running {
-    @apply bg-primary-500 text-white;
+    @apply bg-primary-700 text-white;
   }
   .exercise-logger .ex-add {
     @apply rounded-xl py-2 font-semibold text-primary-500 border border-dashed border-primary-300 dark:border-gray-600;

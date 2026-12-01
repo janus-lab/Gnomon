@@ -418,7 +418,7 @@
     @apply w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
   }
   .workout-layout .wk-step.done {
-    @apply bg-primary-500 text-white;
+    @apply bg-primary-700 text-white;
   }
   .workout-layout .wk-exercise {
     @apply flex items-center space-x-2 rounded-xl bg-white dark:bg-gray-900 px-3 py-2 shadow-md text-left;

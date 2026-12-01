@@ -161,7 +161,7 @@
     min-height: 36px;
   }
   .ex-config .ex-chip.selected {
-    @apply bg-primary-500 border-primary-500 text-white;
+    @apply bg-primary-700 border-primary-700 text-white;
   }
   .ex-config .ex-seg {
     @apply inline-flex rounded-lg bg-gray-200 dark:bg-gray-800 p-1;
