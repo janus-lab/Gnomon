@@ -671,3 +671,45 @@ describe('backup and restore', () => {
     expect(JSON.parse(mem.files.get('exercise.json')!)).toEqual(['not', 'workouts'])
   })
 })
+
+describe('the previous session after a delete (ready build review)', () => {
+  it('Undo of the latest session: the next one starts from the session before, not the defaults', async () => {
+    const curls = await make(CURLS)
+    mem.logger = { items: sets(3, { reps: 15, weight: 10 }) }
+    await onTrackerTap(curls, {})
+    await settle()
+    clock += DAY
+    mem.logger = { items: sets(2, { reps: 9, weight: 14 }) }
+    await onTrackerTap(curls, {})
+    await settle()
+    const [first, second] = storedLogs()
+    await LedgerStore.deleteLogs([second]) // the toast's Undo
+    await settle()
+    expect(storedExercise().recent[curls.id].logId).toBe(first._id)
+    mem.logger = (p: any) => {
+      expect(p.previous?.items).toEqual(sets(3, { reps: 15, weight: 10 }))
+      return 'dismiss'
+    }
+    await onTrackerTap(curls, {})
+  })
+  it('the only session deleted: back to the defaults; deleting an older one changes nothing', async () => {
+    const curls = await make(CURLS)
+    mem.logger = { items: sets(3, { reps: 15, weight: 10 }) }
+    await onTrackerTap(curls, {})
+    await settle()
+    await LedgerStore.deleteLogs([storedLogs()[0]])
+    await settle()
+    expect(storedExercise().recent[curls.id]).toBeUndefined()
+    mem.logger = { items: sets(1, { reps: 5, weight: 5 }) }
+    await onTrackerTap(curls, {})
+    await settle()
+    clock += DAY
+    mem.logger = { items: sets(1, { reps: 6, weight: 6 }) }
+    await onTrackerTap(curls, {})
+    await settle()
+    const [older, latest] = storedLogs()
+    await LedgerStore.deleteLogs([older])
+    await settle()
+    expect(storedExercise().recent[curls.id].logId).toBe(latest._id)
+  })
+})

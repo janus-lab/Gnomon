@@ -40,6 +40,11 @@ const hookLedger = () =>
         if (log?.exercise) exerciseLogSaved(log)
         else if (log?.note) timerLogSaved(log)
       })
+      // Undo, a delete in the Timeline or from another device: an exercise whose latest
+      // entry went prefills from the one before again (it started from the defaults)
+      L.hook('onLogIdsDeleted', (ids: Array<string>) => {
+        repairRecent(ids || [])
+      })
     }))
 
 export const loadExercise = async (force: boolean = false): Promise<ExerciseFile> => {
@@ -176,6 +181,59 @@ export const readLogAt = async (id: string, at: number): Promise<any | null> => 
   }
 }
 
+const MAX_BOOKS_BACK = 80 // about two years of 10-day books
+
+/** The latest stored entry of an exercise at or before `before`, not older than `first` */
+const latestEntry = async (trackerId: string, before: number, first: number, gone: Set<string>): Promise<{ id: string; at: number } | undefined> => {
+  const L = await ledger()
+  const top = getBookIdFromDate(new Date(before))
+  const bottom = getBookIdFromDate(new Date(Math.min(first, before)))
+  // Book ids are YYYY-MM-D (D = 0..3), so they sort as text
+  const ids = [...new Set(((await L.listBooks()) as Array<string>).map((p) => p.split('/').pop() || ''))]
+    .filter((id) => /^\d{4}-\d{2}-\d$/.test(id) && id <= top && id >= bottom)
+    .sort()
+    .reverse()
+    .slice(0, MAX_BOOKS_BACK)
+  for (const id of ids) {
+    let best: { id: string; at: number } | undefined
+    for (const row of ((await L.getBook(id, true)) || []) as Array<any>) {
+      if (!row?._id || gone.has(row._id) || readEntry(row.exercise)?.trackerId !== trackerId) continue
+      const at = new Date(row.end).getTime()
+      if (at <= before && (!best || at > best.at)) best = { id: row._id, at }
+    }
+    if (best) return best
+  }
+  return undefined
+}
+
+/** Point `recent` past deleted logs: to the exercise's entry before, or nothing */
+export const repairRecent = async (deletedIds: Array<string>): Promise<void> => {
+  if (!deletedIds.length) return
+  let file: ExerciseFile
+  try {
+    file = await loadExercise()
+  } catch (e) {
+    return
+  }
+  const gone = new Set(deletedIds)
+  for (const [trackerId, r] of Object.entries(file.recent || {})) {
+    if (!r || !gone.has(r.logId)) continue
+    try {
+      const found = await latestEntry(trackerId, r.at, r.first ?? r.at, gone)
+      await updateExercise((f) => {
+        const cur = f.recent[trackerId]
+        if (!cur || cur.logId !== r.logId) return f // a newer session was saved meanwhile
+        const recent = { ...f.recent }
+        if (found) recent[trackerId] = { ...cur, logId: found.id, at: found.at }
+        else delete recent[trackerId]
+        return { ...f, recent }
+      })
+    } catch (e) {
+      console.error('Could not find the session before a deleted exercise entry', e)
+    }
+  }
+}
+
 /** The exercise's previous entry (for prefilling), or undefined */
 export const previousEntry = async (trackerId: string): Promise<ExerciseEntry | undefined> => {
   try {
@@ -183,7 +241,12 @@ export const previousEntry = async (trackerId: string): Promise<ExerciseEntry | 
     const recent = file.recent[trackerId]
     if (!recent) return undefined
     const log = await readLogAt(recent.logId, recent.at)
-    return readEntry(log?.exercise)
+    if (log) return readEntry(log.exercise)
+    // Deleted before this app run noticed (e.g. on another device while it was closed)
+    await repairRecent([recent.logId])
+    const again = get(ExerciseStore).file.recent[trackerId]
+    if (!again || again.logId === recent.logId) return undefined
+    return readEntry((await readLogAt(again.logId, again.at))?.exercise)
   } catch (e) {
     return undefined
   }
