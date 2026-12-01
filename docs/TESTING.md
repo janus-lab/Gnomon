@@ -9,6 +9,8 @@
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/input-check.mjs dist [--out dir]` | Tracker input through the screens (ready build review): keypad decimals, quick amount then a key, range default 0, `{value}ml`, a combo's 0, long press with Also Include, a habit's default, no trackers.json rewrite on save. Reads stored notes; exit 1 on failure |
+| `node scripts/brand.mjs` | Writes every logo file (Android launcher layers, splash icon, favicons, web icons, wordmark, lockups) from one drawing: `docs/BRANDING.md` |
+| `node scripts/brand-check.mjs dist` | Gnomon branding in the build: titles, icons served, loading screen, header wordmark, Settings credit, lockups in Light and Dark, welcome slide. Screenshots in /tmp/bs. Exit 1 on failure |
 | `node scripts/plan-swipe-check.mjs dist [--out dir]` | Plan's day swipe with real touch input (Chrome DevTools touch events): next/previous day across weeks, snap back, flick, vertical scroll, a swipe over a card, mouse, empty day; `--out` saves a mid-swipe shot. Exit 1 on failure |
 | `node scripts/restore-check.mjs dist [--out dir]` | An original-format Nomie backup restored on a fresh install through Settings → Import Data: tabs, trackers, logs, positivity, no needless question. Exit 1 on failure |
 | `node scripts/include-check.mjs dist [--out dir]` | Also Include 2 (round 20+): what taps store, the editor, quick amounts, Light and Dark shots |
@@ -703,6 +705,25 @@ Automated (desktop Chromium; measured):
 - Restore without wiping first: "Use backup version" unions lists (a pick removed later returns), and a note moved to another book after the backup gets its old copy back. Wiping first avoids both.
 - Notes created in the full editor (capture expand, journal, calendar "add note") get no computed score or "Saved / Undo" toast; editing a note's time doesn't move its start.
 - `{#x.last}` and the last-amount prefill use the last occurrence of a tag in a note, not the total.
+
+## 20j. Final ready build: Gnomon (6.8.0-android.24)
+
+Everything from 20i, plus R17 fixed on a wiped phone, the exercise prefill after Undo, one Plan task finished once, swiping between days in Plan, and the name and logo. Installs over Preview 23 (same app ID and key); no data or sync format change.
+
+| # | Check on the phone | Pass when |
+|---|---|---|
+| G1 | Install over Preview 23 | The launcher shows **Gnomon** with the new icon (navy, blue gnomon with an eye, sun); all data is there |
+| G2 | Long-press Home → Wallpaper & style → Themed icons on (Android 13+) | Gnomon's icon follows the theme colours (one-colour gnomon, sun and shadow), not a blank or squared icon |
+| G3 | Different launcher icon shapes (if your launcher offers them) | The sun and shadow stay inside every shape |
+| G4 | Start the app | Navy launch screen with the mark on a lighter disc, then the same mark with "gnomon" under it, then the app: no white or blue flash, no jump |
+| G5 | Track with only one tab | "gnomon" in the header where "nomie" was |
+| G6 | Settings, bottom | "Gnomon · Version …" and "Based on Nomie by Happy Data and DailyNomie" |
+| G7 | Recent apps screen | Label and icon say Gnomon |
+| G8 | The web version (relay address) in a browser | Tab title "Gnomon", the new favicon; "Add to Home screen" uses the new icon |
+| G9 | Switch-over (R17): Settings → Destroy all Data, Import your original Nomie backup | No "Items already on this device" question; your old awards and plugins come back |
+| G10 | R18–R20 (swipe days in Plan, exercise after Undo, a task finished twice) | As in 20i |
+
+Automated (desktop Chromium, measured): unit tests 978 (all pass); `brand-check.mjs` 19/19 (Preview 23: 18 fail); restore 11/11 (now starting with Destroy all Data; Preview 23 fails "asked about items on both sides"); plan-swipe 17/17; include 31/31, input 11/11, note time 19/19, template 30/30, exercise 50/50, plan 32/32, task 58/58, tabs 16/16, new day 16/16, sync 42/42; update-check 23 → 24: entries flow both ways once (the two "old device stops" checks only apply when the sync format changes, which it didn't); UI sweep with a 24 px gesture bar, Light and Dark: no problems. Tap → Saved (complex Save-on-tap tracker, 4× throttle, median of 20, alternating): 23: 85, 93 ms; 24: 88, 92 ms. Start-up (3 years of data, median of 3, alternating): 23: 1032, 1074 ms; 24: 1099, 1057 ms (within run-to-run spread). Not checked by automation: the real launcher, themed icons and Android's own splash rendering (phone only).
 
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 

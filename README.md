@@ -1,3 +1,7 @@
+# Gnomon (Nomie 6 fork)
+
+> **Gnomon** is a personal Android (and web) build of Nomie 6: see `CLAUDE.md`, `docs/PROJECT_GUIDE.md` and `docs/BRANDING.md`. Based on Nomie by Happy Data and DailyNomie (MIT). The original README follows.
+
 # Nomie 6 Open Source
 
 Since Closing down nomie (https://nomie.app), I wanted to provide it as an open source project.
