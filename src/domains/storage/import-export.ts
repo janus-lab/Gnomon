@@ -348,6 +348,20 @@ export const writeStorageArchive = async (
     }
   }
 
+  // The backup's tabs place its trackers: they count as seen, so the Main tab isn't given every
+  // tracker of the backup after a restore (the seen list lives in localStorage, which a wipe
+  // clears and an original Nomie backup doesn't carry). Without tabs in the backup: as before.
+  if (done.includes('boards.json') && done.includes('trackers.json')) {
+    try {
+      const { markTrackablesSeen } = await import('../board/UniboardStore')
+      const trackers = archive.files['trackers.json']
+      const tags = trackers && typeof trackers === 'object' ? Object.keys(trackers).map((k) => `#${k}`) : []
+      markTrackablesSeen(tags)
+    } catch (e) {
+      console.error('Restore: the backup trackers could not be marked as placed', e)
+    }
+  }
+
   let localSettings = 0
   try {
     localSettings = restoreLocalSettings(archive.local, localStorage, mode === 'add-missing')

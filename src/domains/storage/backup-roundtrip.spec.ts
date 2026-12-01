@@ -628,3 +628,32 @@ describe('restoring one-time tasks (round 11)', () => {
     expect((await restore({ schema: 1, activities: {} }, 'add-missing')).tasks).toEqual({ t1: T('t1', 10) })
   })
 })
+
+describe('restoring the tabs (ready build review)', () => {
+  it("a backup with its own tabs: its trackers count as placed, so Main isn't given all of them", async () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+      setItem: (k: string, v: string) => store.set(k, `${v}`),
+      removeItem: (k: string) => store.delete(k),
+      clear: () => store.clear(),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() {
+        return store.size
+      },
+    })
+    memory.files.clear()
+    const archive = {
+      version: '6',
+      created: '2026-01-01T00:00:00.000Z',
+      files: {
+        'trackers.json': { coffee: { tag: 'coffee' }, egg: { tag: 'egg' } },
+        'boards.json': [{ id: 'food', label: 'Food', elements: ['#egg'] }],
+      },
+    }
+    const { errors } = await writeStorageArchive(archive as any)
+    expect(errors).toEqual([])
+    // Before: no seen list after a wipe, so the next start added #coffee and #egg to Main
+    expect(JSON.parse(store.get('main-board-seen-trackers') || '[]').sort()).toEqual(['#coffee', '#egg'])
+  })
+})
