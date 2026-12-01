@@ -299,11 +299,11 @@
 
             <button class="w-full px-4 mt-4 mb-3 text-sm text-center " on:click={specialTap}>
               <div class="text-sm text-black dark:text-white">
-                <strong>Gnomon</strong> · Version v{import.meta.env.PACKAGE_VERSION}
+                <strong>Gnomon</strong> · Version {import.meta.env.GNOMON_VERSION}
               </div>
               <!-- The credit stays (MIT licence, LICENSE): Gnomon is a fork of Nomie 6 -->
               <div class="text-xs text-gray-800 dark:text-gray-500">
-                Based on Nomie by Happy Data and <strong>DailyNomie</strong>; Copyright 2014 - {dayjs().format('YYYY')}
+                Based on Nomie {import.meta.env.PACKAGE_VERSION} by Happy Data and <strong>DailyNomie</strong>; Copyright 2014 - {dayjs().format('YYYY')}
               </div>
             </button>
           </div>

@@ -46,12 +46,12 @@
           {Lang.t('general.close', 'Close')}
         </Button>
       </div>
-      <h2 class="ntitle">Gnomon {import.meta.env.PACKAGE_VERSION}</h2>
+      <h2 class="ntitle">Gnomon {import.meta.env.GNOMON_VERSION}</h2>
     </ToolbarGrid>
   </header>
   {#if whatsNew && !showUpdates}
     <div class="p-6 text-gray-800 dark:text-gray-200">
-      Nomie {import.meta.env.PACKAGE_VERSION} adds {newfeatures.length} features, and {newfixes.length} bug fixes.
+      Gnomon is based on Nomie {import.meta.env.PACKAGE_VERSION}, which adds {newfeatures.length} features, and {newfixes.length} bug fixes.
     </div>
   {/if}
   {#if whatsNew && showUpdates}

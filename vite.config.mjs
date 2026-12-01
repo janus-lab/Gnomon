@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 // import loadVersion from 'vite-plugin-package-version'
 import manifest from './manifest'
 import path from 'path'
+import fs from 'fs'
 import svelteSVG from 'vite-plugin-svelte-svg'
 import { visualizer } from 'rollup-plugin-visualizer'
 import rollupPluginsSvelte from 'rollup-plugin-svelte-svg'
@@ -23,11 +24,22 @@ if (!globalThis.structuredClone) {
  * - Netlify-only files (_headers, /system) are removed after the build (see scripts/clean-native-dist.mjs).
  * Every other mode builds the web/PWA app exactly as before.
  */
+// Gnomon's version as people see it: one place, android/app/version.properties
+const gnomonVersion = (() => {
+  try {
+    const props = fs.readFileSync(new URL('./android/app/version.properties', import.meta.url), 'utf8')
+    const get = (k) => (new RegExp(`^${k}=(.+)$`, 'm').exec(props) || [])[1]?.trim()
+    return get('versionName') ? `${get('versionName')} (${get('versionCode')})` : process.env.npm_package_version
+  } catch (e) {
+    return process.env.npm_package_version
+  }
+})()
 export default defineConfig(({ mode }) => {
   const native = mode === 'native'
   return {
   define: {
     'import.meta.env.PACKAGE_VERSION': JSON.stringify(process.env.npm_package_version),
+    'import.meta.env.GNOMON_VERSION': JSON.stringify(gnomonVersion),
     'import.meta.env.NATIVE_BUILD': JSON.stringify(native),
   },
   optimizeDeps: {

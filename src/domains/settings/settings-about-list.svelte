@@ -138,7 +138,7 @@
 <List solo title="Version" outside className="mb-3">
   <ListItem
     bottomLine={16}
-    title="Version {import.meta.env.PACKAGE_VERSION} "
+    title="Version {import.meta.env.GNOMON_VERSION} "
     detail
     on:click={() => {
       openModal({

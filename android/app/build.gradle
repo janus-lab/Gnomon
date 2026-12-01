@@ -72,7 +72,7 @@ android {
         preview {
             initWith release
             applicationIdSuffix ".preview"
-            versionNameSuffix "-preview"
+            // No "-preview" in the version name since Gnomon 1.0.0: this is the everyday app
             // The owner's everyday app since Preview 1 (app ID frozen): labelled Gnomon, no "Preview"
             manifestPlaceholders = [appLabel: "Gnomon"]
             signingConfig signingConfigs.previewKey
