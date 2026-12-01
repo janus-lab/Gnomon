@@ -57,13 +57,13 @@ android {
         debug {
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
-            manifestPlaceholders = [appLabel: "Nomie Debug"]
+            manifestPlaceholders = [appLabel: "Gnomon Debug"]
         }
         // The app you use every day: com.nomie6.personal, signed with YOUR key only.
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            manifestPlaceholders = [appLabel: "Nomie"]
+            manifestPlaceholders = [appLabel: "Gnomon"]
             signingConfig keystoreProps['storeFile'] ? signingConfigs.personal : null
         }
         // Release-mode test build that installs NEXT TO the real app (own id, own data).
@@ -73,7 +73,8 @@ android {
             initWith release
             applicationIdSuffix ".preview"
             versionNameSuffix "-preview"
-            manifestPlaceholders = [appLabel: "Nomie Preview"]
+            // The owner's everyday app since Preview 1 (app ID frozen): labelled Gnomon, no "Preview"
+            manifestPlaceholders = [appLabel: "Gnomon"]
             signingConfig signingConfigs.previewKey
             matchingFallbacks = ['release']
         }

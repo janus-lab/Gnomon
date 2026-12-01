@@ -4,9 +4,9 @@
 
 | Build type | App id | Label | Signed with | Use |
 |---|---|---|---|---|
-| **release** | `com.nomie6.personal` | Nomie | **your personal key** (§3) | the app you use every day |
-| **preview** | `com.nomie6.personal.preview` | Nomie Preview | the throwaway Android debug key | testing; installs *next to* the real app with its own empty data |
-| debug | `com.nomie6.personal.debug` | Nomie Debug | debug key | development, Chrome remote debugging |
+| **release** | `com.nomie6.personal` | Gnomon | **your personal key** (§3) | the app you use every day |
+| **preview** | `com.nomie6.personal.preview` | Gnomon (was "Nomie Preview" up to Preview 23) | the pinned preview key (a debug key) | **the owner's everyday app** (all previews and the ready build; app ID and key frozen) |
+| debug | `com.nomie6.personal.debug` | Gnomon Debug | debug key | development, Chrome remote debugging |
 
 **The preview key.** The preview app accepts updates only when they are signed with the key that signed the first preview APK (certificate SHA-256 `F8:C4:B4:15:29:18:B7:74:6F:67:1B:CB:C0:AB:15:15:04:0F:60:DB:47:D2:29:83:94:BB:59:1A:2E:3B:70:F2`). That key is a standard Android debug key (passwords `android`), pinned to `~/.nomie/preview-debug.keystore` (or `NOMIE_PREVIEW_KEYSTORE`; set it explicitly when Java's home folder differs from your shell's, otherwise Gradle looks in the wrong place and stops). Keep a copy of that file: without it, a new preview build cannot update the installed preview app, and the build stops with an error instead of signing with another key. It is not secret in the way your personal key is, but keep it out of the repository anyway.
 
