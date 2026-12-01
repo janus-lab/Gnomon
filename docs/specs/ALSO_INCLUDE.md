@@ -92,7 +92,7 @@ Tapping Breakfast saves:
 - Chains go at most 4 deep.
 - A loop (A includes B includes A) is refused in the editor (Save disabled, with a message). If one arrives anyway (sync, restore), the loop stops at the repeat and the preview says so.
 
-**Fixed includes don't scale.** Egg with `#protein(6)` (no `{value}`) included as `#egg(2)` would add one egg's protein. The editor spots this and offers **"Make it per egg"**, which rewrites it to `#protein({value}*6)`. That doesn't change old notes or what tapping Egg alone saves.
+**Fixed amounts of a tick count per item** (round 22, replacing "Make it per egg"). A tick's value is a count, so Egg with `#protein(6)` included as `#egg(2)` adds 12, as the owner means it. Only trackers that add up are multiplied (a rating like `#headache(8)` stays); counts multiply down a chain (`#breakfast(2)` of `#egg(2)` = 4 eggs). Tapping Egg alone, or a meal with `#egg` or `#egg(1)`, saves exactly as before, and no tracker is rewritten. A **value** tracker's fixed amounts (oats in grams with `#protein(5)`) are still added once, because it isn't clear whether they're per serving: the editor says so and explains how to make them grow (per 1 or per 100), with no fix-up button.
 
 ### 4.4 Values of other trackers
 
@@ -200,14 +200,13 @@ A meal is a tracker whose include lists foods; the preview shows its totals. "Ma
 - **Merging:** only when a chain is involved (an old include with `#a(1) #a(2)` stays as it is). Sum trackers are merged at the first one's place; average trackers are not merged.
 - **Missing values:** `{#tag.last}` with no value, or `{value}` on a value tracker without one, leaves that tag out. `{#tag.today}` with nothing tracked counts as 0, from `TodayStore` (the day shown in Track). It's possible that `.today` misses an entry saved in the same instant, before Track's totals refresh.
 - **Old placeholders:** `*` is still replaced by the value, but only in includes without any `{…}`, as before.
-- **Amount sheet:** "Per 1" is always offered (for a tick it reads "Per 1 egg"). "Per 100" is offered for non-tick trackers only. It starts on "Per 100" for trackers in grams or millilitres.
-- **"Make it per …":**
-  - In a food's own editor, the hint appears only when a meal counts that food more than once (`#egg(2)`).
-  - In the meal's editor, the "fixed" problem has **Make Egg per item**, which saves Egg at once.
+- **Amount sheet:** for a tick, "Per 1 egg" (writes the plain amount, `#protein(6)`, counted per item in meals) and "No value". For other trackers "Per 1", "Per 100", "Always the same" and "No value"; it starts on "Per 100" for trackers in grams or millilitres.
+- **Fixed amounts (round 22):** a tick's count multiplies them (see §4.3); "Make it per …" was removed. For a value tracker included with an amount, the meal's editor lists a "fixed" problem and the food's editor a note, both saying how to scale them.
+- **Positivity (round 22, an older upstream bug found here):** the Positivity select was bound straight to `tracker.score`, so opening and saving a tracker without a positivity stored `-2` (Awful). It now shows unset as Neutral and writes only a choice made in it. (`src/domains/tracker/positivity-editor.svelte` has the same binding but is not used anywhere.)
 - **Last amount:** the value input starts at the last amount only when the tracker has **no default**; a default still wins, as before. The first key then replaces the amount, and a quick amount does the same.
 - **Sync:** batch format 2 (`SYNC_FORMAT`). Devices on Preview 19 or earlier stop with "update Nomie", because they would save formulas unworked and drop `portions` when editing a tracker. Format-1 batches are still applied.
 - **Tests:**
-  - `include-expand.spec.ts` (32), `include-context.spec.ts` (2), and a round-20 block in `tracker-tap.spec.ts` (4, stored notes).
+  - `include-expand.spec.ts` (37 since round 22), `include-context.spec.ts` (2), and a round-20 block in `tracker-tap.spec.ts` (5, stored notes).
   - In `sync-core.spec.ts`, the future-format test now uses `SYNC_FORMAT + 1`, and there is a new guard: format-1 batches are still applied.
   - Browser: `scripts/include-check.mjs` (27 checks).
   - 12 of the new unit tests fail on Preview 19; the rest are guards.

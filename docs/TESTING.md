@@ -634,6 +634,20 @@ Install over 18 on the phone and tablet (any order). The desktop's web version i
 
 Automated (desktop Chromium): `update-check.mjs /tmp/d19 <released 20>` fails (2 of 9: still "Needs attention", entry missing); `update-check.mjs /tmp/d19 dist --via <released 20>` (your route 19 → 20 → 21) 9/9. Unit tests 921 (the new recovery test fails on 20). sync-check 42/42 locally, 41/41 on Cloudflare; relay checks 11/11; include-check passes.
 
+## 20h. Round 22 checklist (6.8.0-android.22): fixed food amounts count per item; positivity no longer turns Awful
+
+| # | Check | Pass when |
+|---|---|---|
+| P1 | Tap a meal that includes a fixed food with a count (Breakfast `#egg(2) #toast(1)`, Egg `#protein(6) #calories(78)`) | The note counts both eggs: `#protein(15) #calories(236)` with the owner's toast |
+| P2 | Tap Egg on its own | `#egg #protein(6) #calories(78)`, as always |
+| P3 | Open Egg's and Breakfast's editors | No "fixed" warning, no Make … per item button; the preview counts both eggs |
+| P4 | In a tick's editor: + Tracker → Protein | The sheet offers only "Per 1 …" and "No value" |
+| P5 | A value tracker in grams with a fixed `#protein(5)`, included as `#oats(50)` in a meal | The meal's preview says Oats' amounts are fixed and how to make them grow; the note adds `#protein(5)` once |
+| P6 | Open a tracker you never gave a positivity (an old or imported one), Save without touching Positivity | Positivity shows Neutral; the tracker's entries don't turn red/Awful afterwards |
+| P7 | Pick Good in Positivity, Save, reopen | Good is kept |
+
+Automated (desktop Chromium, measured): unit tests 927 (4 new ones fail on 21; the others are guards). `include-check.mjs` 31/31 on this build, 12 failing on 21, including "saving the editor leaves an unset positivity unset" (21 stored `-2`). Template, exercise 50/50, task 58/58, new day 14/14 pass; none of the 185 template trackers is affected (no template includes a tracker with an amount that has its own include). Tap → Saved (complex Save-on-tap tracker, 4× throttle, median of 20 taps, alternating): 21: 83, 85, 83, 85 ms; 22: 87, 77, 88, 79 ms. Boot (3 years of data, median of 3): 21: 1035, 1051 ms; 22: 1066, 1047 ms. Hidden: 0 wake-ups. No sync format change (nothing new is stored).
+
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 
 | | Preview 15 | Preview 16 |
