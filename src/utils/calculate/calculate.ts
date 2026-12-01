@@ -36,11 +36,13 @@ export default function (calcBuffer) {
   };
   calcBuffer.forEach((bit, index) => {
     if (isNumber(bit)) {
+      // The keypad keeps a number being typed as text ("1.5"): 3 + "1.5" must be 4.5, not "31.5"
+      const n = Number(bit);
       if (index == 0) {
-        answer = bit;
+        answer = n;
       } else {
         if (lastOperator) {
-          lastOperator(bit);
+          lastOperator(n);
         }
       }
     } else {

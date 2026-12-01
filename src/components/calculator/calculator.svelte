@@ -106,16 +106,17 @@
     let lastBuffer = buffer.length ? buffer[buffer.length - 1] : null
     // if its a number and so is the last buffer - merge the nubmers
     if (isNumber(insert) && isNumber(lastBuffer)) {
-      buffer[buffer.length - 1] = parseFloat(`${lastBuffer}${insert}`)
+      // A number being typed after its "." stays text ("1.0" must not become 1 before the 5
+      // of 1.05); the sum reads it as a number
+      buffer[buffer.length - 1] = `${lastBuffer}`.includes('.') ? `${lastBuffer}${insert}` : parseFloat(`${lastBuffer}${insert}`)
       change()
-      // If the insert is a number and the last buffer - set the decimal
+      // A digit after ".": the decimals of the number before it (0. when there is none)
     } else if (isNumber(insert) && lastBuffer == '.') {
-      let preDecimal = buffer[buffer.length - 2]
-      let postDecimal = insert
-      if (!math.isFloat(preDecimal)) {
-        buffer[buffer.length - 2] = `${preDecimal}.${postDecimal}`
-        buffer.pop()
-      }
+      buffer.pop()
+      const preDecimal = buffer.length ? buffer[buffer.length - 1] : null
+      if (!isNumber(preDecimal)) buffer.push(`0.${insert}`)
+      else if (`${preDecimal}`.includes('.')) buffer[buffer.length - 1] = `${preDecimal}${insert}` // a second "." is ignored
+      else buffer[buffer.length - 1] = `${preDecimal}.${insert}`
       change()
       // If the insert is a decimal - store it, but don't change anything
     } else if (isNumber(insert)) {
@@ -144,6 +145,9 @@
           break
         default:
           if (['+', '*', '/', '-', '.'].indexOf(insert) > -1) {
+            // "." twice in a row, or after a number that already has one, adds nothing
+            const last = buffer.length ? buffer[buffer.length - 1] : null
+            if (insert === '.' && (last === '.' || (isNumber(last) && `${last}`.includes('.')))) break
             buffer.push(insert)
             change()
           }
