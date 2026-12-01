@@ -71,6 +71,24 @@ and portable, with or without the app.
   newer change wins and the other version is kept under *Kept copies*. Sync is off until you turn
   it on.
 
+## What changed from Nomie 6
+
+Gnomon keeps Nomie 6's way of tracking, its screens and its data format. On top of that:
+
+- **A native Android app** (Capacitor 8): the back button, the system bars, location, your
+  wallpaper's colours, and data that is flushed when the app goes to the background.
+- **Data safety**: the saving, backup and snapshot guarantees described above, in the Android app
+  and the web app alike.
+- **Sync** between your devices, end-to-end encrypted, through a relay you run yourself (new).
+- **Plan**: a day planner with recurring activities and one-time tasks (new).
+- **Workouts**: an exercise tracker type with sets, routines, a Workout screen and stats (new).
+- **Also Include** with formulas, quick amounts and food items that add up per meal; a question
+  about which time to use when a note is saved long after you began typing.
+- **Ten built-in templates** (Body, Mind, Life), and templates that carry routines.
+- **Colour schemes**, a bottom bar you can choose sections for, and faster screens with less
+  battery use: nothing runs while the app is hidden.
+- **A new name and logo**, so Gnomon is never mistaken for Nomie.
+
 ## Built carefully
 
 Gnomon puts the order of things first: **data integrity, then stability, speed, backup and
@@ -87,26 +105,26 @@ recovery, and code that is easy to change safely.**
 
 ## Get it
 
-**Android 10 or later.** Build the APK and install it on your phone.
-See [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md): one-time toolchain, your own signing key,
-then
+**Android 10 or later.** Download `Gnomon-<version>.apk` from
+[Releases](https://github.com/janus-lab/Gnomon/releases/latest), open it on your phone and allow
+your browser or file manager to install apps. Later releases install over it and keep your data.
+Each release lists the APK's SHA-256 and the signing certificate; the APK is built and signed by
+[GitHub Actions](.github/workflows/release.yml) from the tagged source.
+
+Coming from Nomie 6? Make a backup in Nomie (Settings → Backup Data), then use Settings → Import
+Data in Gnomon. Nomie's format is kept, so everything comes across.
+
+**Build it yourself.** See [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md) (toolchain, your own
+signing key), then
 
 ```bash
-npm install
+npm ci
 npm run build:native && npx cap sync android
 cd android && ./gradlew assembleRelease
 ```
 
-Later builds install over the earlier one and keep everything.
-
-**Web.** Gnomon is also a static web app (a PWA) that runs on any web server:
-
-```bash
-npm install
-npm run vbuild        # the app in dist/
-```
-
-To run sync, put the relay and the web version on Cloudflare's free plan
+**Web.** Gnomon is also a static web app (a PWA) that runs on any web server: `npm run vbuild`
+puts it in `dist/`. To run sync, put the relay and the web version on Cloudflare's free plan
 ([docs/sync/CLOUDFLARE.md](docs/sync/CLOUDFLARE.md)) or on a home server
 ([docs/sync/HOME_SERVER.md](docs/sync/HOME_SERVER.md)).
 
@@ -124,6 +142,7 @@ To run sync, put the relay and the web version on Cloudflare's free plan
 | [docs/TESTING.md](docs/TESTING.md) | Every test and check, and the phone checklists |
 | [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md) | Building, signing and installing the Android app |
 | [docs/specs/SYNC.md](docs/specs/SYNC.md) | How sync works, and its security |
+| [docs/RELEASING.md](docs/RELEASING.md) | How a release is built, signed and published |
 | [docs/BRANDING.md](docs/BRANDING.md) · [brand/kit](brand/kit/README.md) | The name, the logo and the brand kit |
 
 ## Credits and licence
@@ -134,7 +153,8 @@ nomie.app closed, and on its maintained fork by **DailyNomie**
 story and the open-source projects Nomie is built on, is in
 [docs/NOMIE_README.md](docs/NOMIE_README.md).
 
-MIT licence: see [LICENSE](LICENSE) (Copyright 2019 Happy Data, LLC).
+MIT licence: see [LICENSE](LICENSE) (Copyright 2019 Happy Data, LLC; Gnomon's changes Copyright
+2026 janus-lab).
 
 *Nomie and the Blue Elephant are registered trademarks of Happy Data, LLC. Gnomon is an
 independent fork, with its own name and logo, and is not affiliated with or endorsed by Happy

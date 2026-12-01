@@ -28,7 +28,7 @@ under the gnomon and a dark strip down its edge, so it looked as if it had two o
 ## One script makes every file
 
 ```
-PLAYWRIGHT_BROWSERS_PATH=/agent/toolchain/pw node scripts/brand.mjs
+node scripts/brand.mjs
 ```
 
 It draws the logo on Android's 108-unit adaptive grid (launchers show the centre 72 units; the mark

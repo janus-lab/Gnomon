@@ -4,15 +4,17 @@
 
 | Build type | App id | Label | Signed with | Use |
 |---|---|---|---|---|
-| **release** | `com.nomie6.personal` | Gnomon | **your personal key** (§3) | the app you use every day |
-| **preview** | `com.nomie6.personal.preview` | Gnomon (was "Nomie Preview" up to Preview 23) | the pinned preview key (a debug key) | **the owner's everyday app** (all previews and the ready build; app ID and key frozen) |
-| debug | `com.nomie6.personal.debug` | Gnomon Debug | debug key | development, Chrome remote debugging |
+| **release** | `io.github.janus_lab.gnomon` | Gnomon | **the release key** (§3, `docs/RELEASING.md`) | the public app: GitHub Releases, or your own build |
+| **preview** | `com.nomie6.personal.preview` | Gnomon (was "Nomie Preview" up to Preview 23) | the pinned preview key (a debug key) | **the owner's everyday app** (all previews and the ready build; app ID and key frozen; never published) |
+| debug | `io.github.janus_lab.gnomon.debug` | Gnomon Debug | debug key | development, Chrome remote debugging |
+
+The public ID is `applicationId` in `android/app/build.gradle`; the preview build's ID is set exactly in its `androidComponents` block, not as a suffix (`android-app-ids.spec.ts`). Until 1.0.0 the release type was `com.nomie6.personal`, which was never installed.
 
 **The preview key.** The preview app accepts updates only when they are signed with the key that signed the first preview APK (certificate SHA-256 `F8:C4:B4:15:29:18:B7:74:6F:67:1B:CB:C0:AB:15:15:04:0F:60:DB:47:D2:29:83:94:BB:59:1A:2E:3B:70:F2`). That key is a standard Android debug key (passwords `android`), pinned to `~/.nomie/preview-debug.keystore` (or `NOMIE_PREVIEW_KEYSTORE`; set it explicitly when Java's home folder differs from your shell's, otherwise Gradle looks in the wrong place and stops). Keep a copy of that file: without it, a new preview build cannot update the installed preview app, and the build stops with an error instead of signing with another key. It is not secret in the way your personal key is, but keep it out of the repository anyway.
 
-Each app id has its own data. **Never** install the daily app from a build signed with any key other than your personal key. Android only installs an update when it is signed with the same key as the installed app. If the key differs, the update is refused, and the only way out is to uninstall, which deletes the app's data and its on-device snapshots.
+Each app id has its own data. **Never** sign a release with any key other than the release key. Android only installs an update when it is signed with the same key as the installed app. If the key differs, the update is refused, and the only way out is to uninstall, which deletes the app's data and its on-device snapshots.
 
-Frozen forever: the app id `com.nomie6.personal`, and in `capacitor.config.ts` `server.androidScheme: 'https'` and `server.hostname: 'localhost'`. The WebView data (all Nomie data) belongs to that origin.
+Frozen forever: the app IDs `com.nomie6.personal.preview` and (from its first release) `io.github.janus_lab.gnomon`, and in `capacitor.config.ts` `server.androidScheme: 'https'` and `server.hostname: 'localhost'`. The WebView data (all Nomie data) belongs to that origin.
 
 ## 2. Toolchain (one-time)
 
@@ -21,29 +23,28 @@ Frozen forever: the app id `com.nomie6.personal`, and in `capacitor.config.ts` `
 - Set `JAVA_HOME` and `ANDROID_HOME` (or open `android/` once in Android Studio, which writes `android/local.properties`).
 - About 4 GB of free RAM for the web build.
 
-## 3. Your personal signing key (one-time)
+## 3. The release signing key (one-time)
 
-Create it on your own computer, **not in this repository**:
+Published releases are signed by GitHub Actions with the key in the repository's secrets: how to create it (with `openssl`, no Java needed) and add it is in `docs/RELEASING.md`. To sign a release build on your own computer with it, either set
 
 ```bash
-mkdir -p ~/.nomie && chmod 700 ~/.nomie
-keytool -genkeypair -v -keystore ~/.nomie/nomie-personal.jks -alias nomie \
-        -keyalg RSA -keysize 4096 -validity 36500
+export GNOMON_RELEASE_KEYSTORE=~/.gnomon/gnomon-release.p12 GNOMON_RELEASE_KEY_ALIAS=gnomon
+export GNOMON_RELEASE_STORE_PASSWORD=…   # better: read it from your password manager
 ```
 
-Then create `~/.nomie/keystore.properties` (`chmod 600`):
+or create `~/.nomie/keystore.properties` (`chmod 600`; a `.p12` or `.jks` file):
 
 ```properties
-storeFile=/home/YOU/.nomie/nomie-personal.jks
+storeFile=/Users/YOU/.gnomon/gnomon-release.p12
 storePassword=…
-keyAlias=nomie
+keyAlias=gnomon
 keyPassword=…
 ```
 
-`android/app/build.gradle` reads this file from `~/.nomie/keystore.properties`, or from the path in the `NOMIE_KEYSTORE_PROPERTIES` environment variable. Without it, `assembleRelease` produces an unsigned APK that Android will not install.
+`android/app/build.gradle` reads the environment variables first, then that file (or the path in `NOMIE_KEYSTORE_PROPERTIES`). Without a key, `assembleRelease` produces an unsigned APK that Android will not install; on CI it stops instead. If you build Gnomon for yourself only, any key of your own works the same way.
 
 Protect the key:
-- Keep at least two copies of `nomie-personal.jks` and its passwords offline (for example an encrypted USB stick and a password manager). **If you lose the key you can never update the installed app again**, so you would have to back up, uninstall and restore.
+- Keep at least two copies of the key file and its password offline (for example an encrypted USB stick and a password manager). **If you lose the key you can never update the installed app again**, so you would have to back up, uninstall and restore.
 - Never commit it. `*.jks`, `*.keystore` and `keystore.properties` are git-ignored. Never paste it or its passwords into a chat, an issue or another agent.
 
 ## 4. Build
@@ -53,8 +54,8 @@ npm ci
 npm run build:native          # web bundle without service worker → dist/
 npx cap sync android          # copies dist/ into android/app/src/main/assets/public
 cd android
-./gradlew assembleRelease     # → app/build/outputs/apk/release/app-release.apk  (your key)
-./gradlew assemblePreview     # → app/build/outputs/apk/preview/app-preview.apk  (test build)
+./gradlew assembleRelease     # → app/build/outputs/apk/release/app-release.apk  (release key)
+./gradlew assemblePreview     # → app/build/outputs/apk/preview/app-preview.apk  (the owner's app)
 ```
 
 Before **every** APK you install over an earlier one, raise `versionCode` in `android/app/version.properties` (and usually `versionName`). Android refuses to install an equal or lower code over the installed one.

@@ -60,7 +60,7 @@ The screenshots use made-up demo data (`scripts/brand-screens.mjs`), never anyon
 ## Regenerating
 
 ```
-PLAYWRIGHT_BROWSERS_PATH=/agent/toolchain/pw node scripts/brand.mjs                 # logo, app and web icons
-npm run build:native && PLAYWRIGHT_BROWSERS_PATH=/agent/toolchain/pw node scripts/brand-screens.mjs dist
-PLAYWRIGHT_BROWSERS_PATH=/agent/toolchain/pw node scripts/brand-kit.mjs             # this kit
+node scripts/brand.mjs                 # logo, app and web icons
+npm run build:native && node scripts/brand-screens.mjs dist
+node scripts/brand-kit.mjs             # this kit
 ```

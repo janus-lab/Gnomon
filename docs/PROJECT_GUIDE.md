@@ -2,7 +2,7 @@
 
 ## What this is
 
-Nomie 6 is a life tracker. You write notes with tags (`#mood(4) #water @bob +home`), and Nomie turns them into trackers, stats, goals and dashboards. This fork, **Gnomon** (since the ready build; version 1.0.0, versionCode 25; `docs/BRANDING.md`, presenting it: `README.md`, `docs/GITHUB.md`), is built from `dailynomie/nomie6-oss` (the maintained fork of `open-nomie/nomie6-oss`). It adds a personal **Android app** (Capacitor 8) on top of the same Svelte code, and data-integrity fixes that also apply to the web app.
+Nomie 6 is a life tracker. You write notes with tags (`#mood(4) #water @bob +home`), and Nomie turns them into trackers, stats, goals and dashboards. This fork, **Gnomon** (since the ready build; version 1.0.0, versionCode 25; `docs/BRANDING.md`, presenting it: `README.md`, `docs/GITHUB.md`; releases: `docs/RELEASING.md`, published as janus-lab/Gnomon), is built from `dailynomie/nomie6-oss` (the maintained fork of `open-nomie/nomie6-oss`). It adds a personal **Android app** (Capacitor 8) on top of the same Svelte code, and data-integrity fixes that also apply to the web app.
 
 ## Stack
 
@@ -42,7 +42,7 @@ docs/                these guides (ARCHITECTURE.md = file map); audit/2026-11-25
 |---|---|
 | Web dev server | `npm run dev` (port 5001) |
 | Web/PWA production | `NODE_OPTIONS=--max-old-space-size=2900 npm run vbuild` (build through npm so the version is set) |
-| Android | `npm run build:native && npx cap sync android && cd android && ./gradlew assembleRelease`. See `docs/ANDROID_BUILD.md` |
+| Android | `npm run build:native && npx cap sync android && cd android && ./gradlew assembleRelease`. See `docs/ANDROID_BUILD.md`; published releases are built by `.github/workflows/release.yml` (`docs/RELEASING.md`) |
 
 ## Conventions
 

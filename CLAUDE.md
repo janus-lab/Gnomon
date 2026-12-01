@@ -31,7 +31,7 @@ Read `docs/ARCHITECTURE.md` (which file does what), `docs/STORAGE_ARCHITECTURE.m
 | I6 | A KV/Array store whose load failed refuses to write | `store/KVStore.ts`, `store/ArrayStore.ts` | `store-load-guard.spec.ts` |
 | I7 | Storage paths, the `data/` root, the `localforage` and `nomie6-pouch` database names, and localStorage keys are never renamed | everywhere | backups depend on them |
 | I8 | Backups stay in the `nomie-storage-archive` schema 1 format, detected by shape | `storage/import-export.ts` | `backup-roundtrip.spec.ts` |
-| I9 | The Android app id `com.nomie6.personal`, `server.androidScheme: 'https'` and `server.hostname: 'localhost'` never change: the origin owns all IndexedDB/localStorage data | `capacitor.config.ts`, `android/app/build.gradle` | review |
+| I9 | The Android app IDs never change: `com.nomie6.personal.preview` (the owner's install, preview build, preview key) and `io.github.janus_lab.gnomon` (the public release, release key; `docs/RELEASING.md`). Nor do `server.androidScheme: 'https'` and `server.hostname: 'localhost'`: the origin owns all IndexedDB/localStorage data. The release key lives only in GitHub secrets and the owner's safe places, never in the repo, a chat or an agent's sandbox | `capacitor.config.ts`, `android/app/build.gradle` | `android-app-ids.spec.ts`, `apk-check.mjs` |
 | I10 | No service worker in native builds | `vite.config.mjs` (`--mode native`), `scripts/clean-native-dist.mjs`, `src/main.ts` | the build fails otherwise |
 | I11 | A snapshot or backup counts only after it was read back and its SHA-256 verified. An empty Nomie is never snapshotted over snapshots with logs | `modules/native/file-store.ts`, `domains/backup/snapshots.ts` | `snapshots.spec.ts`, `native-export.spec.ts` |
 | I12 | Modules imported by `storage.ts` must not statically import code that loads `LedgerStore` (circular import → blank app) | see commit `2be5096c` | `scripts/smoke-web.mjs` |
@@ -105,8 +105,8 @@ npm test                 # all unit and regression tests (Vitest), must pass
 npm run bench            # ledger query benchmark
 npm run build:native     # web bundle for Android (no service worker)
 npx cap sync android     # copy it into android/
-cd android && ./gradlew assemblePreview   # test APK (installs next to the real app)
-cd android && ./gradlew assembleRelease   # the real app, needs the owner's key (docs/ANDROID_BUILD.md)
+cd android && ./gradlew assemblePreview   # the owner's app com.nomie6.personal.preview (pinned preview key)
+cd android && ./gradlew assembleRelease   # the public app io.github.janus_lab.gnomon, needs the release key (docs/RELEASING.md)
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/smoke-web.mjs dist        # bundle smoke test
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/profile-startup.mjs dist  # start-up, memory and save timing
 PLAYWRIGHT_BROWSERS_PATH=… node scripts/layout-check.mjs dist     # nothing under an emulated status bar
