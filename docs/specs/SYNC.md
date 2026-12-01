@@ -155,7 +155,7 @@ The relay is a mailbox: numbered encrypted batches, plus one encrypted snapshot 
   - Every call except `info` needs the token (`Authorization: Bearer`).
   - CORS is open, because access is by token and there are no cookies.
   - JSON errors; size limits come from `info`.
-- **Versioning:** the protocol number is part of the path, and every batch carries a format version inside the encryption. A newer app reads older batches. A batch from a newer format is held (not applied) with "Update Nomie on this device".
+- **Versioning:** the protocol number is part of the path, and every batch carries a format version inside the encryption. A newer app reads older batches. A batch from a newer format is held (not applied) with "Update Nomie on this device". The stop is stored (`blockedAt`), but each start of the engine clears it, so an updated app looks at that batch again and stops only if it is still too new (round 21: before that, an updated device stayed stopped for good). A stopped device still sends its own changes.
 - **Retention:**
   - The relay keeps batches until a snapshot covers them, and for at least 30 days after.
   - A device away longer than that loads the snapshot instead and merges it by clock, so delete records are part of the snapshot.

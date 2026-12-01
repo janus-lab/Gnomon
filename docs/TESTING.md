@@ -620,6 +620,20 @@ Install over 18 on the phone and tablet (any order). The desktop's web version i
 | `include-check.mjs` | fails at the meal (saves `#breakfast #egg(2) #toast(1)` only), no quick amounts | 27/27 |
 | Other browser checks | | template, exercise 50/50, plan, task 58/58, tabs, new day 14/14, sync 42/42 local, 41/41 Cloudflare; relay checks 11/11 |
 
+## 20g. Round 21 checklist (6.8.0-android.21): sync no longer stuck after updating
+
+**What happened in 20:** a device still on 19 stopped at the first batch from 20 ("Another device uses a newer Nomie"), as designed, but kept that stop in its sync state. Every later sync returned "blocked" before even fetching, so updating didn't help. Nothing was lost: a stopped device still sends its own changes, and nothing after the stop was applied, so the fixed app applies from there. The tests checked that a device stops, never that it recovers after updating; `scripts/update-check.mjs` now covers that.
+
+| # | Check | Pass when |
+|---|---|---|
+| U1 | Install 21 on the tablet (and the phone). On the desktop, accept the update prompt (or reload) | |
+| U2 | Open Settings → Sync on each | "Up to date" within a few seconds; "Needs attention" is gone |
+| U3 | Entries saved on the phone while the others were stuck | Now on the tablet and the desktop |
+| U4 | Kept copies | Only if the same item was changed on two devices meanwhile: the older version is there |
+| U5 | Save an entry on each device | It shows up on the other two |
+
+Automated (desktop Chromium): `update-check.mjs /tmp/d19 <released 20>` fails (2 of 9: still "Needs attention", entry missing); `update-check.mjs /tmp/d19 dist --via <released 20>` (your route 19 → 20 → 21) 9/9. Unit tests 921 (the new recovery test fails on 20). sync-check 42/42 locally, 41/41 on Cloudflare; relay checks 11/11; include-check passes.
+
 ## 20b. Round 16 numbers (desktop Chromium, not phone numbers; measured, alternating order)
 
 | | Preview 15 | Preview 16 |
