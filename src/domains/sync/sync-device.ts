@@ -195,6 +195,10 @@ export class SyncDevice {
       state = { deviceId: opts.deviceId || randomDeviceId(), lastSeq: 0, outSeq: 0, clock: null, joined: false }
       await io.meta.put(STATE, state)
     }
+    // A stop at a batch an older version of this app couldn't read: this version may read it
+    // (the device was updated), so the next pull looks at that batch again and stops again only
+    // if it is still too new. Nothing after the stop was applied (lastSeq is before it)
+    if (state.blockedAt) state.blockedAt = null
     const device = new SyncDevice(io, relay, state, opts)
     // An apply a crash interrupted is finished first, before any check could take its writes
     // for local changes (and send them again with new clocks)

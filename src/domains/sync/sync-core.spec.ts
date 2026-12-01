@@ -504,6 +504,45 @@ describe('two devices', () => {
     expect(b.book(B1)).toEqual([])
   })
 
+  // Round 21: a device on Preview 19 stopped at the first batch from Preview 20 and kept that
+  // stop in its state, so after updating it still said "update Nomie" and never looked again
+  const stoppedByAnOlderApp = async (b: MemoryDevice, seq: number, version: number) => {
+    await b.sync.idle()
+    const state = JSON.parse(b.metaStore.get('sync/state')!)
+    b.metaStore.set('sync/state', JSON.stringify({ ...state, lastSeq: seq - 1, blockedAt: { seq, version } }))
+    await b.open() // the updated app starts
+  }
+
+  it('after updating, a device that stopped at a newer batch applies it and carries on (round 21)', async () => {
+    const { relay, a, b } = await pair()
+    await b.syncNow()
+    a.addLog(B1, log('x', 'sent by the newer app'))
+    await a.syncNow()
+    a.addLog(B1, log('y', 'sent after it'))
+    await a.syncNow()
+    await stoppedByAnOlderApp(b, relay.batches.length - 1, SYNC_FORMAT)
+    expect(await b.syncNow()).toBe('done')
+    expect(ids(b, B1)).toEqual(['x', 'y'])
+    expect((await b.sync.status()).blockedAt).toBeNull()
+    // and what it sends from now on reaches the other device as before
+    b.addLog(B1, log('z', 'from the tablet'))
+    await b.syncNow()
+    await a.syncNow()
+    expect(ids(a, B1)).toEqual(['x', 'y', 'z'])
+  })
+
+  it('after a restart, a batch that is still too new still stops sync', async () => {
+    const { relay, a, b } = await pair()
+    relay.batches.push({ seq: relay.batches.length + 1, id: 'future:1', data: { v: SYNC_FORMAT + 1, dev: 'future', changes: [] }, at: 0 })
+    a.addLog(B1, log('x', 'after the new format'))
+    await a.syncNow()
+    expect(await b.syncNow()).toBe('blocked')
+    await b.open()
+    expect(await b.syncNow()).toBe('blocked')
+    expect(b.book(B1)).toEqual([])
+    expect((await b.sync.status()).blockedAt).toBeTruthy()
+  })
+
   it('batches from Preview 19 and earlier (format 1) are still applied (round 20)', async () => {
     const { relay, b } = await pair()
     relay.batches.push({
