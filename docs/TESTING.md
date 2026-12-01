@@ -9,6 +9,9 @@
 | `npm run bench` | `ledger-query.bench.ts`: query time for 3,650 / 7,300 / 18,250 logs | Changes to `ledger-tools.ts`, `LedgerStore.query` |
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/input-check.mjs dist [--out dir]` | Tracker input through the screens (ready build review): keypad decimals, quick amount then a key, range default 0, `{value}ml`, a combo's 0, long press with Also Include, a habit's default, no trackers.json rewrite on save. Reads stored notes; exit 1 on failure |
+| `node scripts/apk-check.mjs app.apk` | What Android will show, read from a built APK: label, tidy version name, one launcher entry (`.GnomonLauncher` opening MainActivity, which keeps the join link), adaptive `ic_gnomon` icons with a themed layer equal to brand.mjs output, no `ic_launcher` left, the pinned key. Needs ANDROID_HOME, JAVA_HOME. Exit 1 on failure |
+| `node scripts/brand-screens.mjs dist [--out dir]` | Screenshots with made-up demo data (Track, Timeline, Plan, History, Stats; Light and Dark, 412 × 915 at 2×) into `brand/kit/screenshots` |
+| `node scripts/brand-kit.mjs` | The brand kit in `brand/kit/` from brand.mjs's files and the screenshots (`brand/kit/README.md`) |
 | `node scripts/brand.mjs` | Writes every logo file (Android launcher layers, splash icon, favicons, web icons, wordmark, lockups) from one drawing: `docs/BRANDING.md` |
 | `node scripts/brand-check.mjs dist` | Gnomon branding in the build: titles, icons served, loading screen, header wordmark, Settings credit, lockups in Light and Dark, welcome slide. Screenshots in /tmp/bs. Exit 1 on failure |
 | `node scripts/plan-swipe-check.mjs dist [--out dir]` | Plan's day swipe with real touch input (Chrome DevTools touch events): next/previous day across weeks, snap back, flick, vertical scroll, a swipe over a card, mouse, empty day; `--out` saves a mid-swipe shot. Exit 1 on failure |
@@ -705,6 +708,24 @@ Automated (desktop Chromium; measured):
 - Restore without wiping first: "Use backup version" unions lists (a pick removed later returns), and a note moved to another book after the backup gets its old copy back. Wiping first avoids both.
 - Notes created in the full editor (capture expand, journal, calendar "add note") get no computed score or "Saved / Undo" toast; editing a note's time doesn't move its start.
 - `{#x.last}` and the last-amount prefill use the last occurrence of a tag in a note, not the total.
+
+## 20k. Gnomon 1.0.0 (build 25): the refined logo, the home-screen icon, a tidy version
+
+Replaces build 24 as the final build. Installs over 23 or 24 (same app ID and key); no data or sync format change. Everything in 20j still applies; these are new or changed.
+
+| # | Check on the phone | Pass when |
+|---|---|---|
+| H1 | Install over 24 (or 23) | The app opens with all data. **The home screen and the app drawer show the new icon** (navy sky, horizon, sun on the left, the gnomon with its one shadow to the right). If your old home-screen icon disappeared, that is expected once: add Gnomon to the home screen again from the app drawer |
+| H2 | Look at the icon closely | One shadow only, falling to the right from the gnomon's foot; no dark blob under it, no dark strip down its edge |
+| H3 | Themed icons on (Android 13+) | The one-colour gnomon, sun, faint ground and shadow |
+| H4 | Settings → Apps → Gnomon (App info) | Version **1.0.0**, no "preview" |
+| H5 | In the app: Settings, bottom | "Gnomon · Version 1.0.0 (25)" and "Based on Nomie dn6.8.0… by Happy Data and DailyNomie" |
+| H6 | Start the app | The navy launch screen with the new mark (ground on the disc), then the same mark with "gnomon": no jump |
+| H7 | Timeline: an entry with `@someone` who has no photo | The chip shows their initials in a coloured circle, not an empty space |
+| H8 | Dark theme: a tracker's ⋮ → Stats | The dates under the name ("Nov 1, 2026 - Dec 1, 2026") are readable |
+| H9 | A sync join link (relay /join page, "Open in the app") | Still opens Gnomon's pairing |
+
+Automated (desktop Chromium unless noted, measured): unit tests all pass, including the new `android-launch.spec.ts` launcher test (fails on build 24's manifest), `trackable-avatar.spec.ts` (2 of 3 fail on the old component) and `date-range-controller.spec.ts` (1 of 2 fails on the old one); `apk-check.mjs` on the APK 15/15 (build 24: 9 fail); `brand-check.mjs` 21/21 (Preview 23 fails the version lines too); restore, include, input, note time, plan swipe 17/17, template, exercise 50/50, task 58/58, plan, tabs, new day 16/16: all pass; layout sweep with a 24 px gesture bar, Light and Dark: no problems. Start-up (3 years of data, median of 3, alternating): 23: 1095, 1085 ms; 25: 1066, 1046 ms. Tap → Saved (complex Save-on-tap tracker, median of 20, alternating): 23: 92, 82 ms; 25: 87, 82 ms. Not checked by automation: the real launcher's icon cache, themed icons, Android's splash (phone only).
 
 ## 20j. Final ready build: Gnomon (6.8.0-android.24)
 
