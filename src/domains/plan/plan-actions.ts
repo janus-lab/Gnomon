@@ -58,7 +58,7 @@ export const createActivity = (date: DateKey, initial: Partial<PlanEditorValues>
       const today = todayKey()
       let merged = false
       await updatePlan((plan) => {
-        const r = addSchedule(plan, values, date < today ? date : today)
+        const r = addSchedule(plan, values, date < today ? date : today, undefined, undefined, date)
         merged = r.merged
         return r.plan
       })

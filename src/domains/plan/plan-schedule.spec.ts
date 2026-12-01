@@ -337,3 +337,16 @@ describe('stored file', () => {
     expect(occurrencesOn(r.plan, '2026-12-06').map((o) => o.trackerTag)).toEqual(['gym'])
   })
 })
+
+describe('adding again on a day it was removed from (ready build review)', () => {
+  it('the activity shows on that day again', () => {
+    const TUE = '2026-12-01'
+    let r = addSchedule(emptyPlan(), { tracker: T('yoga'), start: 7 * 60, duration: 30, days: DAYS.every }, '2026-11-30', 1)
+    let plan = skipOccurrence(r.plan, r.id, TUE, 2)
+    expect(occurrencesOn(plan, TUE).length).toBe(0)
+    const again = addSchedule(plan, { tracker: T('yoga'), start: 7 * 60, duration: 30, days: dayBit(weekdayOf(TUE)) }, '2026-11-30', 3, undefined, TUE)
+    expect(again.merged).toBe(true)
+    // Before: merged into the schedule, but the day's skip stayed: nothing on Tuesday
+    expect(occurrencesOn(again.plan, TUE).length).toBe(1)
+  })
+})

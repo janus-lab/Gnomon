@@ -190,9 +190,16 @@ export const reopen = async (task: PlanTask, tracker?: TrackerClass) => {
   try {
     await LedgerStore.deleteLogs([{ _id: task.result.logId, end: task.result.at }])
   } catch (e) {
-    // Its note is already gone (deleted elsewhere): reopen the task all the same
-    if ((e as any)?.notFound) await updatePlan((plan) => reopenTask(plan, task.id)).catch(report)
-    else report(e)
+    // Its note wasn't where the task says (deleted elsewhere, or moved to another day): ask,
+    // as reopening silently could leave the note on the timeline and record a second one
+    if ((e as any)?.notFound) {
+      const anyway = await Interact.confirm(
+        Lang.t('plan.reopen-missing-q', 'Note not found'),
+        Lang.t('plan.reopen-missing', "This task's note wasn't found where it was saved: it may have been deleted or moved to another day. Reopen the task anyway? A note that still exists stays in your timeline."),
+        Lang.t('plan.reopen', 'Reopen')
+      )
+      if (anyway) await updatePlan((plan) => reopenTask(plan, task.id)).catch(report)
+    } else report(e)
   }
 }
 

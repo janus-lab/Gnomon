@@ -141,7 +141,9 @@ export const addSchedule = (
   input: ScheduleInput,
   today: DateKey,
   now: number = Date.now(),
-  id: string = nid()
+  id: string = nid(),
+  /** The day it was added on: a removal or change of that one day no longer applies */
+  viewed?: DateKey
 ): { plan: PlanFile; id: string; merged: boolean } => {
   const error = validateSchedule(input)
   if (error) throw new Error(error)
@@ -155,6 +157,12 @@ export const addSchedule = (
     twin.days = (twin.days | input.days) & DAYS.every
     twin.updated = now
     if (twin.from && twin.from > today) twin.from = today
+    // Added again on a day it was removed from (or moved on): it shows there again, as asked.
+    // The skip used to stay, so 'Added to the existing schedule' showed nothing that day
+    if (viewed && twin.exceptions?.[viewed]) {
+      delete twin.exceptions[viewed]
+      if (!Object.keys(twin.exceptions).length) delete twin.exceptions
+    }
     return { plan: next, id: twin.id, merged: true }
   }
   next.activities[id] = {
