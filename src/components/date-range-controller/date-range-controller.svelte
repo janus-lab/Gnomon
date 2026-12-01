@@ -32,7 +32,7 @@
   <div class="filler">
     <slot />
     <div class="title text-center"><slot name="title" /></div>
-    <p class="text-center {dateClass}">
+    <p class="text-center {dateClass || 'text-gray-700 dark:text-gray-300'}">
       {#if start && end}
         {start.format(dateFormats.mmm_d_yyyy)} -
         {end.format(dateFormats.mmm_d_yyyy)}
