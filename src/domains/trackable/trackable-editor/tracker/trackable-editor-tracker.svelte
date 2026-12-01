@@ -63,6 +63,8 @@
   let focusList: Array<string> = $state([])
   // The default value as typed, so a comma can be entered and kept while typing
   let defaultText: string = $state('')
+  /** The habit default shown in its select: '' when unset ("No default") */
+  const habitDefault = $derived(tracker.default === 1 || tracker.default === -1 || tracker.default === '1' || tracker.default === '-1' ? `${tracker.default}` : '')
 
   // Sync when tracker reference changes or when updateTrigger changes
   $effect(() => {
@@ -544,8 +546,15 @@
     className="tracker-math mb-3"
     name="default habit"
     placeholder="Choose Default Habit Result"
-    bind:value={tracker.default}
+    value={habitDefault}
+    on:change={(e) => {
+      // Only a choice made here changes the tracker (bound straight to tracker.default, the
+      // select wrote "Done" into a habit without a default just by opening More Options)
+      const v = typeof e.detail === 'string' ? e.detail : ''
+      tracker.default = v === '' ? undefined : Number(v)
+    }}
   >
+    <option value="">{Lang.t('tracker.no-default', 'No default')}</option>
     {#each [{ value: 1, label: tracker.habitChoice[0]}, { value: -1, label: tracker.habitChoice[1]}] as habit_key}
       <option value={habit_key.value}>{habit_key.label}</option>
     {/each}
