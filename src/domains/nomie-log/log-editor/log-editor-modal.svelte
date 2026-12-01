@@ -92,6 +92,9 @@
       : []
   )
 
+  /** Opened with the capture box's note (not a stored log) */
+  const fromCaptureBox = !log?._id && `${log?.note || ''}`.trim() !== '' && `${log?.note || ''}`.trim() === `${$ActiveLogStore.note || ''}`.trim()
+
   // Set up Methods
   const methods = {
     async init() {
@@ -100,6 +103,11 @@
       if (workingLog.lat && $Prefs.alwaysLocate) {
         getLocation = false
       }
+      // Only a note being written now gets the current position: opening last month's note to
+      // fix a typo stamped today's position on it (and waited for GPS); a note added to a past
+      // day wasn't made here either
+      const madeAt = log?.end ? new Date(log.end).getTime() : Date.now()
+      if (Math.abs(Date.now() - madeAt) > 10 * 60 * 1000) getLocation = false
       if (getLocation) {
         const geo = await locate()
         if (geo.latitude) {
@@ -128,7 +136,9 @@
       try {
         state.saving = true
         await LedgerStore.updateLog(workingLog, log.end)
-        ActiveLogStore.clear()
+        // Only when this edited the capture box's note (its expand button): an edit of a past
+        // note from the Timeline used to wipe what was being typed in the box
+        if (fromCaptureBox) ActiveLogStore.clear()
         showToast({
           message: `Saved: ${workingLog.note.substring(0, 100)}`,
         })
