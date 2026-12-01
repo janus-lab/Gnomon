@@ -54,8 +54,32 @@ describe('Android launch', () => {
     expect(files).not.toContain('drawable-v24/ic_launcher_foreground.xml')
     expect(files).toContain('drawable-nodpi/splash_icon.png')
     for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
-      for (const f of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) expect(files).toContain(`mipmap-${d}/${f}`)
+      for (const f of ['ic_gnomon.png', 'ic_gnomon_round.png', 'ic_gnomon_foreground.png', 'ic_gnomon_background.png', 'ic_gnomon_monochrome.png']) expect(files).toContain(`mipmap-${d}/${f}`)
     }
+  })
+
+  // Build 24 on ColorOS: the installer showed Gnomon's icon, the home screen kept Nomie's (the
+  // launcher keeps the icon of a launcher entry across updates). The entry is its own component
+  // and the icons have new names, so nothing cached is reused.
+  it('the launcher entry is its own component with the Gnomon adaptive icon', () => {
+    const manifest = fs.readFileSync(path.resolve(res, '../AndroidManifest.xml'), 'utf8')
+    const launcherBlocks = manifest.split(/<(?=activity|activity-alias)/).filter((b) => /category\.LAUNCHER/.test(b.split(/<\/activity/)[0]))
+    expect(launcherBlocks).toHaveLength(1)
+    const entry = launcherBlocks[0]
+    expect(entry).toMatch(/^activity-alias/)
+    expect(entry).toMatch(/android:name="\.GnomonLauncher"/)
+    expect(entry).toMatch(/android:targetActivity="\.MainActivity"/)
+    expect(entry).toMatch(/android:icon="@mipmap\/ic_gnomon"/)
+    expect(entry).toMatch(/android:roundIcon="@mipmap\/ic_gnomon_round"/)
+    const mainActivity = manifest.match(/<activity\b[\s\S]*?<\/activity>/)?.[0] || ''
+    expect(mainActivity).toMatch(/android:name="\.MainActivity"/)
+    expect(mainActivity).toMatch(/android:scheme="nomie6sync"/)
+    for (const f of ['ic_gnomon.xml', 'ic_gnomon_round.xml']) {
+      const xml = fs.readFileSync(path.join(res, 'mipmap-anydpi-v26', f), 'utf8')
+      for (const layer of ['background', 'foreground', 'monochrome']) expect(xml).toContain(`<${layer} android:drawable="@mipmap/ic_gnomon_${layer}"/>`)
+    }
+    const files = walk(res).map((f) => path.relative(res, f))
+    expect(files.filter((f) => /ic_launcher/.test(f))).toEqual([])
   })
 
   it('the page ends the launch screen once its first screen is drawn', () => {
