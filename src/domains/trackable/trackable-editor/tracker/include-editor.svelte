@@ -13,11 +13,9 @@
   import { openModal } from '../../../../components/backdrop/BackdropStore2'
   import { Interact } from '../../../../store/interact'
   import { Lang } from '../../../../store/lang'
-  import { showToast } from '../../../../components/toast/ToastStore'
   import { TrackerStore } from '../../../tracker/TrackerStore'
   import { TodayStore } from '../../../usage/today/TodayStore'
   import { UsageStore } from '../../../usage/UsageStore'
-  import { InitTrackableStore } from '../../TrackableStore'
   import { selectTrackable } from '../../trackable-selector/TrackableSelectorStore'
   import { uomSymbol } from '../../../uom/uom-utils'
   import { lastValueOf } from '../../../tracker/include-context'
@@ -26,7 +24,6 @@
     expandInclude,
     includedTags,
     isFixedInclude,
-    makePerItem,
     scanInclude,
     toNumber,
     type AmountMode,
@@ -69,7 +66,8 @@
         : Lang.t('tracker.include-per-1', 'Per 1')
   )
   const per100 = $derived(tracker.type === 'tick' ? undefined : unit ? `Per 100 ${unit}` : 'Per 100')
-  const startMode = $derived<AmountMode>(['gram', 'milliliter'].includes(`${tracker.uom}`) ? 'per100' : 'per1')
+  // A tick's fixed amounts are already per item, so it gets one choice: how much per item
+  const startMode = $derived<AmountMode>(tracker.type === 'tick' ? 'always' : ['gram', 'milliliter'].includes(`${tracker.uom}`) ? 'per100' : 'per1')
 
   /** Trackers already used in Also Include somewhere (a food's nutrients), most used first */
   const recent = $derived.by(() => {
@@ -90,7 +88,7 @@
       id,
       position: window.document.body.clientWidth > 500 ? 'center' : 'bottom',
       component: IncludeAmountSheet,
-      componentProps: { id, tag: t.tag, label: label(t), perLabel, per100, start: startMode, onInsert: (s: string) => insert(s) },
+      componentProps: { id, tag: t.tag, label: label(t), perLabel, per100, start: startMode, tick: tracker.type === 'tick', onInsert: (s: string) => insert(s) },
     })
   }
 
@@ -160,10 +158,10 @@
       case 'depth':
         return `Stops at #${p.tag}: at most 4 trackers deep.`
       case 'fixed':
-        return `${p.label || `#${p.tag}`} has fixed amounts, so #${p.tag}(…) adds them only once.`
+        return `${p.label || `#${p.tag}`} has fixed amounts, so #${p.tag}(…) adds them once whatever the amount. To make them grow with it, set them per 1 or per 100 in ${p.label || `#${p.tag}`}'s Also Include.`
     }
   }
-  /** Trackers that include this one more than once (a meal with #egg(2)) */
+  /** Trackers that include this one with an amount (a meal with #rice(180)) */
   const usedIn = $derived.by(() => {
     const me = `${tracker.tag || ''}`.toLowerCase()
     return Object.values($TrackerStore || {})
@@ -177,20 +175,10 @@
       )
       .map((t: any) => label(t))
   })
-  // Only for a food a meal counts more than once: then its fixed amounts would count once
-  const ownFixed = $derived((tracker.type === 'tick' || tracker.type === 'value') && isFixedInclude(text) && usedIn.length > 0)
+  // A value tracker another one includes with an amount: its fixed amounts don't grow with it.
+  // (A tick's fixed amounts count per item by themselves, round 22.)
+  const ownFixed = $derived(tracker.type === 'value' && isFixedInclude(text) && usedIn.length > 0)
 
-  async function childPerItem(tag: string) {
-    const child: any = Object.values($TrackerStore || {}).find((t: any) => `${t?.tag}`.toLowerCase() === tag.toLowerCase())
-    if (!child) return
-    try {
-      await TrackerStore.upsert(new TrackerClass({ ...child.asObject, include: makePerItem(child.include || '') }))
-      await InitTrackableStore()
-      showToast({ message: `${label(child)}: amounts are now per item` })
-    } catch (e) {
-      Interact.error(`${label(child)} could not be saved: ${(e as any)?.message || e}`)
-    }
-  }
 </script>
 
 <Divider left={16} />
@@ -243,19 +231,11 @@
     {#each result.problems as p}
       <div class="text-sm text-red-700 dark:text-red-400" data-include-problem={p.kind}>
         {describe(p)}
-        {#if p.kind === 'fixed'}
-          <button type="button" class="ml-1 font-semibold underline text-primary-700 dark:text-primary-300" data-include-child-per-item onclick={() => childPerItem(p.tag)}
-            >Make {p.label || `#${p.tag}`} per item</button
-          >
-        {/if}
       </div>
     {/each}
     {#if ownFixed}
-      <div class="text-sm text-gray-700 dark:text-gray-300">
-        {`${usedIn.join(', ')} ${usedIn.length === 1 ? 'counts' : 'count'} more than one of these, but these amounts are fixed, so they are added once.`}
-        <button type="button" class="ml-1 font-semibold underline text-primary-700 dark:text-primary-300" data-include-per-item onclick={() => (text = makePerItem(text))}
-          >Make it per {ownName}</button
-        >
+      <div class="text-sm text-gray-700 dark:text-gray-300" data-include-own-fixed>
+        {`${usedIn.join(', ')} ${usedIn.length === 1 ? 'includes' : 'include'} this with an amount, but these amounts are fixed, so they are added once whatever the amount. To make them grow with it, use + Tracker and choose per 1 or per 100.`}
       </div>
     {/if}
   </div>

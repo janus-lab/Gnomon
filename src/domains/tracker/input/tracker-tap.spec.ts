@@ -323,6 +323,16 @@ describe('Also Include 2: what a tap stores (spec ALSO_INCLUDE §4)', () => {
     expect(new Set(logs.map((l) => l._id)).size).toBe(5)
   })
 
+  it("round 22: a meal of the owner's fixed foods stores every egg's nutrients", async () => {
+    const fixedEgg = tracker({ tag: 'egg', include: '#protein(6) #calories(78)' })
+    const breakfast = tracker({ tag: 'breakfast', include: '#egg(2) #toast(1)' })
+    contextOf([breakfast, fixedEgg, toast, protein, calories])
+    await onTrackerTap(breakfast, { '#breakfast': breakfast.toTrackable() } as any)
+    await onTrackerTap(fixedEgg, { '#egg': fixedEgg.toTrackable() } as any)
+    // Preview 20/21 stored "#breakfast #egg(2) #toast(1) #protein(9) #calories(158)"
+    expect(storedLogs().map((l) => l.note)).toEqual(['#breakfast #egg(2) #toast(1) #protein(15) #calories(236)', '#egg #protein(6) #calories(78)'])
+  })
+
   it("another tracker's last value; a missing one leaves only that tag out", async () => {
     const weight = new TrackerClass({ type: 'value', tag: 'weight' })
     const shake = tracker({ tag: 'shake', include: '#protein(30) #ppk({#protein.today}/{#weight.last})' })

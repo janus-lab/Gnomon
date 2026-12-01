@@ -41,7 +41,7 @@ export type IncludeProblem =
   | { kind: 'loop'; tag: string }
   /** More than MAX_DEPTH trackers deep: not expanded further */
   | { kind: 'depth'; tag: string }
-  /** Included with an amount, but its own include has fixed numbers that don't scale with it */
+  /** A value tracker included with an amount, whose own include has fixed numbers only */
   | { kind: 'fixed'; tag: string; label?: string }
 
 export type IncludeResult = { text: string; problems: Array<IncludeProblem> }
@@ -148,21 +148,14 @@ const resolveValue = (tracker: IncludeTracker, value: any): number | undefined =
   return !tracker.type || tracker.type === 'tick' ? 1 : undefined
 }
 
-/** A tracker's include has fixed numbers only (no {…} at all): #egg(2) would add one egg's */
+/** A tick (or a tracker without a type): its value is a count of items */
+const isTick = (t: IncludeTracker): boolean => !t.type || t.type === 'tick'
+
+/** A tracker's include has fixed numbers only (no {…} at all): #rice(180) would add them once */
 export const isFixedInclude = (include: string | undefined): boolean => {
   if (!include || include.includes('{')) return false
   return scanInclude(include).some((s) => s.t === 'tag' && s.inner !== undefined && NUMBER.test(s.inner))
 }
-
-/** "Make it per item": #protein(6) → #protein({value}*6), everything else unchanged */
-export const makePerItem = (include: string): string =>
-  scanInclude(include)
-    .map((s) => {
-      if (s.t === 'text') return s.s
-      if (s.inner === undefined) return `#${s.tag}`
-      return NUMBER.test(s.inner) ? `#${s.tag}({value}*${s.inner.trim()})` : `#${s.tag}(${s.inner})`
-    })
-    .join('')
 
 export type AmountMode = 'always' | 'per1' | 'per100' | 'none'
 /** The amount sheet's result as include text */
@@ -185,7 +178,9 @@ const expand = (
   depth: number,
   path: Array<string>,
   chained: boolean,
-  problems: Array<IncludeProblem>
+  problems: Array<IncludeProblem>,
+  /** A tick included with a count (#egg(2)): its fixed amounts are per item (round 22) */
+  count = 1
 ): Array<Seg> => {
   let include = tracker.include || ''
   if (!include.trim()) return []
@@ -252,6 +247,11 @@ const expand = (
       } else {
         seg.out = tpl
         seg.num = NUMBER.test(tpl) ? parseFloat(tpl) : undefined
+        // Two eggs: each fixed amount twice. Only for trackers that add up (a rating stays)
+        if (count !== 1 && seg.num !== undefined && (ctx.tracker?.(seg.key)?.math || 'sum') !== 'mean') {
+          seg.num = seg.num * count
+          seg.computed = true
+        }
       }
     }
     // A tracker already in this chain (the tapped one, or one including this): it is in the note
@@ -275,10 +275,13 @@ const expand = (
       continue
     }
     const childValue = seg.inner === undefined ? undefined : seg.num
-    if (childValue !== undefined && childValue !== 1 && isFixedInclude(child.include)) {
+    // A tick's value is a count, so its fixed amounts are per item. A value tracker's is grams,
+    // minutes…: whether its fixed amounts are per serving is unclear, so they stay as written
+    const childCount = isTick(child) && childValue !== undefined ? childValue : 1
+    if (!isTick(child) && childValue !== undefined && childValue !== 1 && isFixedInclude(child.include)) {
       problems.push({ kind: 'fixed', tag: seg.tag, label: child.label })
     }
-    const sub = expand(child, childValue, ctx, depth + 1, [...path, seg.key], true, problems)
+    const sub = expand(child, childValue, ctx, depth + 1, [...path, seg.key], true, problems, childCount)
     if (sub.length) after.push({ t: 'text', s: ' ' }, ...sub)
   }
   return [...out, ...after]

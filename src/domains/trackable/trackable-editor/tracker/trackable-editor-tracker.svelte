@@ -582,7 +582,7 @@
         Automatically add other trackers, people and context each time you use this tracker. Amounts are worked out when you save:
         <code>{`#protein({value}*0.027)`}</code> on a tracker in grams records 4.9 g of protein for 180 g.
         Including trackers adds their own includes too: a Breakfast with <code>#egg(2) #toast(1)</code> records the eggs, the toast and all their
-        nutrients. <code>{`{#weight.last}`}</code> and <code>{`{#protein.today}`}</code> use another tracker's last value or today's total.
+        nutrients (two eggs count twice). <code>{`{#weight.last}`}</code> and <code>{`{#protein.today}`}</code> use another tracker's last value or today's total.
       </p>
     </section>
 

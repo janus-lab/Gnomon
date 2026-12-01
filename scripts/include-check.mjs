@@ -7,7 +7,7 @@
  * 1. Taps: an old fixed food saves as before; a meal adds its foods' nutrients once each; a
  *    food in grams saves plain numbers; another tracker's last value / today's total.
  * 2. Value input: quick amounts as chips, the last amount filled in (first key replaces it).
- * 3. Editor: preview of what a tap records, a typo reported, "Make Egg per item", + Tracker
+ * 3. Editor: preview of what a tap records (fixed tick foods count per item, round 22), a typo reported, + Tracker
  *    with the amount sheet, a loop refused on Save, quick amounts saved. Light and dark.
  */
 import http from 'node:http'
@@ -100,7 +100,7 @@ const T = (o) => ({ id: o.tag, color: '#369DD3', math: 'sum', uom: 'num', type: 
 await page.evaluate(
   async (trackers) => {
     await window.NStorage.put('trackers.json', trackers)
-    await window.NStorage.put('boards.json', [{ id: 'food', label: 'Food', elements: ['#egg', '#toast', '#breakfast', '#rice', '#shake', '#weight'] }])
+    await window.NStorage.put('boards.json', [{ id: 'food', label: 'Food', elements: ['#egg', '#toast', '#breakfast', '#rice', '#shake', '#weight', '#oats', '#porridge'] }])
   },
   Object.fromEntries(
     [
@@ -113,6 +113,9 @@ await page.evaluate(
       T({ tag: 'weight', type: 'value', one_tap: false, uom: 'kg' }),
       T({ tag: 'ppk', type: 'value', one_tap: false, math: 'mean' }),
       T({ tag: 'shake', emoji: '🥤', include: '#protein(30) #ppk({#protein.today}/{#weight.last})' }),
+      // A value tracker with a fixed amount, which a meal includes by weight (stays once)
+      T({ tag: 'oats', emoji: '🌾', type: 'value', one_tap: false, uom: 'gram', include: '#protein(5)' }),
+      T({ tag: 'porridge', emoji: '🥣', include: '#oats(50)' }),
     ].map((t) => [t.tag, t])
   )
 )
@@ -125,8 +128,8 @@ await tap('egg')
 check('an old fixed food saves exactly as before', (await lastNote()) === '#egg #protein(6) #calories(78)', await lastNote())
 await tap('breakfast')
 check(
-  "a meal saves its foods and each nutrient once (Egg's fixed amounts count once)",
-  (await lastNote()) === '#breakfast #egg(2) #toast(1) #protein(9) #calories(158)',
+  "a meal saves its foods and each nutrient once, totalled; the fixed egg counts twice (round 22)",
+  (await lastNote()) === '#breakfast #egg(2) #toast(1) #protein(15) #calories(236)',
   await lastNote()
 )
 
@@ -161,19 +164,16 @@ check("today's total and another tracker's last value", (await lastNote()) === `
 
 // ---- 3. Editor
 await openEditor(0) // egg, fixed amounts, counted twice by Breakfast
-check('a fixed food a meal counts twice offers "Make it per egg"', /Breakfast counts more than one/.test((await page.locator('[data-include-preview]').textContent()) || '') && (await page.locator('[data-include-per-item]').count()) === 1)
+check('a fixed food tick a meal counts twice needs no fixing (no hint, no button)', (await page.locator('[data-include-preview]').count()) === 1 && (await page.locator('[data-include-own-fixed], [data-include-problem]').count()) === 0 && !/Make /.test((await page.locator('[data-include-preview]').textContent()) || ''))
 await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
 await page.waitForTimeout(600)
 await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => undefined)
 await page.waitForTimeout(500)
 await openEditor(2) // breakfast
-check('the editor shows what a tap records', (await previewText()) === '#breakfast #egg(2) #toast(1) #protein(9) #calories(158)', await previewText())
-check("it says Egg's amounts are fixed (and the meal itself gets no per-item hint)", (await page.locator('[data-include-problem="fixed"]').count()) === 1 && (await page.locator('[data-include-per-item]').count()) === 0)
+check('the editor shows what a tap records, both eggs counted', (await previewText()) === '#breakfast #egg(2) #toast(1) #protein(15) #calories(236)', await previewText())
+check('...with no problem to fix, and Egg is left as you wrote it', (await page.locator('[data-include-problem]').count()) === 0 && (await getFile('trackers.json')).egg.include === '#protein(6) #calories(78)')
+await page.locator('[data-include-preview]').scrollIntoViewIfNeeded()
 await shot('editor-breakfast-light')
-await page.locator('[data-include-child-per-item]').click()
-await page.waitForTimeout(1200)
-check('"Make Egg per item" saves Egg per item', (await getFile('trackers.json')).egg.include === '#protein({value}*6) #calories({value}*78)', (await getFile('trackers.json')).egg.include)
-check('...and the preview counts both eggs', (await previewText()) === '#breakfast #egg(2) #toast(1) #protein(15) #calories(236)', await previewText())
 
 await includeField().click()
 await includeField().press('End')
@@ -189,16 +189,17 @@ const menuText = ((await page.locator('.pop-menu2, .pop-menu').last().textConten
 check('+ Tracker offers the trackers used in includes first', /Protein/.test(menuText) && /Calories/.test(menuText) && /Another tracker/.test(menuText), menuText.slice(0, 120))
 await page.locator('.pop-menu2 button, .pop-menu button', { hasText: 'Calories' }).first().click()
 await page.waitForTimeout(700)
-check('the amount sheet offers per 1, always and no value', ['per1', 'always', 'none'].every(async () => true) && (await page.locator('[data-amount-mode]').count()) === 3, `${await page.locator('[data-amount-mode]').count()} choices`)
+const modes = await page.locator('[data-amount-mode]').evaluateAll((els) => els.map((e) => `${e.dataset.amountMode}:${e.textContent.trim()}`))
+check('for a tick the amount sheet offers "Per 1 breakfast" and no value only', JSON.stringify(modes) === '["always:Per 1 breakfast","none:No value"]', JSON.stringify(modes))
 await page.locator('.include-amount-sheet input').fill('20')
 await page.waitForTimeout(500)
 check('Insert is enabled once an amount is typed', await page.getByRole('button', { name: 'Insert' }).isEnabled())
 await shot('amount-sheet-light')
 await page.getByRole('button', { name: 'Insert' }).click()
 await page.waitForTimeout(500)
-check('...and inserts the amount per item', (await includeField().inputValue()) === '#egg(2) #toast(1) #calories({value}*20)', await includeField().inputValue())
+check('...and inserts the amount as written', (await includeField().inputValue()) === '#egg(2) #toast(1) #calories(20)', await includeField().inputValue())
 await editorSave()
-check('the include is saved', (await getFile('trackers.json')).breakfast.include === '#egg(2) #toast(1) #calories({value}*20)', (await getFile('trackers.json')).breakfast.include)
+check('the include is saved', (await getFile('trackers.json')).breakfast.include === '#egg(2) #toast(1) #calories(20)', (await getFile('trackers.json')).breakfast.include)
 await tap('breakfast')
 check('...and a tap uses it', (await lastNote()) === '#breakfast #egg(2) #toast(1) #calories(256) #protein(15)', await lastNote())
 
@@ -211,7 +212,7 @@ check('a loop is shown in the preview', (await page.locator('[data-include-probl
 await page.getByRole('button', { name: 'Save', exact: true }).last().click()
 await page.waitForTimeout(800)
 const alertShown = (await page.locator('.alert-dialog-window').count()) > 0
-check('...and Save refuses it, Egg unchanged', alertShown && (await getFile('trackers.json')).egg.include === '#protein({value}*6) #calories({value}*78)', (await getFile('trackers.json')).egg.include)
+check('...and Save refuses it, Egg unchanged', alertShown && (await getFile('trackers.json')).egg.include === '#protein(6) #calories(78)', (await getFile('trackers.json')).egg.include)
 await page.locator('.alert-dialog-window button').first().click().catch(() => undefined)
 await page.waitForTimeout(400)
 await page.keyboard.press('Escape')
@@ -228,6 +229,24 @@ await shot('editor-rice-light')
 await editorSave()
 check('a new quick amount is saved', JSON.stringify((await getFile('trackers.json')).rice.portions) === '[{"label":"My bowl","value":180},{"label":"Small","value":90}]', JSON.stringify((await getFile('trackers.json')).rice.portions))
 check('trackers without quick amounts store no new field', !('portions' in (await getFile('trackers.json')).egg))
+
+// ---- A value tracker with a fixed amount, included by weight: added once, and said so
+await page.goto(origin)
+await boot()
+await tap('porridge')
+check('a value tracker\'s fixed amount is added once (50 g of oats: #protein(5))', (await lastNote()) === '#porridge #oats(50) #protein(5)', await lastNote())
+await openEditor(7) // porridge
+check('...the meal says so, with how to make it grow (no fix-up button)', /per 1 or per 100/.test((await page.locator('[data-include-problem="fixed"]').textContent().catch(() => '')) || '') && (await page.locator('[data-include-preview] button').count()) === 0)
+await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
+await page.waitForTimeout(600)
+await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => undefined)
+await page.waitForTimeout(500)
+await openEditor(6) // oats
+check('...and so does the food', (await page.locator('[data-include-own-fixed]').count()) === 1)
+await page.locator('[data-include-preview]').scrollIntoViewIfNeeded()
+await shot('editor-oats-light')
+await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
+await page.waitForTimeout(600)
 
 // ---- Dark
 await page.evaluate(() => {

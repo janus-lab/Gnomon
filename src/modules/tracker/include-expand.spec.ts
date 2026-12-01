@@ -10,7 +10,6 @@ import {
   expandInclude,
   includedTags,
   isFixedInclude,
-  makePerItem,
   round1,
   setIncludeContextProvider,
   type IncludeContext,
@@ -140,11 +139,44 @@ describe('chaining', () => {
     expect(r.text).toBe('#l1 #l2 #l3 #l4')
     expect(r.problems).toContainEqual({ kind: 'depth', tag: 'l4' })
   })
-  it('a food with fixed numbers adds them once, and says so', () => {
-    use(ctxOf([{ tag: 'egg', label: 'Egg', include: '#protein(6)' }, { tag: 'protein', type: 'value' }]))
+  // Round 22 (the owner's decision): a tick's value is a count, so its fixed amounts are per
+  // item. Preview 20/21 added them once ("#egg(2) #protein(6)") and asked to "Make Egg per item"
+  it("a food tick's fixed amounts count per item in a meal, with nothing to fix", () => {
+    use(ctxOf([{ tag: 'egg', label: 'Egg', type: 'tick', include: '#protein(6) #calories(78)' }, { tag: 'protein', type: 'value' }, { tag: 'calories', type: 'value' }]))
     const r = expandInclude(t({ tag: 'breakfast', include: '#egg(2)' }), undefined)
-    expect(r.text).toBe('#egg(2) #protein(6)')
-    expect(r.problems).toContainEqual({ kind: 'fixed', tag: 'egg', label: 'Egg' })
+    expect(r.text).toBe('#egg(2) #protein(12) #calories(156)')
+    expect(r.problems).toEqual([])
+  })
+  it('the owner\'s breakfast: fixed egg, per-item toast, half portions', () => {
+    use(ctxOf([
+      { tag: 'egg', include: '#protein(6) #calories(78)' },
+      { tag: 'toast', include: '#protein({value}*3) #calories({value}*80)' },
+      { tag: 'protein', type: 'value' },
+      { tag: 'calories', type: 'value' },
+    ]))
+    expect(t({ tag: 'breakfast', include: '#egg(2) #toast(1)' }).getIncluded(undefined)).toBe('#egg(2) #toast(1) #protein(15) #calories(236)')
+    expect(t({ tag: 'snack', include: '#egg(0.5)' }).getIncluded(undefined)).toBe('#egg(0.5) #protein(3) #calories(39)')
+  })
+  it('counts multiply down a chain (2 breakfasts of 2 eggs: 4 eggs)', () => {
+    use(ctxOf([{ tag: 'egg', include: '#protein(6)' }, { tag: 'breakfast', include: '#egg(2)' }, { tag: 'protein', type: 'value' }]))
+    expect(t({ tag: 'feast', include: '#breakfast(2)' }).getIncluded(undefined)).toBe('#breakfast(2) #egg(4) #protein(24)')
+  })
+  it('a fixed rating, people and context stay as written', () => {
+    use(ctxOf([{ tag: 'headache', math: 'mean' }, { tag: 'bad', include: '#headache(8) @anna +home' }]))
+    expect(t({ tag: 'day', include: '#bad(2)' }).getIncluded(undefined)).toBe('#bad(2) #headache(8) @anna +home')
+  })
+  it('a tick on its own, or included without a count or with 1, is unchanged', () => {
+    use(ctxOf([{ tag: 'egg', include: '#protein(6)' }, { tag: 'protein', type: 'value' }]))
+    expect(t({ tag: 'egg', include: '#protein(6)' }).getIncluded(undefined)).toBe('#protein(6)')
+    expect(t({ tag: 'egg', include: '#protein(6)' }).getIncluded(3)).toBe('#protein(6)')
+    expect(t({ tag: 'a', include: '#egg' }).getIncluded(undefined)).toBe('#egg #protein(6)')
+    expect(t({ tag: 'b', include: '#egg(1)' }).getIncluded(undefined)).toBe('#egg(1) #protein(6)')
+  })
+  it('a value tracker with fixed numbers adds them once, and says so', () => {
+    use(ctxOf([{ tag: 'rice', label: 'Rice', type: 'value', include: '#protein(5)' }, { tag: 'protein', type: 'value' }]))
+    const r = expandInclude(t({ tag: 'bowl', include: '#rice(180)' }), undefined)
+    expect(r.text).toBe('#rice(180) #protein(5)')
+    expect(r.problems).toContainEqual({ kind: 'fixed', tag: 'rice', label: 'Rice' })
   })
   it('an unknown tag is written and reported', () => {
     const r = expandInclude(t({ tag: 'x', include: '#protien(3)' }), undefined, ctxOf([{ tag: 'protein' }]))
@@ -154,8 +186,7 @@ describe('chaining', () => {
 })
 
 describe('editor helpers', () => {
-  it('make it per item', () => {
-    expect(makePerItem('#protein(6) #calories(78) @anna #mood')).toBe('#protein({value}*6) #calories({value}*78) @anna #mood')
+  it('fixed includes', () => {
     expect(isFixedInclude('#protein(6) @anna')).toBe(true)
     expect(isFixedInclude('#protein({value}*6)')).toBe(false)
     expect(isFixedInclude('#water @anna')).toBe(false)

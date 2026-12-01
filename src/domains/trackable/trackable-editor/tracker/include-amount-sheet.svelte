@@ -3,7 +3,8 @@
 <script lang="ts">
   /**
    * Also Include → + Tracker → how much (spec ALSO_INCLUDE §5): always the same amount, per 1
-   * or per 100 of this tracker's value, or no value. Returns the include text to insert.
+   * or per 100 of this tracker's value, or no value. For a tick only "per 1 egg" (a fixed
+   * amount, counted per item in meals) or no value. Returns the include text to insert.
    */
   import { onMount } from 'svelte'
   import BackdropModal from '../../../../components/backdrop/backdrop-modal.svelte'
@@ -13,7 +14,7 @@
   import { Lang } from '../../../../store/lang'
   import { amountToken, type AmountMode } from '../../../../modules/tracker/include-expand'
 
-  const { id, tag, label, perLabel, per100, start, onInsert } = $props<{
+  const { id, tag, label, perLabel, per100, start, tick = false, onInsert } = $props<{
     id: string
     /** The tracker being added */
     tag: string
@@ -23,6 +24,8 @@
     /** "Per 100 g", or undefined when this tracker has no amount to count per 100 */
     per100?: string
     start: AmountMode
+    /** Editing a tick: its fixed amounts count per item, so "per 1" and "always" are the same */
+    tick?: boolean
     onInsert: (text: string) => void
   }>()
 
@@ -33,12 +36,18 @@
   const preview = $derived(valid ? amountToken(tag, mode, amount) : '')
 
   const choices = $derived(
-    [
+    (tick
+      ? [
+          { mode: 'always' as AmountMode, title: perLabel },
+          { mode: 'none' as AmountMode, title: Lang.t('tracker.include-no-value', 'No value') },
+        ]
+      : [
       { mode: 'per1' as AmountMode, title: perLabel },
       per100 ? { mode: 'per100' as AmountMode, title: per100 } : null,
       { mode: 'always' as AmountMode, title: Lang.t('tracker.include-always', 'Always the same') },
-      { mode: 'none' as AmountMode, title: Lang.t('tracker.include-no-value', 'No value') },
-    ].filter(Boolean) as Array<{ mode: AmountMode; title: string }>
+          { mode: 'none' as AmountMode, title: Lang.t('tracker.include-no-value', 'No value') },
+        ]
+    ).filter(Boolean) as Array<{ mode: AmountMode; title: string }>
   )
 
   function insert() {
