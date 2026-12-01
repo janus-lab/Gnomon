@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
  * What Android will show for an APK, read from the APK itself (aapt2 + apksigner):
- *   node scripts/apk-check.mjs path/to/app.apk
+ *   node scripts/apk-check.mjs path/to/app.apk                     the preview build (owner's install)
+ *   node scripts/apk-check.mjs --release <cert-sha256> app.apk     the public release build
  * Checks the label, a tidy version name, the signing key, and the launcher entry: its own
  * component (.GnomonLauncher, so launchers that keep an old icon across updates load the new one)
  * whose icon is the three-layer adaptive ic_gnomon with a themed (monochrome) layer, and whose
- * layers are the files scripts/brand.mjs wrote. Needs ANDROID_HOME and JAVA_HOME (apksigner).
+ * layers are the files scripts/brand.mjs wrote. Needs ANDROID_HOME, JAVA_HOME (apksigner) and
+ * python3 with Pillow (pixel comparison).
  * Exit 1 on any failure.
  */
 import { execFileSync } from 'node:child_process'
@@ -13,13 +15,22 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 
-const apk = process.argv[2]
-if (!apk || !fs.existsSync(apk)) {
-  console.error('usage: node scripts/apk-check.mjs app.apk')
+const args = process.argv.slice(2)
+const release = args[0] === '--release'
+const apk = release ? args[2] : args[0]
+// The preview build: the owner's install (frozen ID and key). The release build: the public app,
+// signed with the release key whose certificate SHA-256 is given (docs/RELEASING.md).
+const APP_ID = release ? 'io.github.janus_lab.gnomon' : 'com.nomie6.personal.preview'
+const SIGNER = (release ? args[1] || '' : 'f8c4b4152918b7746f671bcbc0ab1515040f60db47d2298394bb591a2e3b70f2').replace(/:/g, '').toLowerCase()
+if (!apk || !fs.existsSync(apk) || (release && !/^[0-9a-f]{64}$/.test(SIGNER))) {
+  console.error('usage: node scripts/apk-check.mjs [--release <cert-sha256>] app.apk')
   process.exit(2)
 }
-const SIGNER = 'f8c4b4152918b7746f671bcbc0ab1515040f60db47d2298394bb591a2e3b70f2'
-const BT = path.join(process.env.ANDROID_HOME || '/agent/toolchain/android-sdk', 'build-tools')
+if (!process.env.ANDROID_HOME) {
+  console.error('ANDROID_HOME is not set')
+  process.exit(2)
+}
+const BT = path.join(process.env.ANDROID_HOME, 'build-tools')
 const bt = path.join(BT, fs.readdirSync(BT).sort().pop())
 const run = (tool, args) => {
   try {
@@ -37,7 +48,7 @@ const check = (name, ok, detail = '') => {
 const badging = run('aapt2', ['dump', 'badging', apk])
 const pkg = /package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/.exec(badging) || []
 const label = (/^application-label:'([^']*)'/m.exec(badging) || [])[1]
-check('app ID unchanged', pkg[1] === 'com.nomie6.personal.preview', pkg[1])
+check(`app ID is ${APP_ID}`, pkg[1] === APP_ID, pkg[1])
 check('label is Gnomon', label === 'Gnomon', label)
 check('version name is tidy (no preview, no android.N)', /^\d+\.\d+\.\d+$/.test(pkg[3] || ''), `${pkg[3]}, versionCode ${pkg[2]}`)
 
@@ -105,7 +116,7 @@ check('splash icon is the current brand.mjs drawing', sameAsSource(splash.files.
 check('no ic_launcher resources left', !/mipmap\/ic_launcher/.test(resources))
 // Signing key
 const certs = run('apksigner', ['verify', '--print-certs', apk])
-check('signed with the pinned key', certs.includes(SIGNER), (/SHA-256 digest: (\w+)/.exec(certs) || [])[1]?.slice(0, 12))
+check(release ? 'signed with the release key' : 'signed with the pinned preview key', certs.includes(SIGNER), (/SHA-256 digest: (\w+)/.exec(certs) || [])[1]?.slice(0, 12))
 fs.rmSync(tmp, { recursive: true, force: true })
 console.log(failed ? `${failed} failed` : 'all passed')
 process.exit(failed ? 1 : 0)

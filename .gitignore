@@ -201,3 +201,11 @@ dist-web
 relay-data
 # screenshots from the browser checks' default --out folders
 *-shots/
+
+# Signing keys and their passwords never go in the repository (docs/RELEASING.md)
+*.p12
+*.pfx
+*.pem
+*.jks
+*.keystore
+keystore.properties
