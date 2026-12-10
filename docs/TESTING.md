@@ -10,6 +10,7 @@
 | `node scripts/smoke-web.mjs dist` | Built bundle in headless Chromium: fresh install, boot, Analytics, Settings, Timeline, History. Fails on any page error | After every `npm run build:native` |
 | `node scripts/input-check.mjs dist [--out dir]` | Tracker input through the screens (ready build review): keypad decimals, quick amount then a key, range default 0, `{value}ml`, a combo's 0, long press with Also Include, a habit's default, no trackers.json rewrite on save. Reads stored notes; exit 1 on failure |
 | `node scripts/apk-check.mjs [--release <cert-sha256>] app.apk` | What Android will show, read from a built APK (`--release`: the public app `io.github.janus_lab.gnomon` and the release certificate; also run by `.github/workflows/release.yml`): label, tidy version name, one launcher entry (`.GnomonLauncher` opening MainActivity, which keeps the join link), adaptive `ic_gnomon` icons with a themed layer equal to brand.mjs output, no `ic_launcher` left, the pinned key. Needs ANDROID_HOME, JAVA_HOME. Exit 1 on failure |
+| `node scripts/timer-check.mjs dist [--out dir]` | Timer trackers on the Track tab through the screens: Start shows the running time on the button at once, tapping it offers Stop, Stop and Save stores the time and stops the button counting (1.0.1). Exit 1 on failure |
 | `node scripts/brand-screens.mjs dist [--out dir]` | Screenshots with made-up demo data (Track, Timeline, Plan, History, Stats; Light and Dark, 412 × 915 at 2×) into `brand/kit/screenshots` |
 | `node scripts/brand-kit.mjs` | The brand kit in `brand/kit/` from brand.mjs's files and the screenshots (`brand/kit/README.md`) |
 | `node scripts/brand.mjs` | Writes every logo file (Android launcher layers, splash icon, favicons, web icons, wordmark, lockups) from one drawing: `docs/BRANDING.md` |
@@ -708,6 +709,22 @@ Automated (desktop Chromium; measured):
 - Restore without wiping first: "Use backup version" unions lists (a pick removed later returns), and a note moved to another book after the backup gets its old copy back. Wiping first avoids both.
 - Notes created in the full editor (capture expand, journal, calendar "add note") get no computed score or "Saved / Undo" toast; editing a note's time doesn't move its start.
 - `{#x.last}` and the last-amount prefill use the last occurrence of a tag in a note, not the total.
+
+## 20l. Gnomon 1.0.1 (build 26): timers on the Track tab
+
+Owner report on 1.0.0 (after a few days of use): a started timer appeared under running timers (the alarm icon) but its button showed no running time until the app restarted; after Stop and Save the button kept counting. Tapping a running timer also offered Start instead of Stop, and Start restarted the clock, losing the time.
+
+**Cause.** `getTrackablesFromStorage` fills `MasterTrackables` in place and returns that same object, and `InitTrackableStore` put it in the store unchanged. Since Preview 3 each Track tab caches its button list while the trackables object is the same (`board-trackables.ts`), so after a timer started or stopped the tab kept its old buttons, with the old `started`. **Fix:** the store gets a copy every time (CLAUDE.md I46). No data or storage change.
+
+| # | Check on the phone | Pass when |
+|---|---|---|
+| T1 | Install over 1.0.0 | All data there |
+| T2 | Tap a Timer tracker → Start | Its button shows the running time at once (no restart) |
+| T3 | Tap the running button | The input shows the red Stop button, not Start |
+| T4 | Stop → Save | The entry has the time; the button stops counting at once |
+| T5 | Start a timer, switch tabs and back, lock and unlock the phone | The button still shows the right running time |
+
+Automated (desktop Chromium, measured): new `board-timer-refresh.spec.ts` (real stores and the real tab cache; 3/3 fail on 1.0.0's code); new `scripts/timer-check.mjs` through the screens, reading what was stored: 11/11, 1.0.0 fails 5. Unit 990/990 (also under TZ=UTC). Smoke, track tabs, exercise 50/50, input, template, include, plan swipe 17/17: all pass. Alternating 1.0.0 / 1.0.1: start-up 1156, 1181 / 1194, 1139 ms (median of 5); tap → Saved 104, 100 / 98, 110 ms; tap → feedback 38, 37 / 38, 38 ms (median of 20). Not checked by automation: the phone (T1–T5).
 
 ## 20k. Gnomon 1.0.0 (build 25): the refined logo, the home-screen icon, a tidy version
 
