@@ -151,10 +151,15 @@ export const getTrackablesFromStorage = async (): Promise<ITrackables> => {
  * This will hold all things that are trackable
  */
 export const InitTrackableStore = async (): Promise<ITrackables> => {
-  const trackables = await getTrackablesFromStorage()
+  const master = await getTrackablesFromStorage()
+  delete master['#']
+  // getTrackablesFromStorage fills MasterTrackables in place and returns that same object.
+  // The store gets a new object every time, so code that caches by object (each Track tab's
+  // button list, board-trackables.ts) sees the change. Without it a started or stopped timer
+  // kept its old button until the app restarted (1.0.0).
+  const trackables = { ...master }
 
   TrackableStore.update(() => {
-    delete trackables['#']
     return { trackables, ready: true }
   })
 
